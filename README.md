@@ -513,8 +513,13 @@ whole-file exception at the very top.
   only a `notify`, an `emit`, an escaping `throw` or a write of a translated message counts, and not the helper's
   own catch blocks. A log call alone is neither. Where dropping a failure is safe, say why on the line above the
   `catch`: `// eslint-disable-next-line larry/catch-reports -- the theme is already applied locally`. It does not
-  know which ref the template reads, so `loading.value = false` alone passes. On everything that runs in the Vue
-  app, in every family, outside unit tests.
+  know which ref the template reads, so `loading.value = false` alone passes. A result that comes back
+  `{ success: false, error }`, as an Electron IPC handler or a Tauri bridge answers, is held to the same: the
+  branch of `if (!r.success)` (or `=== false`, `!== true`), the `else` of `if (r.success)`, or the statements after
+  an `if (r.success)` that always returns. A success test with neither drops the failure, and fails. It reads a
+  result that is awaited or passed in as a parameter, not a schema's `safeParse`, and only through an identifier
+  (`r.success`, not `state.r.success` or a destructured `success`); a ternary or `&&` on it is not read. On
+  everything that runs in the Vue app, in every family, outside unit tests.
 - `larry/no-tauri-outside-bridge` — `@tauri-apps/*` is imported in `src/bridge/` and nowhere else, types
   included, and nothing else reads `window.__TAURI__` or `__TAURI_INTERNALS__`, or tests for them with `in`. A local
   module whose path merely contains `tauri` passes. On the Tauri webview outside its bridge.

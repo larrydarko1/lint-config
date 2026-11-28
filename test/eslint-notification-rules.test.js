@@ -238,6 +238,65 @@ tester.run('catch-reports', notificationRules['catch-reports'], {
     ],
 });
 
+const silentResult = [{ messageId: 'silentResult' }];
+
+// An IPC handler or a Tauri bridge never throws: its failure comes back as `{ success: false, error }`.
+tester.run('catch-reports on a failed result', notificationRules['catch-reports'], {
+    valid: [
+        // Shown, in the failure branch however it is spelled.
+        `${NOTIFY}const r = await api.save(); if (!r.success) { notify.error(t('x')); return; }`,
+        'const r = await api.load(); if (r.success) list.value = r.items; else error.value = r.error;',
+        'const r = await api.save(); if (r.success === false) error.value = r.error;',
+        'const r = await api.save(); if (false === r.success) error.value = r.error;',
+        'const r = await api.save(); if (r.success !== true) error.value = r.error;',
+        // An else-if that leaves out one kind of failure still shows the rest.
+        'const r = await api.generate(); if (r.success) entry.value = r.entry; else if (!r.cancelled) error.value = r.error;',
+        // A success branch that leaves: the failure is what follows the `if`.
+        'async function f() { const r = await api.load(); if (r.success) { list.value = r.items; return; } error.value = r.error; }',
+        // Passed on.
+        'async function f() { const r = await api.save(); if (!r.success) return r; done.value = true; }',
+        'async function f() { const r = await api.save(); if (!r.success) throw new SaveError(r.error); }',
+        // A result handed in by the caller.
+        'function apply(result) { if (result.success) status.value = result.status; else error.value = result.error; }',
+        // Said why, inside an empty branch.
+        'const r = await api.remember(id); if (!r.success) { /* applied for this session; only remembering it failed */ }',
+        // Not a result: a schema's parse, and an object the code built.
+        'const parsed = schema.safeParse(raw); if (!parsed.success) return;',
+        'const parsed = await schema.safeParseAsync(raw); if (!parsed.success) return;',
+        'const options = { success: false }; if (!options.success) console.warn("x");',
+        // A success branch that stays, followed by code: not where the failure goes, and not the rule's to read.
+        'const r = await api.load(); if (r.success) { list.value = r.items; } else { error.value = r.error; } done();',
+    ],
+    invalid: [
+        {
+            code: 'const r = await api.open(); if (!r.success) console.warn("open failed", r.error);',
+            errors: silentResult,
+        },
+        {
+            code: 'async function f() { const r = await api.list(); if (!r.success) { log.warn("x"); return; } items.value = r.items; }',
+            errors: silentResult,
+        },
+        { code: 'const r = await api.save(); if (r.success !== true) log.warn(r.error);', errors: silentResult },
+        // A success test with no else and no exit drops the failure without a word.
+        { code: 'const r = await api.load(); if (r.success) list.value = r.items;', errors: silentResult },
+        {
+            code: 'async function f() { const r = await api.load(); if (r.success) { list.value = r.items; return; } console.warn(r.error); }',
+            errors: silentResult,
+        },
+        { code: 'function apply(result) { if (!result.success) console.warn(result.error); }', errors: silentResult },
+        { code: 'api.load().then((r) => { if (!r.success) console.warn(r.error); });', errors: silentResult },
+        { code: 'const r = await api.save(); if (!r.success) { /* ignore */ }', errors: silentResult },
+        { code: 'async function f() { const r = await api.save(); if (!r.success) return; }', errors: silentResult },
+        // A promise started earlier and awaited here is a result all the same.
+        { code: 'const r = await pending; if (!r.success) console.warn(r.error);', errors: silentResult },
+        // Code after a success branch that stays runs on success too: it is not the failure's path.
+        {
+            code: `${NOTIFY}const r = await api.load(); if (r.success) list.value = r.items; notify.error(t('x'));`,
+            errors: silentResult,
+        },
+    ],
+});
+
 vueTester.run('catch-reports in a component', notificationRules['catch-reports'], {
     valid: [
         '<script setup lang="ts">\nconst emit = defineEmits<{ failed: [] }>();\nasync function save(): Promise<void> { try { await write(); } catch { emit("failed"); } }\n</script>',

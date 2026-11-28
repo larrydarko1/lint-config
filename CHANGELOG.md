@@ -23,6 +23,10 @@ Run each step, then `npm run ci:check` at the end.
    standard describes: `composables/ui/useNotifications.ts`, exporting `notify` (`error` and
    `dismiss`) and `useNotifications()`, and `components/NotificationCenter.vue`, which renders the
    queue. Mount `<NotificationCenter />` at the root of `App.vue`'s template, outside every `v-if`.
+4. Where `larry/catch-reports` names an `if` on a result's `success`, show the failure in that
+   branch (`notify.error(…)`, or the ref the template reads) or pass it on (`return` it, `throw`).
+   An `if (r.success)` with no `else` gets one. Where dropping it is safe, put
+   `// eslint-disable-next-line larry/catch-reports -- <reason>` on the line above the `if`.
 
 ### Changed
 
@@ -33,6 +37,9 @@ Run each step, then `npm run ci:check` at the end.
 - **Breaking:** `larry/notification-center` fails an `App.vue` that mounts no
   `<NotificationCenter>`. Before, it only checked one that was there, so an app with no notification
   system passed, and its failures with no place of their own on screen went only to the log.
+- **Breaking:** `larry/catch-reports` reads a failed result as it reads a `catch`. An Electron IPC
+  handler or a Tauri bridge answers `{ success: false, error }` instead of throwing, so in those
+  apps almost every failure arrived that way, and a branch that only logged it passed.
 
 ## [0.4.1] - 2026-11-28
 
