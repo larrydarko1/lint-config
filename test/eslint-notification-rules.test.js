@@ -92,11 +92,22 @@ vueTester.run('notification-center', notificationRules['notification-center'], {
     valid: [
         { filename: APP, code: '<template><div><main v-if="ready" /><NotificationCenter /></div></template>' },
         { filename: APP, code: '<template><notification-center /></template>' },
-        // Not every project has one; the dead-code gate catches a module nobody renders.
-        { filename: APP, code: '<template><main /></template>' },
+        // Only App.vue owes one; nested templates closing before it do not end the search.
+        {
+            filename: APP,
+            code: '<template><div><template v-if="a"><main /></template><NotificationCenter /></div></template>',
+        },
         { filename: '/project/src/views/Home.vue', code: '<template><main /></template>' },
+        { filename: '/project/src/components/AppShell.vue', code: '<template><main /></template>' },
     ],
     invalid: [
+        // An app with nowhere to show a failure: the gap every failure that only logs falls into.
+        {
+            filename: APP,
+            code: '<template><div><main /><StatusBar /></div></template>',
+            errors: [{ messageId: 'missing' }],
+        },
+        { filename: APP, code: '<template><main /></template>', errors: [{ messageId: 'missing' }] },
         {
             filename: '/project/src/views/Home.vue',
             code: '<template><NotificationCenter /></template>',

@@ -502,9 +502,10 @@ whole-file exception at the very top.
 - `larry/notify-translated` — `notify.error`'s message is a call of vue-i18n's `t`, under whatever local name:
   destructured from `useI18n()` or `i18n.global`, read off as `i18n.global.t`, or imported. A function the file
   writes itself is not one. On with the i18n rules, so `i18n: false` turns it off; not in unit tests.
-- `larry/notification-center` — `<NotificationCenter>` appears in `App.vue` and no other component, once, outside
-  every `v-if`, `v-else`, `v-show` and `v-for`, so a failure can appear on every screen. Whether it appears at all
-  is left to `dead-code`: a notification module nothing renders leaves its reader an unused export.
+- `larry/notification-center` — `App.vue` mounts `<NotificationCenter>`, and no other component does, once, outside
+  every `v-if`, `v-else`, `v-show` and `v-for`, so a failure can appear on every screen. An `App.vue` without one
+  fails: an app with nowhere to show a failure ends up only logging it. It reads the tag, not what the component
+  does; `dead-code` fails a notification module that nothing renders.
 - `larry/catch-reports` — a `catch`, a `.catch(fn)` or `.then(onDone, fn)` shows the failure or passes it on.
   Shown: a `notify` call, a write to a ref or a field (`error.value = …`), an `emit` from `defineEmits`. Passed on:
   a `throw` that leaves the function, a returned value, a call of one of the function's parameters (`reject`), a

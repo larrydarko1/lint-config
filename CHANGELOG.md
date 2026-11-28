@@ -19,6 +19,10 @@ Run each step, then `npm run ci:check` at the end.
    opening `/** */` block (or `//!` header): what it is responsible for, and the neighbouring concern
    a reader would look for there, with the module that has it. `npx larry check code-style` lists
    the ones missing.
+3. In an app whose `App.vue` mounts no `<NotificationCenter>`, add the two files the notification
+   standard describes: `composables/ui/useNotifications.ts`, exporting `notify` (`error` and
+   `dismiss`) and `useNotifications()`, and `components/NotificationCenter.vue`, which renders the
+   queue. Mount `<NotificationCenter />` at the root of `App.vue`'s template, outside every `v-if`.
 
 ### Changed
 
@@ -26,6 +30,9 @@ Run each step, then `npm run ci:check` at the end.
   in its header in every project, whatever its `headers` rules say. A rule asking a service for less
   fails, as an entry in `larry.config.ts`. Before, the rules decided, and a service asked only for a
   JSDoc block or a comment passed with neither line.
+- **Breaking:** `larry/notification-center` fails an `App.vue` that mounts no
+  `<NotificationCenter>`. Before, it only checked one that was there, so an app with no notification
+  system passed, and its failures with no place of their own on screen went only to the log.
 
 ## [0.4.1] - 2026-11-28
 
