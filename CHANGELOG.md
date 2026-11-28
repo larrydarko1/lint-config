@@ -8,6 +8,25 @@ Before 1.0, a minor version may break, and each one that does says how to upgrad
 
 ## [Unreleased]
 
+### Upgrading
+
+Run each step, then `npm run ci:check` at the end.
+
+1. In `larry.config.ts`, make every code-style `headers` rule that matches a `services/` directory
+   `require: 'owns'`, or narrow it so it no longer matches one: `/^src\/main\/(lib|services)\//`
+   becomes `/^src\/main\/services\//` with `owns` and `/^src\/main\/lib\//` with `jsdoc`.
+2. Give each `.ts` and `.rs` module under `services/` an `Owns:` and a `Does NOT own:` line in its
+   opening `/** */` block (or `//!` header): what it is responsible for, and the neighbouring concern
+   a reader would look for there, with the module that has it. `npx larry check code-style` lists
+   the ones missing.
+
+### Changed
+
+- **Breaking:** a module inside a `services/` directory owes an `Owns:` and a `Does NOT own:` line
+  in its header in every project, whatever its `headers` rules say. A rule asking a service for less
+  fails, as an entry in `larry.config.ts`. Before, the rules decided, and a service asked only for a
+  JSDoc block or a comment passed with neither line.
+
 ## [0.4.1] - 2026-11-28
 
 ### Upgrading

@@ -18,7 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { HEADER_RULE, RUST_HEADER_RULE, type HeaderRule } from './lib/file-headers.ts';
+import { HEADER_RULE, owedHeader, RUST_HEADER_RULE, type HeaderRule, weakenedRule } from './lib/file-headers.ts';
 import { walkFiles } from './lib/files.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, plural, type GateFailure } from './lib/report.ts';
@@ -211,10 +211,12 @@ export function inspectCodeStyle(input: CodeStyleInput): CodeStyleInspection {
     }
 
     // ── 5. Headers, by file type ────────────────────────────────────────────
+    const weakening = new Set<HeaderRule>();
     for (const rel of [...ts, ...vue]) {
-        const rule = headers.find((h) => h.files.test(rel));
-        if (rule === undefined) continue;
-        const { problem, why } = HEADER_RULE[rule.require];
+        const { require, weakened } = owedHeader(rel, headers);
+        if (weakened !== null) weakening.add(weakened);
+        if (require === undefined) continue;
+        const { problem, why } = HEADER_RULE[require];
         const what = problem(read(rel));
         if (what !== null) fail(rel, what, why);
     }
@@ -344,7 +346,9 @@ export function inspectCodeStyle(input: CodeStyleInput): CodeStyleInspection {
 
     // ── 12. Rust headers: `lib.rs` always, the rest by rule ─────────────────
     for (const rel of rust) {
-        const rule = path.basename(rel) === 'lib.rs' ? 'rustdoc' : headers.find((h) => h.files.test(rel))?.require;
+        const owed = owedHeader(rel, headers);
+        if (owed.weakened !== null) weakening.add(owed.weakened);
+        const rule = path.basename(rel) === 'lib.rs' ? 'rustdoc' : owed.require;
         if (rule === undefined) continue;
         const { problem, why } = RUST_HEADER_RULE[rule];
         const what = problem(read(rel));
@@ -358,6 +362,8 @@ export function inspectCodeStyle(input: CodeStyleInput): CodeStyleInspection {
             );
         }
     }
+
+    for (const rule of weakening) fail('larry.config.ts', ...weakenedRule(rule));
 
     for (const rel of rust) {
         const source = read(rel);

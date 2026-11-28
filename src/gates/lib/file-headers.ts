@@ -11,10 +11,32 @@
 type HeaderRequirement = 'jsdoc' | 'owns' | 'rustdoc' | 'comment' | 'none';
 
 export type HeaderRule = {
-    /** Tested against the repo-relative path. First matching rule wins. */
+    /** Tested against the repo-relative path. First matching rule wins, except on a service. */
     files: RegExp;
     require: HeaderRequirement;
 };
+
+/** A module under a `services/` directory: business logic, in every project. */
+const SERVICE_MODULE = /(?:^|\/)services\/.*\.(tsx?|rs)$/;
+
+/**
+ * The header `rel` owes: the first rule matching it, except that a service owes `owns`
+ * whatever a rule says. `weakened` is the rule that asked a service for less.
+ */
+export function owedHeader(
+    rel: string,
+    headers: HeaderRule[],
+): { require: HeaderRequirement | undefined; weakened: HeaderRule | null } {
+    const rule = headers.find((h) => h.files.test(rel));
+    if (!SERVICE_MODULE.test(rel)) return { require: rule?.require, weakened: null };
+    return { require: 'owns', weakened: rule !== undefined && rule.require !== 'owns' ? rule : null };
+}
+
+/** What a rule that asks a service for less than `owns` is reported as, and why. */
+export const weakenedRule = (rule: HeaderRule): [what: string, why: string] => [
+    `the code-style \`headers\` rule for ${String(rule.files)} asks a service for \`${rule.require}\``,
+    'A module under `services/` is business logic, so its header is `owns` in every project, and the gate checks it as `owns` whatever this rule says. Narrow the rule so it no longer matches `services/`, or make it `owns`.',
+];
 
 type HeaderCheck = {
     /** The violation in `source`, or null when the header is what the rule asks for. */

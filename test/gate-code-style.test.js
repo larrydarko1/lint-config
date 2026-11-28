@@ -82,9 +82,9 @@ test('an SFC is PascalCase', (t) => {
 });
 
 test('the first matching casing rule wins', (t) => {
-    const root = tree(t, { 'src/services/my-thing.ts': 'export const a = 1;\n' });
+    const root = tree(t, { 'src/routes/my-thing.ts': 'export const a = 1;\n' });
     const casing = [
-        { files: /\/services\//, style: 'kebab' },
+        { files: /\/routes\//, style: 'kebab' },
         { files: /\.ts$/, style: 'camel' },
     ];
     assert.deepEqual(run(root, { casing }).problems, []);
@@ -247,7 +247,7 @@ test('an async export after a private one still fails', (t) => {
 // ── 5. Headers ──────────────────────────────────────────────────────────────
 const headers = [
     { files: /^src\/lib\/.*\.ts$/, require: 'jsdoc' },
-    { files: /^src\/services\/.*\.ts$/, require: 'comment' },
+    { files: /^src\/api\/.*\.ts$/, require: 'comment' },
     { files: /\.vue$/, require: 'none' },
 ];
 
@@ -261,17 +261,17 @@ test('a lib module with a JSDoc block passes', (t) => {
     assert.deepEqual(run(root, { casing: CAMEL, headers }).problems, []);
 });
 
-test('a service accepts either comment form', (t) => {
+test('a `comment` rule accepts either comment form', (t) => {
     const root = tree(t, {
-        'src/services/one.ts': '// owns one\nexport const a = 1;\n',
-        'src/services/two.ts': '/** owns two */\nexport const b = 1;\n',
+        'src/api/one.ts': '// owns one\nexport const a = 1;\n',
+        'src/api/two.ts': '/** owns two */\nexport const b = 1;\n',
     });
     assert.deepEqual(run(root, { casing: CAMEL, headers }).problems, []);
 });
 
-test('a service with no header at all fails', (t) => {
-    const root = tree(t, { 'src/services/one.ts': 'export const a = 1;\n' });
-    assert.deepEqual(whats(run(root, { casing: CAMEL, headers })), ['src/services/one.ts: no file header']);
+test('a `comment` rule fails a file with no header at all', (t) => {
+    const root = tree(t, { 'src/api/one.ts': 'export const a = 1;\n' });
+    assert.deepEqual(whats(run(root, { casing: CAMEL, headers })), ['src/api/one.ts: no file header']);
 });
 
 test('an SFC with a markup header is banned', (t) => {
@@ -348,10 +348,41 @@ test('labels in a line comment are no JSDoc header', (t) => {
     ]);
 });
 
-test('an earlier rule still wins over an `owns` rule', (t) => {
-    const root = tree(t, { 'src/services/history.ts': '// history\nexport const a = 1;\n' });
-    const ordered = [{ files: /history\.ts$/, require: 'comment' }, ...OWNS];
-    assert.deepEqual(run(root, { headers: ordered }).problems, []);
+// A project's rules once decided this, and every project but one asked services for less.
+test('a service owes `owns` when no rule names it', (t) => {
+    const root = tree(t, { 'src/services/media/crud.ts': '/** Media CRUD. */\nexport const a = 1;\n' });
+    assert.deepEqual(whats(run(root, { headers: [] })), [
+        'src/services/media/crud.ts: JSDoc header has no `Owns:` or `Does NOT own:` line with text after it',
+    ]);
+});
+
+test('a rule asking a service for less is refused, and the service is still held to `owns`', (t) => {
+    const root = tree(t, {
+        'src/services/one.ts': '// one\nexport const a = 1;\n',
+        'src/services/two.ts': '// two\nexport const b = 1;\n',
+    });
+    const weaker = [{ files: /^src\/(lib|services)\//, require: 'jsdoc' }];
+    assert.deepEqual(whats(run(root, { headers: weaker })), [
+        'src/services/one.ts: no JSDoc file header',
+        'src/services/two.ts: no JSDoc file header',
+        'larry.config.ts: the code-style `headers` rule for /^src\\/(lib|services)\\// asks a service for `jsdoc`',
+    ]);
+});
+
+test('a rule that already asks a service for `owns` is not refused', (t) => {
+    assert.deepEqual(ownsRun(t, OWNED), []);
+    const root = tree(t, { 'src/services/history.ts': OWNED, 'src/lib/db.ts': '/** The connection. */\n' });
+    const both = [...OWNS, { files: /^src\/lib\//, require: 'jsdoc' }];
+    assert.deepEqual(run(root, { headers: both }).problems, []);
+});
+
+test('only a module inside a `services/` directory is a service', (t) => {
+    const root = tree(t, {
+        'src/services.ts': 'export const a = 1;\n',
+        'src/webservices/client.ts': 'export const b = 1;\n',
+        'src/services/Panel.vue': SFC,
+    });
+    assert.deepEqual(run(root, { headers: [] }).problems, []);
 });
 
 // ── 6/7. SFC blocks ─────────────────────────────────────────────────────────
@@ -652,6 +683,14 @@ const RUST_OWNED = '//! Watch history.\n//!\n//! Owns: recording views.\n//! Doe
 
 test('an owns rule passes a `//!` header with both labels after its summary', (t) => {
     assert.deepEqual(rustOwnsRun(t, RUST_OWNED), []);
+});
+
+test('a Rust service owes `owns` too, whatever a rule asks of it', (t) => {
+    const files = { 'src/lib.rs': '//! The app.\n', 'src/services/history.rs': '//! Watch history.\n' };
+    assert.deepEqual(whats(rustRun(t, files, { headers: [{ files: /\.rs$/, require: 'rustdoc' }] })), [
+        'src/services/history.rs: `//!` header has no `Owns:` or `Does NOT own:` line with text after it',
+        'larry.config.ts: the code-style `headers` rule for /\\.rs$/ asks a service for `rustdoc`',
+    ]);
 });
 
 test('an owns rule reads a `/*! */` header too', (t) => {
