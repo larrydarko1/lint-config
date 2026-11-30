@@ -502,9 +502,10 @@ whole-file exception at the very top.
 - `larry/notify-translated` — `notify.error`'s message is a call of vue-i18n's `t`, under whatever local name:
   destructured from `useI18n()` or `i18n.global`, read off as `i18n.global.t`, or imported. A function the file
   writes itself is not one. On with the i18n rules, so `i18n: false` turns it off; not in unit tests.
-- `larry/notification-center` — `<NotificationCenter>` appears in `App.vue` and no other component, once, outside
-  every `v-if`, `v-else`, `v-show` and `v-for`, so a failure can appear on every screen. Whether it appears at all
-  is left to `dead-code`: a notification module nothing renders leaves its reader an unused export.
+- `larry/notification-center` — `App.vue` mounts `<NotificationCenter>`, and no other component does, once, outside
+  every `v-if`, `v-else`, `v-show` and `v-for`, so a failure can appear on every screen. An `App.vue` without one
+  fails: an app with nowhere to show a failure ends up only logging it. It reads the tag, not what the component
+  does; `dead-code` fails a notification module that nothing renders.
 - `larry/catch-reports` — a `catch`, a `.catch(fn)` or `.then(onDone, fn)` shows the failure or passes it on.
   Shown: a `notify` call, a write to a ref or a field (`error.value = …`), an `emit` from `defineEmits`. Passed on:
   a `throw` that leaves the function, a returned value, a call of one of the function's parameters (`reject`), a
@@ -512,8 +513,13 @@ whole-file exception at the very top.
   only a `notify`, an `emit`, an escaping `throw` or a write of a translated message counts, and not the helper's
   own catch blocks. A log call alone is neither. Where dropping a failure is safe, say why on the line above the
   `catch`: `// eslint-disable-next-line larry/catch-reports -- the theme is already applied locally`. It does not
-  know which ref the template reads, so `loading.value = false` alone passes. On everything that runs in the Vue
-  app, in every family, outside unit tests.
+  know which ref the template reads, so `loading.value = false` alone passes. A result that comes back
+  `{ success: false, error }`, as an Electron IPC handler or a Tauri bridge answers, is held to the same: the
+  branch of `if (!r.success)` (or `=== false`, `!== true`), the `else` of `if (r.success)`, or the statements after
+  an `if (r.success)` that always returns. A success test with neither drops the failure, and fails. It reads a
+  result that is awaited or passed in as a parameter, not a schema's `safeParse`, and only through an identifier
+  (`r.success`, not `state.r.success` or a destructured `success`); a ternary or `&&` on it is not read. On
+  everything that runs in the Vue app, in every family, outside unit tests.
 - `larry/no-tauri-outside-bridge` — `@tauri-apps/*` is imported in `src/bridge/` and nowhere else, types
   included, and nothing else reads `window.__TAURI__` or `__TAURI_INTERNALS__`, or tests for them with `in`. A local
   module whose path merely contains `tauri` passes. On the Tauri webview outside its bridge.
@@ -838,9 +844,11 @@ on, as a project runs, that last one quietly becomes `any`.
 **Headers.** Each of `code-style`'s `headers` rules matches files by their repo-relative path and says
 what their opening comment must be: `jsdoc` (a `/** */` block), `comment` (any comment), `none` (no
 header, for SFCs), `rustdoc` (a `//!` block), or `owns`. The first rule that matches a file wins, so
-list narrower rules first. Point `owns` at business logic, such as a `services/` folder. The file's
-first `/** */` block then needs an `Owns:` line and a `Does NOT own:` line, each spelled exactly that
-way at the start of a line and followed by text on the same line:
+list narrower rules first. A `.ts` or `.rs` module inside a `services/` directory is business logic,
+and owes `owns` with no rule naming it; a rule asking one for less fails, as an entry in
+`larry.config.ts`. Point `owns` at any other business logic too. The file's first `/** */` block then
+needs an `Owns:` line and a `Does NOT own:` line, each spelled exactly that way at the start of a line
+and followed by text on the same line:
 
 ```ts
 /**
@@ -867,7 +875,7 @@ as itself). `declaration-order` checks a fixed item order (`mod`, `use`, constan
 types each followed by its `impl`s, public functions, then the private ones, the tests last) and the
 `use` groups: std, external crates, this
 crate through `crate::`. `--fix` leaves Rust to rustfmt. `code-style` requires `//!` on `lib.rs`, and
-elsewhere where a `headers` rule says `rustdoc` or `owns`; it also checks that a doc comment's first
+elsewhere where a `headers` rule says `rustdoc` or `owns`, or the file is a service; it also checks that a doc comment's first
 paragraph is one sentence, and that there are no section labels, `get_` getters or acronyms in
 capitals.
 

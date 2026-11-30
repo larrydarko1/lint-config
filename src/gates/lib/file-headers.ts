@@ -11,7 +11,7 @@
 type HeaderRequirement = 'jsdoc' | 'owns' | 'rustdoc' | 'comment' | 'none';
 
 export type HeaderRule = {
-    /** Tested against the repo-relative path. First matching rule wins. */
+    /** Tested against the repo-relative path. First matching rule wins, except on a service. */
     files: RegExp;
     require: HeaderRequirement;
 };
@@ -26,6 +26,8 @@ type HeaderCheck = {
 const OWNERSHIP_LABELS = ['Owns:', 'Does NOT own:'];
 const OPENING_JSDOC = /^\s*\/\*\*([\s\S]*?)\*\//;
 const OPENING_RUST_BLOCK = /^\s*\/\*!([\s\S]*?)\*\//;
+/** A module under a `services/` directory: business logic, in every project. */
+const SERVICE_MODULE = /(?:^|\/)services\/.*\.(tsx?|rs)$/;
 
 export const HEADER_RULE: Record<HeaderRequirement, HeaderCheck> = {
     jsdoc: {
@@ -70,6 +72,25 @@ export const RUST_HEADER_RULE: Record<HeaderRequirement, HeaderCheck> = {
         why: 'This is business logic, and its header draws its edge: `Owns:` what it is responsible for, `Does NOT own:` the neighbouring concern a reader would look for here, and the module that has it. Both labels open a line of the file’s opening `//!` header, spelled exactly so, with text after them on the same line. Put them after the one-sentence summary and a blank `//!`, so they are the body. A narrow sub-module names its siblings under `Does NOT own:`.',
     },
 };
+
+/**
+ * The header `rel` owes: the first rule matching it, except that a service owes `owns`
+ * whatever a rule says. `weakened` is the rule that asked a service for less.
+ */
+export function owedHeader(
+    rel: string,
+    headers: HeaderRule[],
+): { require: HeaderRequirement | undefined; weakened: HeaderRule | null } {
+    const rule = headers.find((h) => h.files.test(rel));
+    if (!SERVICE_MODULE.test(rel)) return { require: rule?.require, weakened: null };
+    return { require: 'owns', weakened: rule !== undefined && rule.require !== 'owns' ? rule : null };
+}
+
+/** What a rule that asks a service for less than `owns` is reported as, and why. */
+export const weakenedRule = (rule: HeaderRule): [what: string, why: string] => [
+    `the code-style \`headers\` rule for ${String(rule.files)} asks a service for \`${rule.require}\``,
+    'A module under `services/` is business logic, so its header is `owns` in every project, and the gate checks it as `owns` whatever this rule says. Narrow the rule so it no longer matches `services/`, or make it `owns`.',
+];
 
 /** Only the opening block counts: an `Owns:` further down documents a function, not the file. */
 function ownershipProblem(source: string): string | null {

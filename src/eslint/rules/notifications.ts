@@ -6,9 +6,9 @@
  *   and `notify` has `error` and `dismiss`, nothing else.
  * - `notify-translated` — `notify.error`'s message is a translation call. Switched on by the
  *   i18n block, so a single-language app is spared it.
- * - `notification-center` — `<NotificationCenter>` appears once, in `App.vue`, outside every
- *   `v-if`, `v-show` and `v-for`. Whether it appears at all is the dead-code gate's: a module
- *   whose reader nothing imports is an unused export.
+ * - `notification-center` — `App.vue` mounts `<NotificationCenter>` once, outside every `v-if`,
+ *   `v-show` and `v-for`, and nothing else mounts it. An app with nowhere to show a failure
+ *   ends up logging it, which the user never sees.
  * - `catch-reports` — a `catch` shows the failure, passes it on, or says why it does neither:
  *   a comment inside an empty one, a disable comment above any other.
  */
@@ -102,6 +102,8 @@ const notificationCenter: Rule.RuleModule = {
         docs: { description: '`<NotificationCenter>` is mounted once, in `App.vue`, outside every condition.' },
         schema: [],
         messages: {
+            missing:
+                '`App.vue` mounts `<NotificationCenter>`, at the root of its template. Without it a failure that has no place of its own on screen — a toolbar action, a folder that would not open — has nowhere to appear, so it ends up only in the log. The component and `notify` from `@/composables/ui/useNotifications` are the two files it takes.',
             notApp: '`<NotificationCenter>` is mounted in `App.vue` and nowhere else. A second one renders every notification twice; one inside a view disappears with the view.',
             twice: '`<NotificationCenter>` is mounted once. A second one renders every notification twice.',
             conditional:
@@ -114,13 +116,18 @@ const notificationCenter: Rule.RuleModule = {
         const inApp = /(?:^|[\\/])App\.vue$/.test(context.filename);
         let seen = 0;
         return services.defineTemplateBodyVisitor({
-            VElement(element): void {
+            'VElement'(element): void {
                 if (element.rawName.replaceAll('-', '').toLowerCase() !== 'notificationcenter') return;
                 seen += 1;
                 const loc = element.startTag.loc;
                 if (!inApp) context.report({ loc, messageId: 'notApp' });
                 else if (seen > 1) context.report({ loc, messageId: 'twice' });
                 else if (underCondition(element)) context.report({ loc, messageId: 'conditional' });
+            },
+            // The root `<template>` closes last, so by then every element in App.vue has been seen.
+            'VElement:exit'(element): void {
+                if (!inApp || seen > 0 || isElement(element.parent)) return;
+                context.report({ loc: element.startTag.loc, messageId: 'missing' });
             },
         });
     },

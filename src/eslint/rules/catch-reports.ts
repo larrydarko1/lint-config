@@ -1,6 +1,7 @@
 /**
  * `catch-reports`: every caught failure in the Vue app reaches the user or the caller. Judged
- * from the catch body alone, following calls into helpers declared in the same file.
+ * from the catch body alone, following calls into helpers declared in the same file. A result
+ * that comes back `{ success: false }` is a caught failure too, judged on its failure branch.
  */
 import { AST_NODE_TYPES, TSESLint, type TSESTree } from '@typescript-eslint/utils';
 
@@ -9,6 +10,8 @@ import { isNotify, isTranslation, type Node, propertyName, resolve } from './not
 
 /** Calls that record the failure in a collection the caller reads (a batch's rejected list). */
 const RECORDING_METHODS = new Set(['push', 'unshift', 'add', 'set']);
+/** A schema's own result: Zod's `safeParse`/`safeParseAsync`, and its `spa` alias. */
+const SCHEMA_PARSE = /^(safeParse(Async)?|spa)$/;
 
 const { DefinitionType } = TSESLint.Scope;
 
@@ -19,7 +22,7 @@ const { DefinitionType } = TSESLint.Scope;
  * `no-empty` and the error-handling gate already ask for it; any other catch gives it in a
  * disable comment. Logging is none of these: the user still sees nothing happen.
  */
-export const catchReports: TSESLint.RuleModule<'silent'> = {
+export const catchReports: TSESLint.RuleModule<'silent' | 'silentResult'> = {
     meta: {
         defaultOptions: [],
         type: 'problem',
@@ -27,11 +30,30 @@ export const catchReports: TSESLint.RuleModule<'silent'> = {
         schema: [],
         messages: {
             silent: 'This catch neither shows the failure nor passes it on, so the user sees nothing happen. Show it where they are looking — `notify.error(t(…))`, or a ref the template reads — or `throw`/`return` it to a caller that does. If dropping it is safe, say why: in an empty catch, a comment inside it (`catch { /* the file was already gone */ }`); otherwise `// eslint-disable-next-line larry/catch-reports -- <reason>` above it. A log line alone is for you, not for them.',
+            silentResult:
+                'This result came back failed, and this branch neither shows the failure nor passes it on, so the user sees nothing happen. Show it where they are looking — `notify.error(…)`, or a ref the template reads — or `return` it to a caller that does. If dropping it is safe, put `// eslint-disable-next-line larry/catch-reports -- <reason>` above the `if`. A log line alone is for you, not for them.',
         },
     },
     create(context): TSESLint.RuleListener {
         /** Same-file helpers already judged, so a recursive one ends. */
         const helpers = new Map<Node, boolean>();
+
+        /**
+         * A result the code was handed: awaited from a call that answers with one, or a parameter
+         * it was passed as. A schema's `safeParse` has a `success` too, and is neither.
+         */
+        const isResult = (identifier: TSESTree.Identifier): boolean => {
+            const def = resolve(context, identifier)?.defs[0];
+            if (def === undefined) return false;
+            if (def.type === DefinitionType.Parameter) return true;
+            const { node } = def;
+            if (node.type !== AST_NODE_TYPES.VariableDeclarator) return false;
+            if (node.init?.type !== AST_NODE_TYPES.AwaitExpression) return false;
+            const awaited = node.init.argument;
+            if (awaited.type !== AST_NODE_TYPES.CallExpression) return true;
+            const { callee } = awaited;
+            return callee.type !== AST_NODE_TYPES.MemberExpression || !SCHEMA_PARSE.test(propertyName(callee) ?? '');
+        };
 
         /**
          * A helper is held to more. What it returns goes back to a catch that may drop it,
@@ -137,9 +159,66 @@ export const catchReports: TSESLint.RuleModule<'silent'> = {
                 if (handler === undefined || !isFunction(handler) || handles(handler)) return;
                 context.report({ loc: { start: handler.loc.start, end: handler.body.loc.start }, messageId: 'silent' });
             },
+            // A failure that comes back as `{ success: false, error }` (IPC, a Tauri bridge) is caught already.
+            IfStatement(node): void {
+                const test = successTest(node.test);
+                if (test === null || !isResult(test.result)) return;
+                const path = test.failed ? [node.consequent] : failurePath(node);
+                const [only] = path;
+                if (path.length === 1 && only?.type === AST_NODE_TYPES.BlockStatement && explainedEmpty(only)) return;
+                if (path.some((statement) => reports(statement))) return;
+                context.report({ node: node.test, messageId: 'silentResult' });
+            },
         };
     },
 };
+
+/**
+ * `r.success` and its negations, as the result tested and whether the branch is the failure:
+ * `!r.success`, `r.success === false` and `r.success !== true` are; `r.success` is not.
+ */
+function successTest(test: TSESTree.Expression): { result: TSESTree.Identifier; failed: boolean } | null {
+    if (test.type === AST_NODE_TYPES.UnaryExpression && test.operator === '!') {
+        const inner = successTest(test.argument);
+        return inner === null ? null : { result: inner.result, failed: !inner.failed };
+    }
+    if (test.type === AST_NODE_TYPES.BinaryExpression && (test.operator === '===' || test.operator === '!==')) {
+        const [member, literal] = isBoolean(test.right) ? [test.left, test.right] : [test.right, test.left];
+        if (!isBoolean(literal)) return null;
+        const inner = successTest(member);
+        if (inner === null) return null;
+        // `=== false` and `!== true` ask whether it failed.
+        const failed = literal.value !== (test.operator === '===');
+        return { result: inner.result, failed: inner.failed !== failed };
+    }
+    if (test.type !== AST_NODE_TYPES.MemberExpression || propertyName(test) !== 'success') return null;
+    if (test.object.type !== AST_NODE_TYPES.Identifier) return null;
+    return { result: test.object, failed: false };
+}
+
+/**
+ * Where a failed result goes when the `if` tests for success: its `else`; or, when the
+ * success branch always leaves, the statements after the `if`. With neither, nothing.
+ */
+function failurePath(node: TSESTree.IfStatement): Node[] {
+    if (node.alternate !== null) return [node.alternate];
+    if (!exits(node.consequent)) return [];
+    const { parent } = node;
+    if (parent.type !== AST_NODE_TYPES.BlockStatement && parent.type !== AST_NODE_TYPES.Program) return [];
+    return parent.body.slice(parent.body.indexOf(node) + 1);
+}
+
+/** Whether a statement, or the last statement of a block, always leaves the function. */
+function exits(statement: TSESTree.Statement): boolean {
+    if (statement.type === AST_NODE_TYPES.BlockStatement) {
+        const last = statement.body.at(-1);
+        return last !== undefined && exits(last);
+    }
+    return statement.type === AST_NODE_TYPES.ReturnStatement || statement.type === AST_NODE_TYPES.ThrowStatement;
+}
+
+const isBoolean = (node: Node): node is TSESTree.BooleanLiteral =>
+    node.type === AST_NODE_TYPES.Literal && typeof node.value === 'boolean';
 
 /** `.catch(onFailed)`, or `.then(onDone, onFailed)`, whose second argument is a `.catch`. */
 function failureHandler(method: string | null, args: TSESTree.CallExpressionArgument[]): Node | undefined {
