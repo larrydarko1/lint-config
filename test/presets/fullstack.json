@@ -144,7 +144,7 @@
         { "files": ["frontend/src/App.vue","frontend/src/composables/useClock.ts","api/src/routes/users.ts","api/src/lib/config.ts","api/src/__tests__/users.test.ts","worker/src/index.ts","packages/shared/src/index.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-floating-promises": [
-        { "files": ["frontend/src/App.vue","frontend/src/composables/useClock.ts","api/src/routes/users.ts","api/src/lib/config.ts","api/src/__tests__/users.test.ts","worker/src/index.ts","packages/shared/src/index.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["frontend/src/App.vue","frontend/src/composables/useClock.ts","api/src/routes/users.ts","api/src/lib/config.ts","api/src/__tests__/users.test.ts","worker/src/index.ts","packages/shared/src/index.ts","e2e/login.spec.ts"], "entry": ["error",{"allowForKnownSafeCalls":[{"from":"package","package":"node:test","name":["test","it","describe","suite"]}]}] }
     ],
     "@typescript-eslint/no-for-in-array": [
         { "files": ["frontend/src/App.vue","frontend/src/composables/useClock.ts","api/src/routes/users.ts","api/src/lib/config.ts","api/src/__tests__/users.test.ts","worker/src/index.ts","packages/shared/src/index.ts","e2e/login.spec.ts"], "entry": "error" }

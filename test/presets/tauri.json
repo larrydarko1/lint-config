@@ -144,7 +144,7 @@
         { "files": ["src/main.ts","src/App.vue","src/bridge/commands.ts","tests/composables/useClock.test.ts","vitest.setup.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-floating-promises": [
-        { "files": ["src/main.ts","src/App.vue","src/bridge/commands.ts","tests/composables/useClock.test.ts","vitest.setup.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/bridge/commands.ts","tests/composables/useClock.test.ts","vitest.setup.ts"], "entry": ["error",{"allowForKnownSafeCalls":[{"from":"package","package":"node:test","name":["test","it","describe","suite"]}]}] }
     ],
     "@typescript-eslint/no-for-in-array": [
         { "files": ["src/main.ts","src/App.vue","src/bridge/commands.ts","tests/composables/useClock.test.ts","vitest.setup.ts"], "entry": "error" }

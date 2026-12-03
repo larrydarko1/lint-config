@@ -41,6 +41,12 @@ Run each step, then `npm run ci:check` at the end.
   handler or a Tauri bridge answers `{ success: false, error }` instead of throwing, so in those
   apps almost every failure arrived that way, and a branch that only logged it passed.
 
+### Fixed
+
+- A TypeScript `node:test` suite no longer fails `no-floating-promises` on every `describe`, `it`,
+  `suite` and `test` call. Each returns a promise, but the runner awaits it, a subtest's included,
+  so there was nothing to fix. A promise of your own left un-awaited in a suite still fails.
+
 ## [0.4.1] - 2026-11-28
 
 ### Upgrading

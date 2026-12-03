@@ -4,6 +4,9 @@ import type { Linter } from 'eslint';
 /** The runner's names for a suite and a case. Each takes `.only`, `.skip` and `.todo`. */
 const NODE_TEST_FNS = 'test|it|describe|suite';
 
+/** Each returns a promise the runner awaits, a subtest's included, so `no-floating-promises` lets them be. */
+export const NODE_TEST_RUNNER_CALLS = [{ from: 'package', package: 'node:test', name: NODE_TEST_FNS.split('|') }];
+
 const PARKED_CASE =
     'reports as passing while checking nothing. Fix it or delete it; deferred work goes in the tracker.';
 

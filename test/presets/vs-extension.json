@@ -123,7 +123,7 @@
         { "files": ["src/extension.ts","src/lib/runner.ts","src/vscode/commands.ts","tests/lib/runner.test.ts","e2e/activation.spec.ts","scripts/build.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-floating-promises": [
-        { "files": ["src/extension.ts","src/lib/runner.ts","src/vscode/commands.ts","tests/lib/runner.test.ts","e2e/activation.spec.ts","scripts/build.ts"], "entry": "error" }
+        { "files": ["src/extension.ts","src/lib/runner.ts","src/vscode/commands.ts","tests/lib/runner.test.ts","e2e/activation.spec.ts","scripts/build.ts"], "entry": ["error",{"allowForKnownSafeCalls":[{"from":"package","package":"node:test","name":["test","it","describe","suite"]}]}] }
     ],
     "@typescript-eslint/no-for-in-array": [
         { "files": ["src/extension.ts","src/lib/runner.ts","src/vscode/commands.ts","tests/lib/runner.test.ts","e2e/activation.spec.ts","scripts/build.ts"], "entry": "error" }

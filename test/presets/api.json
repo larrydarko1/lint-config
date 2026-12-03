@@ -123,7 +123,7 @@
         { "files": ["src/index.ts","src/routes/users.ts","src/gateway/socket.ts","src/lib/config.ts","src/lib/db.ts","src/middleware/error-handler.ts","src/routes/__tests__/users.test.ts","e2e/login.spec.ts","scripts/seed.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-floating-promises": [
-        { "files": ["src/index.ts","src/routes/users.ts","src/gateway/socket.ts","src/lib/config.ts","src/lib/db.ts","src/middleware/error-handler.ts","src/routes/__tests__/users.test.ts","e2e/login.spec.ts","scripts/seed.ts"], "entry": "error" }
+        { "files": ["src/index.ts","src/routes/users.ts","src/gateway/socket.ts","src/lib/config.ts","src/lib/db.ts","src/middleware/error-handler.ts","src/routes/__tests__/users.test.ts","e2e/login.spec.ts","scripts/seed.ts"], "entry": ["error",{"allowForKnownSafeCalls":[{"from":"package","package":"node:test","name":["test","it","describe","suite"]}]}] }
     ],
     "@typescript-eslint/no-for-in-array": [
         { "files": ["src/index.ts","src/routes/users.ts","src/gateway/socket.ts","src/lib/config.ts","src/lib/db.ts","src/middleware/error-handler.ts","src/routes/__tests__/users.test.ts","e2e/login.spec.ts","scripts/seed.ts"], "entry": "error" }

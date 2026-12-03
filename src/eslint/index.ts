@@ -28,7 +28,7 @@ import {
 } from './presets.ts';
 import { larryPlugin } from './rules/larry-plugin.ts';
 import { NAMING_CONVENTION } from './rules/naming.ts';
-import { TEST_RELAXATIONS } from './rules/testing.ts';
+import { NODE_TEST_RUNNER_CALLS, TEST_RELAXATIONS } from './rules/testing.ts';
 
 export { FAMILIES, PRESETS, FULLSTACK_WORKSPACES, fullstackLayout, resolveLayout, resolvePaths } from './presets.ts';
 export { NAMING_CONVENTION } from './rules/naming.ts';
@@ -263,7 +263,10 @@ export function larry(options: LarryOptions): Linter.Config[] {
                 '@typescript-eslint/no-unsafe-return': 'error',
                 '@typescript-eslint/no-unsafe-argument': 'error',
                 '@typescript-eslint/no-unsafe-type-assertion': 'error',
-                '@typescript-eslint/no-floating-promises': 'error',
+                '@typescript-eslint/no-floating-promises': [
+                    'error',
+                    { allowForKnownSafeCalls: NODE_TEST_RUNNER_CALLS },
+                ],
                 '@typescript-eslint/await-thenable': 'error',
                 '@typescript-eslint/no-misused-promises': 'error',
                 '@typescript-eslint/strict-boolean-expressions': [

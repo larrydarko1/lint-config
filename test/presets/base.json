@@ -123,7 +123,7 @@
         { "files": ["app/index.ts","app/server/routes.ts","spec/index.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-floating-promises": [
-        { "files": ["app/index.ts","app/server/routes.ts","spec/index.spec.ts"], "entry": "error" }
+        { "files": ["app/index.ts","app/server/routes.ts","spec/index.spec.ts"], "entry": ["error",{"allowForKnownSafeCalls":[{"from":"package","package":"node:test","name":["test","it","describe","suite"]}]}] }
     ],
     "@typescript-eslint/no-for-in-array": [
         { "files": ["app/index.ts","app/server/routes.ts","spec/index.spec.ts"], "entry": "error" }
