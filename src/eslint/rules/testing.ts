@@ -8,6 +8,23 @@ const PARKED_CASE =
     'reports as passing while checking nothing. Fix it or delete it; deferred work goes in the tracker.';
 
 /**
+ * Rules relaxed in tests, where mocks and fixtures legitimately do what shipped code must not.
+ * `any` and unchecked casts are not among them: a fake that skips the type check is how a test
+ * passes against a shape the real code never has.
+ */
+export const TEST_RELAXATIONS: Linter.RulesRecord = {
+    '@typescript-eslint/unbound-method': 'off',
+    '@typescript-eslint/consistent-type-imports': 'off',
+    '@typescript-eslint/strict-boolean-expressions': 'off',
+    '@typescript-eslint/no-empty-function': 'off',
+    '@typescript-eslint/no-dynamic-delete': 'off',
+    '@typescript-eslint/no-non-null-assertion': 'off',
+    '@typescript-eslint/no-unnecessary-type-assertion': 'off',
+    '@typescript-eslint/require-await': 'off',
+    '@typescript-eslint/await-thenable': 'off',
+};
+
+/**
  * node:test's focused and parked cases, as a call (`test.only(…)`) or as an option
  * (`test('…', { skip: true }, fn)`). A call, not a reference: `RuleTester.itOnly = it.only`
  * wires a runner and parks nothing.
