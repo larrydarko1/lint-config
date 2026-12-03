@@ -28,6 +28,7 @@ import {
 } from './presets.ts';
 import { larryPlugin } from './rules/larry-plugin.ts';
 import { NAMING_CONVENTION } from './rules/naming.ts';
+import { NODE_TEST_RUNNER_CALLS, TEST_RELAXATIONS } from './rules/testing.ts';
 
 export { FAMILIES, PRESETS, FULLSTACK_WORKSPACES, fullstackLayout, resolveLayout, resolvePaths } from './presets.ts';
 export { NAMING_CONVENTION } from './rules/naming.ts';
@@ -81,23 +82,6 @@ type PresetOptions =
 type ImportExtensionsOptions = {
     /** Folders Node executes directly (`['scripts/**\/*.ts']`), where the specifier must name the real `.ts` file. */
     nodeRun?: string[];
-};
-
-/**
- * Rules relaxed in tests, where mocks and fixtures legitimately do what shipped code must not.
- * `any` and unchecked casts are not among them: a fake that skips the type check is how a test
- * passes against a shape the real code never has.
- */
-const TEST_RELAXATIONS: Linter.RulesRecord = {
-    '@typescript-eslint/unbound-method': 'off',
-    '@typescript-eslint/consistent-type-imports': 'off',
-    '@typescript-eslint/strict-boolean-expressions': 'off',
-    '@typescript-eslint/no-empty-function': 'off',
-    '@typescript-eslint/no-dynamic-delete': 'off',
-    '@typescript-eslint/no-non-null-assertion': 'off',
-    '@typescript-eslint/no-unnecessary-type-assertion': 'off',
-    '@typescript-eslint/require-await': 'off',
-    '@typescript-eslint/await-thenable': 'off',
 };
 
 /** The shared ESLint flat config. See {@link LarryOptions} for what a project passes. */
@@ -279,7 +263,10 @@ export function larry(options: LarryOptions): Linter.Config[] {
                 '@typescript-eslint/no-unsafe-return': 'error',
                 '@typescript-eslint/no-unsafe-argument': 'error',
                 '@typescript-eslint/no-unsafe-type-assertion': 'error',
-                '@typescript-eslint/no-floating-promises': 'error',
+                '@typescript-eslint/no-floating-promises': [
+                    'error',
+                    { allowForKnownSafeCalls: NODE_TEST_RUNNER_CALLS },
+                ],
                 '@typescript-eslint/await-thenable': 'error',
                 '@typescript-eslint/no-misused-promises': 'error',
                 '@typescript-eslint/strict-boolean-expressions': [

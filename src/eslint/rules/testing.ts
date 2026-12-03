@@ -4,8 +4,28 @@ import type { Linter } from 'eslint';
 /** The runner's names for a suite and a case. Each takes `.only`, `.skip` and `.todo`. */
 const NODE_TEST_FNS = 'test|it|describe|suite';
 
+/** Each returns a promise the runner awaits, a subtest's included, so `no-floating-promises` lets them be. */
+export const NODE_TEST_RUNNER_CALLS = [{ from: 'package', package: 'node:test', name: NODE_TEST_FNS.split('|') }];
+
 const PARKED_CASE =
     'reports as passing while checking nothing. Fix it or delete it; deferred work goes in the tracker.';
+
+/**
+ * Rules relaxed in tests, where mocks and fixtures legitimately do what shipped code must not.
+ * `any` and unchecked casts are not among them: a fake that skips the type check is how a test
+ * passes against a shape the real code never has.
+ */
+export const TEST_RELAXATIONS: Linter.RulesRecord = {
+    '@typescript-eslint/unbound-method': 'off',
+    '@typescript-eslint/consistent-type-imports': 'off',
+    '@typescript-eslint/strict-boolean-expressions': 'off',
+    '@typescript-eslint/no-empty-function': 'off',
+    '@typescript-eslint/no-dynamic-delete': 'off',
+    '@typescript-eslint/no-non-null-assertion': 'off',
+    '@typescript-eslint/no-unnecessary-type-assertion': 'off',
+    '@typescript-eslint/require-await': 'off',
+    '@typescript-eslint/await-thenable': 'off',
+};
 
 /**
  * node:test's focused and parked cases, as a call (`test.only(…)`) or as an option

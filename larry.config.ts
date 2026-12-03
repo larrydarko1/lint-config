@@ -10,7 +10,6 @@ export default defineConfig({
             casing: [{ files: /\.(?:ts|js)$/, style: 'kebab' }],
             // Over the softcap when this package first checked itself, plus the lines the brace rule added. Lower a number, never raise it.
             baseline: {
-                'src/eslint/index.ts': 409,
                 'src/eslint/presets.ts': 401,
                 'src/gates/api-standards.ts': 1609,
                 'src/gates/db-drift.ts': 757,

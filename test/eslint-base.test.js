@@ -6,7 +6,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ESLint } from 'eslint';
@@ -155,4 +155,45 @@ test('GUARD: a glob that could match anywhere is not held, and a file it names i
 test('GUARD: `./` before a folder is the same folder', (t) => {
     const root = project(t, ['lib', 'spec']);
     assert.doesNotThrow(() => larry({ preset: 'base', rootDir: root, paths: { ...PATHS, source: ['./lib/**/*.ts'] } }));
+});
+
+// ── Typed rules on a real suite ─────────────────────────────────────────────
+
+test("a TypeScript node:test suite's runner calls are not floating promises, and a real one still is", async (t) => {
+    const root = project(t, ['lib', 'spec']);
+    // The typed rules need node:test's types, so the suite resolves this package's own.
+    symlinkSync(path.resolve(import.meta.dirname, '../node_modules'), path.join(root, 'node_modules'));
+    writeFileSync(
+        path.join(root, 'tsconfig.json'),
+        JSON.stringify({
+            compilerOptions: { strict: true, module: 'NodeNext', target: 'ES2025', types: ['node'], noEmit: true },
+            include: ['lib', 'spec'],
+        }),
+    );
+    writeFileSync(
+        path.join(root, 'spec/thing.test.ts'),
+        [
+            "import { describe, it, suite, test } from 'node:test';",
+            'const save = async (): Promise<void> => {',
+            '    await Promise.resolve();',
+            '};',
+            "describe('a', () => {",
+            "    it('b', () => {});",
+            '});',
+            "suite('c', () => {});",
+            "test('d', (context) => {",
+            "    context.test('e', () => {});",
+            '});',
+            'save();',
+            '',
+        ].join('\n'),
+    );
+    const config = larry({ preset: 'base', rootDir: root, paths: PATHS, standards: baseStandards() });
+    const eslint = new ESLint({ overrideConfigFile: true, baseConfig: config, cwd: root });
+    const [result] = await eslint.lintFiles(['spec/thing.test.ts']);
+    const floating = result.messages.filter(({ ruleId }) => ruleId === '@typescript-eslint/no-floating-promises');
+    assert.deepEqual(
+        floating.map(({ line }) => line),
+        [12],
+    );
 });
