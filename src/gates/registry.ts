@@ -56,6 +56,7 @@ export const GATES = {
     'html-standards': gate(UI, async () => (await import('./html-standards.ts')).checkHtmlStandards),
     'i18n': gate(UI, async () => (await import('./i18n.ts')).checkI18n),
     'licenses': gate(ALL, async () => (await import('./licenses.ts')).checkLicenses),
+    'overrides': gate(ALL, async () => (await import('./overrides.ts')).checkOverrides),
     'package-json': gate(ALL, async () => (await import('./package-json.ts')).checkPackageJson, { versioned: true }),
     'pipeline': gate(ALL, async () => (await import('./pipeline.ts')).checkPipeline),
     'refactoring': gate(ALL, async () => (await import('./refactoring.ts')).checkRefactoring),
