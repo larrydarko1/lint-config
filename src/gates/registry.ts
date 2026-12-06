@@ -39,9 +39,6 @@ type FactsFlag<TOptions> = [FactsTaken<TOptions>] extends [never]
     ? []
     : [{ facts: Record<FactsTaken<TOptions>, true> }];
 
-/** Every fact, by name. A record, so the compiler asks for a new fact here. */
-const FACTS: { readonly [TFact in FactName]: TFact } = { versioning: 'versioning' };
-
 export type GateName = keyof typeof GATES;
 
 /** What `name`'s `check*` function takes, as larry.config.ts gives it. */
@@ -53,6 +50,9 @@ export type GateOptions<TName extends GateName> = NonNullable<
 export type FamilyGate<TFamily extends PresetName> = {
     [TName in GateName]: TFamily extends (typeof GATES)[TName]['families'][number] ? TName : never;
 }[GateName];
+
+/** Every fact, by name. A record, so the compiler asks for a new fact here. */
+const FACTS: { readonly [TFact in FactName]: TFact } = { versioning: 'versioning' };
 
 const ALL = ['api', 'base', 'electron', 'fullstack', 'library', 'spa', 'tauri', 'vs-extension'] as const;
 /** The families whose suites run on Vitest. A library's run on `node --test`, which ESLint checks instead. */
