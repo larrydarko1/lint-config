@@ -56,6 +56,7 @@ type PackageJsonInspection = {
 
 type PackageJsonInput = Omit<PackageJsonOptions, 'root'> & { root: string };
 
+/** A manifest as the file wrote it. Only the keys this gate reads by name are named. */
 type Manifest = {
     private?: unknown;
     version?: unknown;
@@ -68,7 +69,6 @@ type Manifest = {
     [key: string]: unknown;
 };
 
-/** A manifest as the file wrote it. Only the keys this gate reads by name are named. */
 const MANIFEST_SHAPE_WHY =
     'npm refuses it: `workspaces` is a list of folders, each dependency a version string, `build` a map. Every rule below would be reading a shape it does not have.';
 
