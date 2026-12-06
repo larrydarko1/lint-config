@@ -27,6 +27,17 @@ Run each step, then `npm run ci:check` at the end.
    branch (`notify.error(…)`, or the ref the template reads) or pass it on (`return` it, `throw`).
    An `if (r.success)` with no `else` gets one. Where dropping it is safe, put
    `// eslint-disable-next-line larry/catch-reports -- <reason>` on the line above the `if`.
+5. If package.json has `overrides`, run `npx larry check overrides`. Give each key it names an
+   entry in the `overrides` gate's `allowlist` in `larry.config.ts`: `{ package, reason, expires }`,
+   where the reason says what the override fixes, which package pulls in the old version and what
+   lets you delete it. Delete each override it calls stale, then `npm install`.
+
+### Added
+
+- **Breaking:** the `overrides` gate, in every family. Each key of package.json's `overrides` needs an entry in
+  `larry.config.ts` saying why it is there and when to look again. The gate fails an override
+  whose deletion would change nothing npm installs, because the package that needed it moved on.
+  Before, a stale override stayed until someone happened to check, still forcing its version.
 
 ### Changed
 

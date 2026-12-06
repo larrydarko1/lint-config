@@ -740,6 +740,7 @@ its source roots, its services, and exceptions it has approved, each with a stat
 | `html-standards`           | all with a UI            | `index.html`: shell, CSP, entry module, remote resources, reduced motion           |
 | `i18n`                     | all with a UI            | two-letter locale files; plurals, placeholders and arrays agree; options           |
 | `licenses`                 | all                      | every production dependency's licence suits an `open` or `closed` app              |
+| `overrides`                | all                      | every npm override has a reason and a review date, and still changes something     |
 | `package-json`             | all                      | manifest fields, the version's scheme, ranges, and the toolchain rule below        |
 | `pipeline`                 | all                      | every gate runs in CI; timeouts, permissions, SHA-pinned actions, …                |
 | `refactoring`              | all                      | no deferral markers; no todo.md or Claude Code config committed; its local layout  |
@@ -832,6 +833,34 @@ checkLicenses({
 The gate is not legal advice, and it does not check what its pass message lists as not
 machine-checked: copied-in code, fonts and icons, whether two copyleft licences are compatible, and
 the notices that permissive licences still require you to ship.
+
+`overrides` holds package.json's `overrides` to a record in `larry.config.ts`. An override forces
+a version on packages that never tested it, usually to take a security fix their range refuses, and
+package.json takes no comments. So each key needs an entry: what it fixes, which package pulls in the
+old version, what lets you delete it, and a date to look again. The gate fails on an override with
+no entry, an entry with no override, and an entry past its date.
+
+It also fails a stale override, one whose deletion would change nothing npm installs. The lockfile
+keeps each package's own range, not the overridden one, so the gate reads it offline: an override
+is live while some package asks for a range that admits a version the override does not. Once the
+package that pulled in the old version drops it or asks for a fixed range itself, the gate says so.
+Nested overrides, `name@range` keys, `"."` and `$name` references are read as npm reads them. A
+value that is not a range, such as an alias or a git URL, is listed as not judged.
+
+```ts
+checkOverrides({
+    allowlist: [
+        {
+            package: 'left-pad',
+            reason: 'GHSA-xxxx: old-parent 3 asks for left-pad 1, fixed only in 2. Delete when old-parent asks for 2.',
+            expires: '2027-03-01',
+        },
+    ],
+});
+```
+
+The date is there for what the gate cannot see: whether a newer release of the package that pulls
+in the old version has already moved past it.
 
 `publish` packs the package with `npm pack`, which runs `prepack` and so the build. It unpacks the
 tarball under a real `node_modules`, links the dependencies in from the project's own install, then

@@ -67,7 +67,7 @@ const importedName = (specifier: TSESTree.ImportSpecifier): string =>
 /** The key `local` was destructured from: `t` in `{ t: translate }`. */
 function destructuredKey(pattern: TSESTree.ObjectPattern, local: Node): string | null {
     const property = pattern.properties.find(
-        (p): p is TSESTree.Property => p.type === AST_NODE_TYPES.Property && p.value === local,
+        (p): p is TSESTree.ObjectPatternProperty => p.type === AST_NODE_TYPES.Property && p.value === local,
     );
     if (property === undefined || property.computed || property.key.type !== AST_NODE_TYPES.Identifier) return null;
     return property.key.name;

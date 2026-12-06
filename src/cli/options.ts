@@ -47,6 +47,7 @@ const OPTION_NAMES = everyOption({
     'html-standards': ['baseScss', 'csp', 'indexHtml', 'placeholderOrigin', 'require'],
     'i18n': ['configFile', 'configNotes', 'customLocales', 'localeDir', 'reference'],
     'licenses': ['allowLicenses', 'allowlist', 'distribution', 'includeDev', 'today'],
+    'overrides': ['allowlist', 'today'],
     'package-json': [
         'canonicalOrder',
         'electronViteConfig',

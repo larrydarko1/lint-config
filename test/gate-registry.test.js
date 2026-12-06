@@ -64,7 +64,9 @@ test('every family runs at least the gates every family runs', () => {
 
 test("the README's gate table names the registry's families", () => {
     const readme = readFileSync(path.join(ROOT, 'README.md'), 'utf8');
-    const rows = [...readme.matchAll(/^\| `([a-z0-9/-]+)`\s*\|([^|]+)\|/gm)]
+    // The gate table alone: other tables have rows named like a gate (ESLint's `overrides` option).
+    const table = readme.slice(readme.indexOf('| Gate ')).split('\n\n')[0];
+    const rows = [...table.matchAll(/^\| `([a-z0-9/-]+)`\s*\|([^|]+)\|/gm)]
         .filter(([, name]) => name in GATES)
         .map(([, name, label]) => [name, label.trim()]);
     assert.deepEqual(rows.map(([name]) => name).sort(), Object.keys(GATES).sort(), 'the table lists every gate once');

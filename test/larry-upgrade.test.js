@@ -220,6 +220,7 @@ test('each gate script that only calls its gate moves into a new larry.config.ts
         'html-standards',
         'i18n',
         'licenses',
+        'overrides',
         'package-json',
         'pipeline',
         'refactoring',
@@ -236,7 +237,7 @@ test('each gate script that only calls its gate moves into a new larry.config.ts
     );
     assert.match(
         result.out,
-        /^- larry\.config\.ts skips 13 gates no script ran before: audit, changelog, dead-code, /m,
+        /^- larry\.config\.ts skips 14 gates no script ran before: audit, changelog, dead-code, /m,
     );
     assert.deepEqual(fs.readdirSync(path.join(root, 'scripts/checks')), ['check-testing.ts']);
 

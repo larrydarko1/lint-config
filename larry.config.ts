@@ -74,5 +74,14 @@ export default defineConfig({
                 },
             ],
         },
+        'overrides': {
+            allowlist: [
+                {
+                    package: 'glob',
+                    reason: 'GHSA-3g3m-2fjr-6pw4, GHSA-c6wh-w8c3-cv3g: @intlify/eslint-plugin-vue-i18n 4.5.1 asks for glob ^10, fixed only in 14.0.6. Delete when it asks for a fixed glob.',
+                    expires: '2027-03-06',
+                },
+            ],
+        },
     },
 });
