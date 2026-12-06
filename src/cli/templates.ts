@@ -59,9 +59,9 @@ const SETUP_NODE = 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 
 
 /**
  * The Node major a project with no engines.node is written for: the newest LTS, except three
- * that cannot choose it. A library supports the oldest maintained LTS, so its consumers
- * need not move first; an electron app runs on the Node Electron bundles (24, as of
- * Electron 45), and an extension on the Node VS Code bundles (24.18, as of VS Code 1.134).
+ * that cannot choose it. A library supports the LTS before the newest, so its consumers get
+ * a year to move to each new LTS; an electron app runs on the Node Electron bundles (24, as
+ * of Electron 45), and an extension on the Node VS Code bundles (24.18, as of VS Code 1.134).
  * Raise each with the release that moves it.
  */
 export const nodeMajorFor = (family: PresetName): number =>
