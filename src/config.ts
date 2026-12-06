@@ -6,16 +6,16 @@
  */
 import type { PresetName } from './eslint/presets.ts';
 import type { Versioning } from './gates/lib/versioning.ts';
-import type { FamilyGate, GateName, GateOptions } from './gates/registry.ts';
+import type { FactName, FamilyGate, GateName, GateOptions } from './gates/registry.ts';
 
 /** A gate the project does not run, and why. The reason prints each time `larry check` skips it. */
 export type SkippedGate = { skip: string };
 
 /**
- * `root` is where the config sits; a gate is never pointed somewhere else from it. `versioning`
- * comes from the config's top level, so one scheme reaches every gate that reads it.
+ * `root` is where the config sits; a gate is never pointed somewhere else from it. A project
+ * fact comes from the config's top level, so one value reaches every gate that reads it.
  */
-type ConfiguredOptions<TName extends GateName> = Omit<GateOptions<TName>, 'root' | 'versioning'>;
+type ConfiguredOptions<TName extends GateName> = Omit<GateOptions<TName>, 'root' | FactName>;
 
 /** A gate with no required option may be left out, and then runs on its defaults. */
 type Optional<TName extends GateName> =
