@@ -9,17 +9,11 @@ import path from 'node:path';
 
 import { FULLSTACK_WORKSPACES, type BasePaths, type PresetName } from '../eslint/presets.ts';
 import { isRecord, readJson, stringAt } from '../gates/lib/json.ts';
+import { FAMILY_NODE_MAJOR, NEWEST_LTS, firstMajor, isFloorOf, isNodeMajor } from '../gates/lib/node-major.ts';
 import { CALVER_VERSION, FAMILY_VERSIONING, UNRELEASED_VERSION, type Versioning } from '../gates/lib/versioning.ts';
 import { CANONICAL_ORDER } from '../gates/package-json.ts';
 import { FORMATTED, prettify } from './format.ts';
-import {
-    UI_FAMILIES,
-    nodeMajorFor,
-    scaffoldFiles,
-    unconfiguredGates,
-    type Distribution,
-    type Runtime,
-} from './templates.ts';
+import { UI_FAMILIES, scaffoldFiles, unconfiguredGates, type Distribution, type Runtime } from './templates.ts';
 
 type Manifest = Record<string, unknown>;
 
@@ -75,9 +69,7 @@ export async function init(root: string, options: InitOptions): Promise<InitResu
     if (scheme === null) throw new Error('the base family needs a versioning scheme: how its releases are numbered.');
     const { scan, sources } = sourceFolders(root, family, manifest);
     const engines = isRecord(manifest['engines']) ? manifest['engines'] : {};
-    // CI installs the floor engines.node declares, which `pipeline` holds it to.
-    const declaredMajor = /(\d+)/.exec(stringAt(engines, 'node') ?? '')?.[1];
-    const nodeMajor = declaredMajor === undefined ? nodeMajorFor(family) : Number(declaredMajor);
+    const nodeMajor = nodeMajorOf(family, stringAt(engines, 'node'));
     const files = scaffoldFiles({
         family,
         distribution,
@@ -122,7 +114,7 @@ export async function init(root: string, options: InitOptions): Promise<InitResu
     }
     if (updated !== manifest) fs.writeFileSync(manifestPath, await prettify('package.json', JSON.stringify(updated)));
 
-    result.next.push(...nextSteps(root, { family, versioning: scheme }, manifest, result));
+    result.next.push(...nextSteps(root, { family, versioning: scheme, nodeMajor }, manifest, result));
     return result;
 }
 
@@ -138,6 +130,13 @@ export function readManifest(root: string): Manifest {
     const manifest = readJson(manifestPath);
     if (!isRecord(manifest)) throw new Error(`${manifestPath} does not hold a JSON object.`);
     return manifest;
+}
+
+/** The Node major the code is written for: the family's, or the one a base project's engines.node declares, when base may name it. */
+function nodeMajorOf(family: PresetName, declared: string | undefined): number {
+    if (family !== 'base') return FAMILY_NODE_MAJOR[family];
+    const major = declared === undefined ? undefined : firstMajor(declared);
+    return isNodeMajor(major) ? major : NEWEST_LTS;
 }
 
 /** code-style reads the source and test folders, duplication only the source ones. Those that exist, or the conventional one. */
@@ -180,11 +179,11 @@ function basePaths(root: string, sources: string[], runtime: Runtime): BasePaths
 
 function nextSteps(
     root: string,
-    project: { family: PresetName; versioning: Versioning },
+    project: { family: PresetName; versioning: Versioning; nodeMajor: number },
     manifest: Manifest,
     result: InitResult,
 ): string[] {
-    const { family, versioning } = project;
+    const { family, versioning, nodeMajor } = project;
     const next: string[] = [];
     if (manifest['type'] !== 'module') {
         next.push(
@@ -200,6 +199,14 @@ function nextSteps(
     ) {
         next.push(
             `package.json's version is ${version}, and this project's releases are numbered by calendar: set it to ${UNRELEASED_VERSION} until the first release, then \`YYYY.M.PATCH\` for the month it ships.`,
+        );
+    }
+    const floor = stringAt(manifest['engines'], 'node');
+    if (floor !== undefined && !isFloorOf(floor, nodeMajor)) {
+        const source =
+            family === 'base' ? 'the `nodeMajor` larry.config.ts names' : `the one ${family} projects are written for`;
+        next.push(
+            `package.json's engines.node is "${floor}", but CI installs Node ${nodeMajor}, ${source}. Set engines.node to ">=${nodeMajor}"; \`larry check\` names anything else on another major.`,
         );
     }
     const workflow = path.join(root, '.github/workflows/ci.yml');

@@ -33,7 +33,13 @@ const GOOD = { name: 'app', version: '1.2.3', description: 'a thing', license: '
 const REQUIRED = ['name', 'version', 'description', 'license', 'private', 'type'];
 
 const run = (t, files, options = {}) =>
-    inspectPackageJson({ root: tree(t, files), rootRequired: REQUIRED, versioning: 'semver', ...options });
+    inspectPackageJson({
+        root: tree(t, files),
+        rootRequired: REQUIRED,
+        versioning: 'semver',
+        nodeMajor: 26,
+        ...options,
+    });
 const whats = (result) => result.problems.map((p) => p.what).join(' | ');
 
 test('a clean manifest has no problems', (t) => {
@@ -492,4 +498,48 @@ test('by default, what is provided is read from this package: typescript stays t
     pkg.devDependencies.prettier = '^3.0.0';
     const listed = run(t, { 'package.json': manifest(pkg), ...tree }, { tildeAllowed });
     assert.match(whats(listed), /devDependencies\.prettier is installed by/);
+});
+
+// ── 8. One Node major ───────────────────────────────────────────────────────
+test('engines.node is a `>=` floor on the Node major, and nothing else', (t) => {
+    const engines = (node, options) => run(t, { 'package.json': manifest({ ...GOOD, engines: { node } }) }, options);
+    for (const node of ['>=26', '>= 26', '>=26.1.0']) assert.equal(whats(engines(node)), '', node);
+    for (const node of ['>=24', '^26', '26', '>=26 <27', '*']) {
+        assert.equal(whats(engines(node)), `\`engines.node\` is "${node}", not ">=26"`, node);
+    }
+    assert.equal(whats(engines('>=24', { nodeMajor: 24 })), '');
+    assert.match(engines('>=24').problems[0].why, /written for Node 26: its family's major, or the `nodeMajor`/);
+});
+
+test('@types/node is the Node major, and the fix names its field and workspace', (t) => {
+    const result = run(t, {
+        'package.json': manifest({ ...GOOD, workspaces: ['api'], devDependencies: { '@types/node': '^24.13.6' } }),
+        'api/package.json': manifest({
+            name: 'api',
+            private: true,
+            dependencies: { '@types/node': '^22.1.0' },
+            engines: { node: '>=24' },
+        }),
+    });
+    assert.deepEqual(
+        result.problems.map(({ file, what }) => `${file}: ${what}`),
+        [
+            'package.json: devDependencies.@types/node is "^24.13.6", the types of Node 24, not 26',
+            'api/package.json: `engines.node` is ">=24", not ">=26"',
+            'api/package.json: dependencies.@types/node is "^22.1.0", the types of Node 22, not 26',
+        ],
+    );
+    assert.match(result.problems[0].why, /Run `npm install --save-dev @types\/node@26`\.$/);
+    assert.match(result.problems[2].why, /Run `npm install @types\/node@26 -w api`\.$/);
+
+    const matching = run(t, { 'package.json': manifest({ ...GOOD, devDependencies: { '@types/node': '^26.0.4' } }) });
+    assert.equal(whats(matching), '');
+});
+
+test('an @types/node range that starts from no version is left alone', (t) => {
+    for (const types of ['*', '<27', 'workspace:*', 'workspace:^24.0.0', 'npm:@types/node@^24.0.0']) {
+        const result = run(t, { 'package.json': manifest({ ...GOOD, devDependencies: { '@types/node': types } }) });
+        // `<27` still fails the range rule; this test is about the Node major alone.
+        assert.doesNotMatch(whats(result), /the types of Node/, types);
+    }
 });

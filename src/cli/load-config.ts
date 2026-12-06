@@ -11,6 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { CONFIG_FILES } from '../config.ts';
 import { FAMILIES, isFamily, type PresetName } from '../eslint/presets.ts';
 import { isRecord } from '../gates/lib/json.ts';
+import { FAMILY_NODE_MAJOR, NEWEST_LTS, NODE_MAJORS, PREVIOUS_LTS, isNodeMajor } from '../gates/lib/node-major.ts';
 import { FAMILY_VERSIONING, VERSIONINGS, isVersioning } from '../gates/lib/versioning.ts';
 import { GATES, gatesFor, type GateName, type ProjectFacts } from '../gates/registry.ts';
 import { unknownOptionProblems } from './options.ts';
@@ -56,14 +57,14 @@ export const isGate = (name: string): name is GateName => Object.hasOwn(GATES, n
 /**
  * @param config What the config file default-exports.
  * @param file The file's name, for the messages.
- * @returns The family, its release scheme, and each gate's options or reason for skipping it.
+ * @returns The family, its release scheme and Node major, and each gate's options or reason for skipping it.
  * @throws When anything is wrong, listing every problem rather than the first.
  */
 function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file'> {
     if (!isRecord(config)) {
         throw new Error(`${file} must default-export the config: \`export default defineConfig({ family, gates })\`.`);
     }
-    const { family, gates = {}, versioning } = config;
+    const { family, gates = {}, versioning, nodeMajor } = config;
     if (!isFamily(family)) {
         throw new Error(`${file}: family is ${JSON.stringify(family)}, not one of ${FAMILIES.join(', ')}.`);
     }
@@ -79,6 +80,16 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
     } else if (!isVersioning(scheme)) {
         problems.push(
             `a base project names how its releases are numbered: versioning: ${VERSIONINGS.map((v) => `'${v}'`).join(' or ')}${versioning === undefined ? '' : `, not ${JSON.stringify(versioning)}`}. semver if someone can stay on an old copy, calver if everyone gets the latest.`,
+        );
+    }
+    const major = family === 'base' ? nodeMajor : FAMILY_NODE_MAJOR[family];
+    if (family !== 'base' && nodeMajor !== undefined) {
+        problems.push(
+            `nodeMajor is for the base family. A ${family} project is written for Node ${FAMILY_NODE_MAJOR[family]}, which its family fixes: remove the line.`,
+        );
+    } else if (family === 'base' && !isNodeMajor(nodeMajor)) {
+        problems.push(
+            `a base project names the Node major it is written for: nodeMajor: ${NODE_MAJORS.join(' or ')}${nodeMajor === undefined ? '' : `, not ${JSON.stringify(nodeMajor)}`}. ${NEWEST_LTS}, the newest LTS, unless it is a package: then ${PREVIOUS_LTS}, so its consumers get a year to move.`,
         );
     }
     const options = new Map<GateName, Record<string, unknown>>();
@@ -104,8 +115,8 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
         }
     }
 
-    if (problems.length > 0 || !isVersioning(scheme)) {
+    if (problems.length > 0 || !isVersioning(scheme) || typeof major !== 'number') {
         throw new Error(`${file}:\n${problems.map((p) => `  • ${p}`).join('\n')}`);
     }
-    return { family, versioning: scheme, options, skipped };
+    return { family, versioning: scheme, nodeMajor: major, options, skipped };
 }

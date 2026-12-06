@@ -9,6 +9,7 @@
  *   4–6. Electron packaging (`main`, `build.files`, `os`), only where the shapes exist.
  *   7. A project depending on this package lists none of what it installs. This
  *      package pins exactly because its lockfile never reaches the projects.
+ *   8. One Node major: engines.node is its `>=` floor, and @types/node describes it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,6 +17,7 @@ import path from 'node:path';
 import { SELF_NAME, providedPackages } from '../toolchain.ts';
 import { inspectElectronPackaging } from './lib/electron-packaging.ts';
 import { isRecord } from './lib/json.ts';
+import { inspectNodeMajor } from './lib/node-major.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, type GateFailure } from './lib/report.ts';
 import { inspectToolchainInstall } from './lib/toolchain-install.ts';
@@ -26,6 +28,8 @@ export type PackageJsonOptions = {
     root?: string;
     /** How releases are numbered. `larry check` gives the family's, or the one a base project names. */
     versioning: Versioning;
+    /** The Node major the code is written for. `larry check` gives the family's, or the one a base project names. */
+    nodeMajor: number;
     /** Fields the root manifest owes: the project's identity and its toolchain facts. */
     rootRequired?: string[];
     /** Fields a workspace manifest owes. Toolchain facts are inherited from the root, so they are not here. */
@@ -161,6 +165,7 @@ const NOT_A_RANGE = /^(?:workspace:|file:|link:|npm:|git\+|https?:|github:|\*$)/
 export function inspectPackageJson({
     root,
     versioning,
+    nodeMajor,
     rootRequired = [],
     workspaceRequired = [],
     canonicalOrder = CANONICAL_ORDER,
@@ -264,6 +269,9 @@ export function inspectPackageJson({
 
     if (dependsOnSelf) problems.push(...inspectToolchainInstall(root, manifests, provided));
 
+    // ── 8. One Node major ───────────────────────────────────────────────────
+    problems.push(...inspectNodeMajor(manifests, nodeMajor));
+
     return { problems, manifests: manifests.map((m) => m.file) };
 }
 
@@ -275,7 +283,7 @@ export function checkPackageJson({ root = REPO_ROOT, ...rest }: PackageJsonOptio
     for (const { file, what, why } of problems) report.fail(file, what, why);
 
     report.done({
-        summary: `${manifests.length} manifest(s): required metadata, a ${rest.versioning} version, semver ranges, canonical field order, the lint toolchain${fs.existsSync(path.join(root, rest.electronViteConfig ?? 'electron.vite.config.ts')) ? ', Electron entry point and packaging' : ''}.`,
+        summary: `${manifests.length} manifest(s): required metadata, a ${rest.versioning} version, semver ranges, Node ${rest.nodeMajor} in engines.node and @types/node, canonical field order, the lint toolchain${fs.existsSync(path.join(root, rest.electronViteConfig ?? 'electron.vite.config.ts')) ? ', Electron entry point and packaging' : ''}.`,
         notMachineChecked:
             'Dependency CATEGORY grouping — JSON has no comments, so the groups the standard asks for cannot be read back out of the file. Review that by hand.',
     });

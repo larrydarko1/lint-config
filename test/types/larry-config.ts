@@ -67,21 +67,31 @@ defineConfig({
     },
 });
 
-// The base family runs only the gates every family runs, and names how its releases are numbered.
-defineConfig({ family: 'base', versioning: 'calver', gates: REQUIRED });
+// The base family runs only the gates every family runs, and names its release scheme and Node major.
+defineConfig({ family: 'base', versioning: 'calver', nodeMajor: 26, gates: REQUIRED });
 
 // @ts-expect-error -- base is for no one kind of project, so it has no scheme to fall back on.
-defineConfig({ family: 'base', gates: REQUIRED });
+defineConfig({ family: 'base', nodeMajor: 26, gates: REQUIRED });
 
 // @ts-expect-error -- not a scheme.
-defineConfig({ family: 'base', versioning: 'romver', gates: REQUIRED });
+defineConfig({ family: 'base', versioning: 'romver', nodeMajor: 26, gates: REQUIRED });
 
 // @ts-expect-error -- a library is pinned in its consumers' manifests, so its family fixes semver.
 defineConfig({ family: 'library', versioning: 'calver', gates: REQUIRED });
 
+// @ts-expect-error -- nor a Node major to fall back on.
+defineConfig({ family: 'base', versioning: 'calver', gates: REQUIRED });
+
+// @ts-expect-error -- not one of the two newest LTS majors.
+defineConfig({ family: 'base', versioning: 'calver', nodeMajor: 22, gates: REQUIRED });
+
+// @ts-expect-error -- a library's family fixes the LTS before the newest.
+defineConfig({ family: 'library', nodeMajor: 26, gates: REQUIRED });
+
 defineConfig({
     family: 'base',
     versioning: 'semver',
+    nodeMajor: 24,
     gates: {
         ...REQUIRED,
         // @ts-expect-error -- the base family assumes no test runner, so it does not run testing.
@@ -108,6 +118,8 @@ defineConfig({
     family: 'base',
     // 'semver' if someone can stay on an old copy, 'calver' if everyone gets the latest.
     versioning: 'calver',
+    // See Node major, below.
+    nodeMajor: 26,
     gates: {
         'code-style': { scan: ['src'] },
         'duplication': { scan: ['src'], ceilings: { typescript: 2 } },

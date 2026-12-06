@@ -16,6 +16,8 @@ type Check<TOptions> = (options: TOptions) => void | Promise<void>;
 export type ProjectFacts = {
     /** How releases are numbered: the family's scheme, or the one a base project names. */
     versioning: Versioning;
+    /** The Node major the code is written for: the family's, or the one a base project names. */
+    nodeMajor: number;
 };
 
 export type FactName = keyof ProjectFacts;
@@ -52,7 +54,7 @@ export type FamilyGate<TFamily extends PresetName> = {
 }[GateName];
 
 /** Every fact, by name. A record, so the compiler asks for a new fact here. */
-const FACTS: { readonly [TFact in FactName]: TFact } = { versioning: 'versioning' };
+const FACTS: { readonly [TFact in FactName]: TFact } = { versioning: 'versioning', nodeMajor: 'nodeMajor' };
 
 const ALL = ['api', 'base', 'electron', 'fullstack', 'library', 'spa', 'tauri', 'vs-extension'] as const;
 /** The families whose suites run on Vitest. A library's run on `node --test`, which ESLint checks instead. */
@@ -78,7 +80,7 @@ export const GATES = {
     'licenses': gate(ALL, async () => (await import('./licenses.ts')).checkLicenses),
     'overrides': gate(ALL, async () => (await import('./overrides.ts')).checkOverrides),
     'package-json': gate(ALL, async () => (await import('./package-json.ts')).checkPackageJson, {
-        facts: { versioning: true },
+        facts: { versioning: true, nodeMajor: true },
     }),
     'pipeline': gate(ALL, async () => (await import('./pipeline.ts')).checkPipeline),
     'refactoring': gate(ALL, async () => (await import('./refactoring.ts')).checkRefactoring),

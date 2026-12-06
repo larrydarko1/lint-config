@@ -5,6 +5,7 @@
  * error, and a gate with a required option cannot be left out.
  */
 import type { PresetName } from './eslint/presets.ts';
+import type { NodeMajor } from './gates/lib/node-major.ts';
 import type { Versioning } from './gates/lib/versioning.ts';
 import type { FactName, FamilyGate, GateName, GateOptions } from './gates/registry.ts';
 
@@ -29,15 +30,19 @@ export type GatesConfig<TFamily extends PresetName> = {
         ConfiguredOptions<TName> | SkippedGate;
 };
 
-/** Every family but base numbers its releases by the scheme what it ships needs, so only base names one. */
-type VersioningConfig<TFamily extends PresetName> = TFamily extends 'base'
+/** What a project ships fixes how its releases are numbered and which Node it is written for, so only base names them. */
+type BaseChoices<TFamily extends PresetName> = TFamily extends 'base'
     ? {
           /** How releases are numbered: `semver` if someone can stay on an old copy, `calver` if everyone gets the latest. */
           versioning: Versioning;
+          /** The Node major the code is written for: the newest LTS, or the one before it for a package its consumers need a year to follow. */
+          nodeMajor: NodeMajor;
       }
     : {
           /** Fixed by the family: semver for apps, extensions and libraries, calver for web apps and APIs. */
           versioning?: never;
+          /** Fixed by the family: the newest LTS for apps and services, the one before it for libraries, the one Electron or VS Code bundles. */
+          nodeMajor?: never;
       };
 
 export type LarryConfig<TFamily extends PresetName = PresetName> = {
@@ -45,7 +50,7 @@ export type LarryConfig<TFamily extends PresetName = PresetName> = {
     family: TFamily;
     /** Each gate's options, keyed by its name in the README's gate table. */
     gates: GatesConfig<TFamily>;
-} & VersioningConfig<TFamily>;
+} & BaseChoices<TFamily>;
 
 /** Where `larry` looks for the config, in this order, at the repository root. Node strips a `.ts` config's types itself. */
 export const CONFIG_FILES = ['larry.config.ts', 'larry.config.js'];

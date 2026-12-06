@@ -78,6 +78,7 @@ test("init asks for the family, the distribution and a base project's runtime an
     assert.match(read(root, 'larry.config.ts'), /family: 'base'/);
     assert.match(read(root, 'larry.config.ts'), /distribution: 'open'/);
     assert.match(read(root, 'larry.config.ts'), /versioning: 'calver'/);
+    assert.match(read(root, 'larry.config.ts'), /nodeMajor: 26,/);
     assert.match(read(root, 'CHANGELOG.md'), /\[calendar versioning\]\(https:\/\/calver\.org\/\) as `YYYY\.M\.PATCH`/);
     assert.match(read(root, 'eslint.config.js'), /browser: \['src\/\*\*\/\*\.ts'\],/);
     assert.match(result.screen, /base: \d+ files written/);

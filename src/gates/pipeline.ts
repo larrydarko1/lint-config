@@ -650,7 +650,7 @@ export function inspectPipeline(input: PipelineOptions = {}): PipelineInspection
                 fail(
                     rel,
                     `installs Node ${major} while \`engines.node\` is "${enginesNode}"`,
-                    `Nothing tests Node ${floor}, yet npm lets a contributor install on it — and a native module built against ${major} is the failure they would hit. Raise engines.node to ">=${major}", or pin CI to ${floor}.`,
+                    `Nothing tests Node ${floor}, yet npm lets a contributor install on it — and a native module built against ${major} is the failure they would hit. Both name the project's Node major, which \`package-json\` holds engines.node to: move whichever is not it.`,
                 );
             }
         }

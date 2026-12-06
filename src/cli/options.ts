@@ -256,6 +256,9 @@ export function unknownOptionProblems(
             if (name === 'versioning') {
                 return `"${gate}".versioning can't be set: the family numbers its releases, or a base config's top-level \`versioning\`.`;
             }
+            if (name === 'nodeMajor') {
+                return `"${gate}".nodeMajor can't be set: the family fixes the Node major, or a base config's top-level \`nodeMajor\`.`;
+            }
             return `"${gate}" has no option \`${name}\`: it was removed, or is misspelt. ${takes}.`;
         });
 }
