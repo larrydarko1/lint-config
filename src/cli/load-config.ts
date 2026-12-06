@@ -11,8 +11,8 @@ import { pathToFileURL } from 'node:url';
 import { CONFIG_FILES } from '../config.ts';
 import { FAMILIES, isFamily, type PresetName } from '../eslint/presets.ts';
 import { isRecord } from '../gates/lib/json.ts';
-import { FAMILY_VERSIONING, VERSIONINGS, isVersioning, type Versioning } from '../gates/lib/versioning.ts';
-import { GATES, gatesFor, type GateName } from '../gates/registry.ts';
+import { FAMILY_VERSIONING, VERSIONINGS, isVersioning } from '../gates/lib/versioning.ts';
+import { GATES, gatesFor, type GateName, type ProjectFacts } from '../gates/registry.ts';
 import { unknownOptionProblems } from './options.ts';
 import { renamedOptionProblems } from './renames.ts';
 
@@ -21,13 +21,11 @@ export type LoadedConfig = {
     /** The config's file name, relative to the root. */
     file: string;
     family: PresetName;
-    /** How releases are numbered: the family's scheme, or the one a base project names. */
-    versioning: Versioning;
     /** The options for each configured gate. A gate the family runs that is not here runs on its defaults. */
     options: Map<GateName, Record<string, unknown>>;
     /** Each skipped gate, with its reason. */
     skipped: Map<GateName, string>;
-};
+} & ProjectFacts;
 
 /**
  * @param root The repository root, where the config sits.

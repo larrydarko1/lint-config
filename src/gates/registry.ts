@@ -13,7 +13,10 @@ import type { Versioning } from './lib/versioning.ts';
 type Check<TOptions> = (options: TOptions) => void | Promise<void>;
 
 /** What larry.config.ts says about the whole project rather than one gate. `larry check` gives each gate the ones it takes. */
-export type ProjectFacts = { versioning: Versioning };
+export type ProjectFacts = {
+    /** How releases are numbered: the family's scheme, or the one a base project names. */
+    versioning: Versioning;
+};
 
 export type FactName = keyof ProjectFacts;
 
