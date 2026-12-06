@@ -31,6 +31,8 @@ Run each step, then `npm run ci:check` at the end.
    entry in the `overrides` gate's `allowlist` in `larry.config.ts`: `{ package, reason, expires }`,
    where the reason says what the override fixes, which package pulls in the old version and what
    lets you delete it. Delete each override it calls stale, then `npm install`.
+6. Where a tsconfig's `types` lists `"*"`, replace it with the packages that project uses:
+   `["node"]`, `["vite/client"]`, or `[]` for none. `npx larry check tsconfigs` names each one.
 
 ### Added
 
@@ -51,6 +53,10 @@ Run each step, then `npm run ci:check` at the end.
 - **Breaking:** `larry/catch-reports` reads a failed result as it reads a `catch`. An Electron IPC
   handler or a Tauri bridge answers `{ success: false, error }` instead of throwing, so in those
   apps almost every failure arrived that way, and a branch that only logged it passed.
+- **Breaking:** the `tsconfigs` gate fails a project whose `types` lists `"*"`. TypeScript 6 loads
+  no `@types` package unless it is listed, and `"*"` is the entry that brings back the old default,
+  every package in `node_modules`, so the dependency tree decides what compiles. Before, any `types`
+  passed, and the reason given for a missing one described the old default.
 
 ### Fixed
 

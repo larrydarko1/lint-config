@@ -5,7 +5,7 @@
  *   2. The base holds every checking flag and no environmental setting.
  *   3. Weakening a base flag needs a reason on the line (or just above).
  *   4. Every project states its `target` and `lib` in this repo, both at `ES_YEAR`.
- *   5. Every project declares `types`.
+ *   5. Every project declares `types`, never `*`.
  *   6. Named projects: services typed `["node"]`; browser projects without Node, in
  *      config and in source (tests exempt); source-only packages never emit.
  *   7. Every project config is reached by a typecheck script.
@@ -244,14 +244,19 @@ export function inspectTsconfigs({
     // ── 4. Every project is on the one ES year, stated in this repo ─────────
     for (const [rel, cfg] of projects) checkProjectYear(rel, cfg.options, fail);
 
-    // ── 5. Every project declares `types` ───────────────────────────────────
-    // The default is every hoisted `@types/*` package, not none.
+    // ── 5. Every project declares `types`, never `*` ────────────────────────
     for (const [rel, cfg] of projects) {
         if (cfg.own['types'] === undefined) {
             fail(
                 rel,
                 'does not declare `types`',
-                'Omitting it pulls in every hoisted `@types/*` package, so what is in scope is decided by the dependency tree. List what this project actually needs.',
+                'Left out, it means none, or whatever a config this one extends lists, so a reader has to know the default and every parent to tell what is in scope. Written here, `[]` included, it is the one place that says.',
+            );
+        } else if (stringsAt(cfg.own, 'types').includes('*')) {
+            fail(
+                rel,
+                'declares `*` in `types`',
+                "It brings back TypeScript 5's default, every `@types` package in node_modules, so the dependency tree decides what compiles. List what this project actually needs.",
             );
         }
     }
