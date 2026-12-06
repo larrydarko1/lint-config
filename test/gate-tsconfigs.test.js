@@ -272,6 +272,16 @@ test('a project with no `types` fails', (t) => {
     assert.match(whats(result), /does not declare `types`/);
 });
 
+test('a project whose `types` lists "*" fails, beside other entries too', (t) => {
+    for (const types of [['*'], ['vite/client', '*']]) {
+        const result = run(
+            t,
+            good({ 'app/tsconfig.json': { extends: '../tsconfig.base.json', compilerOptions: own({ types }) } }),
+        );
+        assert.match(whats(result), /declares `\*` in `types`/, JSON.stringify(types));
+    }
+});
+
 test('a nodeTyped project must declare exactly ["node"]', (t) => {
     const result = run(
         t,
