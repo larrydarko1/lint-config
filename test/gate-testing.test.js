@@ -13,6 +13,7 @@ const CONFIG = [
     '    test: {',
     "        environment: 'jsdom',",
     '        coverage: {',
+    "            reporter: ['text-summary', 'html', 'json-summary'],",
     '            thresholds: { statements: 80, branches: 80, functions: 80, lines: 80 },',
     "            exclude: ['**/*.d.ts'],",
     '        },',
@@ -245,6 +246,38 @@ test('an exclude that is no longer in the config fails too, so the lists stay in
 test('a missing exclude list fails', (t) => {
     const root = repo(t, good({ 'vitest.config.ts': CONFIG.replace('exclude:', 'skip:') }));
     assert.deepEqual(whats(run(root)), ['no coverage `exclude` list found']);
+});
+
+test('a coverage config with no reporter list fails: the default writes no summary', (t) => {
+    const root = repo(t, good({ 'vitest.config.ts': CONFIG.replace(/^ *reporter: .*\n/m, '') }));
+    assert.deepEqual(whats(run(root)), ['no coverage `reporter` list']);
+});
+
+test("a reporter list without 'json-summary' fails", (t) => {
+    const root = repo(t, good({ 'vitest.config.ts': CONFIG.replace(", 'json-summary'", '') }));
+    assert.deepEqual(whats(run(root)), ["the coverage `reporter` list has no `'json-summary'`"]);
+});
+
+test("'json-summary' alone, or with its options, passes", (t) => {
+    for (const reporter of ["'json-summary'", "[['json-summary', { file: 'summary.json' }], 'html']"]) {
+        const config = CONFIG.replace("['text-summary', 'html', 'json-summary']", reporter);
+        assert.deepEqual(run(repo(t, good({ 'vitest.config.ts': config }))).problems, [], reporter);
+    }
+});
+
+test("a 'json-summary' left in a comment writes nothing", (t) => {
+    const config = CONFIG.replace(", 'json-summary'],", "], // 'json-summary'");
+    assert.deepEqual(whats(run(repo(t, good({ 'vitest.config.ts': config })))), [
+        "the coverage `reporter` list has no `'json-summary'`",
+    ]);
+});
+
+test("the test run's `reporters` are not the coverage reporter list", (t) => {
+    const config = CONFIG.replace(/^ *reporter: .*\n/m, '').replace(
+        "environment: 'jsdom',",
+        "environment: 'jsdom',\n        reporters: ['default', 'json-summary'],",
+    );
+    assert.deepEqual(whats(run(repo(t, good({ 'vitest.config.ts': config })))), ['no coverage `reporter` list']);
 });
 
 // ── 5. Nothing at 0% ────────────────────────────────────────────────────────
@@ -499,6 +532,7 @@ test('a named project is read out of a multi-project config', (t) => {
         "            { test: { name: 'frontend', environment: 'happy-dom' } },",
         '        ],',
         '        coverage: {',
+        "            reporter: ['text-summary', 'html', 'json-summary'],",
         '            thresholds: { statements: 80, branches: 80, functions: 80, lines: 80 },',
         "            exclude: ['**/*.d.ts'],",
         '        },',

@@ -57,6 +57,8 @@ Run each step, then `npm run ci:check` at the end.
     `request:unhandled` event's method and URL into a list, from
     `server.events.on('request:unhandled', …)`, and in an `afterEach` empty the list and throw when
     it held anything. The README's `testing` section shows the three together.
+13. In the coverage config `npx larry check testing` names, add `'json-summary'` to the coverage
+    `reporter` list, or add the list: `reporter: ['text-summary', 'html', 'json-summary']`.
 
 ### Added
 
@@ -112,6 +114,10 @@ Run each step, then `npm run ci:check` at the end.
   anything. Before, nothing checked how the server was started. With MSW's default, `warn`, the
   request went out to the real network, and with `'error'` alone an app that caught the failure
   carried on, so the test passed.
+- **Breaking:** the `testing` gate fails a coverage config whose `reporter` list has no
+  `'json-summary'`, or that has no list. The gate's 0%-file check reads the summary that reporter
+  writes, and Vitest's default reporters leave it out. Before, the check was skipped on every run in
+  such a project, with a line saying so.
 
 ### Removed
 

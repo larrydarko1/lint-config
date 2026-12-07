@@ -941,6 +941,13 @@ suite fails. `e2e` names the E2E suite's folder and config, and its runner: Play
 or `runner: 'vscode-test'` for an editor extension, whose specs run inside a real editor through
 the VS Code test CLI and its `.vscode-test.mjs`.
 
+`thresholds` holds the coverage floors as they stand: the config's may rise, never fall below them.
+Each path the config excludes from coverage needs an entry in `excludes`, with the reason. After a
+coverage run, a file with no covered statement fails. That check reads the summary the
+`json-summary` reporter writes, and Vitest's default reporters leave it out, so the coverage
+`reporter` list must name it: `reporter: ['text-summary', 'html', 'json-summary']`. With no coverage
+report on disk the check is skipped, and the gate says so.
+
 A file that makes an MSW server (`setupServer` from `msw/node`) must make a request no handler
 answers fail its test, all in that file: it starts the server with `onUnhandledFrame: 'error'`
 (`onUnhandledRequest` before MSW 3), pushes each `request:unhandled` event into a list, and throws
