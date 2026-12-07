@@ -121,19 +121,31 @@ test('a family that does not exist is a usage error', (t) => {
     assert.match(result.err, /family is "cli", not one of api, /);
 });
 
-test('a base config names its versioning, and no other family may', (t) => {
+test('a base config names its versioning and Node major, and no other family may', (t) => {
     const missing = larry(repo(t, configFile({ family: 'base', gates: {} })), 'check');
     assert.equal(missing.code, 2);
     assert.match(
         missing.err,
         /a base project names how its releases are numbered: versioning: 'semver' or 'calver'\. semver/,
     );
-    const unknown = larry(repo(t, configFile({ family: 'base', versioning: 'romver', gates: {} })), 'check');
+    assert.match(
+        missing.err,
+        /a base project names the Node major it is written for: nodeMajor: 26 or 24\. 26, the newest LTS, unless it is a package: then 24/,
+    );
+    const unknown = larry(
+        repo(t, configFile({ family: 'base', versioning: 'romver', nodeMajor: 22, gates: {} })),
+        'check',
+    );
     assert.match(unknown.err, /versioning: 'semver' or 'calver', not "romver"/);
+    assert.match(unknown.err, /nodeMajor: 26 or 24, not 22\./);
 
-    const fixed = larry(repo(t, configFile({ ...LIBRARY, versioning: 'calver' })), 'check');
+    const fixed = larry(repo(t, configFile({ ...LIBRARY, versioning: 'calver', nodeMajor: 26 })), 'check');
     assert.equal(fixed.code, 2);
     assert.match(fixed.err, /versioning is for the base family\. A library project's releases are numbered by semver/);
+    assert.match(
+        fixed.err,
+        /nodeMajor is for the base family\. A library project is written for Node 24, which its family fixes: remove the line\./,
+    );
     assert.equal(fixed.out, '');
 });
 
@@ -148,7 +160,7 @@ test('an option the gate does not take stops the run, and names what it takes', 
     assert.equal(result.out, '');
 });
 
-test('each option name gets one problem: a rename keeps its own, and root, skip and versioning say why', () => {
+test('each option name gets one problem: a rename keeps its own, and root, skip and the facts say why', () => {
     const renames = [{ gate: 'refactoring', from: 'markers', to: 'linted', since: '9.1.0' }];
     assert.deepEqual(unknownOptionProblems('refactoring', { linted: [], markers: [], tracker: 'todo.md' }, renames), [
         '"refactoring" has no option `tracker`: it was removed, or is misspelt. "refactoring" takes `claudeCode`, `ignore`, `linted`, `skipFiles`.',
@@ -162,6 +174,9 @@ test('each option name gets one problem: a rename keeps its own, and root, skip 
     assert.deepEqual(unknownOptionProblems('changelog', { root: '.', versioning: 'semver' }), [
         '"changelog".root can\'t be set: a gate runs on the folder larry.config.ts is in.',
         '"changelog".versioning can\'t be set: the family numbers its releases, or a base config\'s top-level `versioning`.',
+    ]);
+    assert.deepEqual(unknownOptionProblems('package-json', { nodeMajor: 26 }), [
+        '"package-json".nodeMajor can\'t be set: the family fixes the Node major, or a base config\'s top-level `nodeMajor`.',
     ]);
     assert.deepEqual(unknownOptionProblems('secrets', { allowlist: [] }), []);
 });
@@ -190,7 +205,16 @@ test("the loaded config carries the family's scheme, or the one a base project n
     assert.equal(await scheme({ family: 'tauri', gates: {} }), 'semver');
     assert.equal(await scheme({ family: 'spa', gates: {} }), 'calver');
     assert.equal(await scheme({ family: 'fullstack', gates: {} }), 'calver');
-    assert.equal(await scheme({ family: 'base', versioning: 'calver', gates: {} }), 'calver');
+    assert.equal(await scheme({ family: 'base', versioning: 'calver', nodeMajor: 26, gates: {} }), 'calver');
+});
+
+test("the loaded config carries the family's Node major, or the one a base project names", async (t) => {
+    const major = async (config) => (await loadConfig(repo(t, configFile(config)))).nodeMajor;
+    assert.equal(await major(LIBRARY), 24);
+    assert.equal(await major({ family: 'electron', gates: {} }), 24);
+    assert.equal(await major({ family: 'spa', gates: {} }), 26);
+    assert.equal(await major({ family: 'api', gates: {} }), 26);
+    assert.equal(await major({ family: 'base', versioning: 'semver', nodeMajor: 24, gates: {} }), 24);
 });
 
 test('larry check gives the changelog gate the scheme from the config', (t) => {
@@ -207,12 +231,30 @@ test('larry check gives the changelog gate the scheme from the config', (t) => {
     );
 
     const base = larry(
-        repo(t, { ...configFile({ family: 'base', versioning: 'calver', gates: {} }), ...files }),
+        repo(t, { ...configFile({ family: 'base', versioning: 'calver', nodeMajor: 26, gates: {} }), ...files }),
         'check',
         'changelog',
     );
     assert.equal(base.code, 0, base.out);
     assert.match(base.out, /numbered by calendar versioning/);
+});
+
+test('larry check gives the package-json gate the Node major from the config', (t) => {
+    const manifest = { name: 'app', version: '1.2.3', engines: { node: '>=26' }, private: true };
+    const files = { 'package.json': `${JSON.stringify(manifest, null, 4)}\n` };
+
+    const runsPackageJson = { ...LIBRARY, gates: { ...LIBRARY.gates, 'package-json': {} } };
+    const library = larry(repo(t, { ...configFile(runsPackageJson), ...files }), 'check', 'package-json');
+    assert.equal(library.code, 1);
+    assert.match(library.err, /`engines\.node` is ">=26", not ">=24"/);
+
+    const base = larry(
+        repo(t, { ...configFile({ family: 'base', versioning: 'semver', nodeMajor: 26, gates: {} }), ...files }),
+        'check',
+        'package-json',
+    );
+    assert.equal(base.code, 0, base.err);
+    assert.match(base.out, /Node 26 in engines\.node and @types\/node/);
 });
 
 test('a TypeScript config is loaded with its types stripped, from any subdirectory', (t) => {

@@ -4,11 +4,11 @@
  * The options types are gone by the time larry.config.ts runs, so the names are listed here,
  * and the compiler holds the list to those types both ways.
  */
-import type { GateName, GateOptions } from '../gates/registry.ts';
+import type { FactName, GateName, GateOptions } from '../gates/registry.ts';
 import { RENAMED_OPTIONS, type RenamedOption } from './renames.ts';
 
-/** What larry.config.ts may set: `root` is where the config sits, and `versioning` comes from its top level. */
-type OptionName<TName extends GateName> = Exclude<keyof GateOptions<TName>, 'root' | 'versioning'>;
+/** What larry.config.ts may set: `root` is where the config sits, and a project fact comes from its top level. */
+type OptionName<TName extends GateName> = Exclude<keyof GateOptions<TName>, 'root' | FactName>;
 
 type OptionLists = { readonly [TName in GateName]: readonly OptionName<TName>[] };
 
@@ -255,6 +255,9 @@ export function unknownOptionProblems(
             }
             if (name === 'versioning') {
                 return `"${gate}".versioning can't be set: the family numbers its releases, or a base config's top-level \`versioning\`.`;
+            }
+            if (name === 'nodeMajor') {
+                return `"${gate}".nodeMajor can't be set: the family fixes the Node major, or a base config's top-level \`nodeMajor\`.`;
             }
             return `"${gate}" has no option \`${name}\`: it was removed, or is misspelt. ${takes}.`;
         });

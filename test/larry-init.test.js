@@ -143,7 +143,7 @@ test("the changelog init writes names the family's scheme, and a base project's 
         larry(base, 'init', 'base', '--distribution', 'open', '--runtime', 'node', '--versioning', 'calver').code,
         0,
     );
-    assert.match(read(base, 'larry.config.ts'), /family: 'base',\n {4}versioning: 'calver',/);
+    assert.match(read(base, 'larry.config.ts'), /family: 'base',\n {4}versioning: 'calver',\n {4}nodeMajor: 26,/);
     assert.match(read(base, 'CHANGELOG.md'), /calver\.org/);
 });
 
@@ -345,16 +345,21 @@ test('an extension builds into out/, ships an allowlist, and names its entry to 
     assert.ok(!fs.existsSync(path.join(root, '.stylelintrc.mjs')), 'an extension has no styles of its own');
 });
 
-test('CI installs the floor of engines.node: the one declared, else the family default', (t) => {
+test("CI installs the project's Node major: the family's, or the one a base project's engines.node names", (t) => {
     const nodeOf = (root) => /node-version: (\d+)/.exec(read(root, '.github/workflows/ci.yml'))?.[1];
     const enginesOf = (root) => JSON.parse(read(root, 'package.json')).engines;
+    const declaring = (node) =>
+        repo(t, { 'package.json': JSON.stringify({ name: 'app', type: 'module', engines: { node } }) });
 
-    const declared = repo(t, {
-        'package.json': JSON.stringify({ name: 'app', type: 'module', engines: { node: '>=25' } }),
-    });
-    assert.equal(larry(declared, 'init', 'spa', '--distribution', 'closed').code, 0);
-    assert.equal(nodeOf(declared), '25');
-    assert.deepEqual(enginesOf(declared), { node: '>=25' }, 'a declared range is kept');
+    const spa = declaring('>=25');
+    const spaResult = larry(spa, 'init', 'spa', '--distribution', 'closed');
+    assert.equal(spaResult.code, 0);
+    assert.equal(nodeOf(spa), '26');
+    assert.deepEqual(enginesOf(spa), { node: '>=25' }, 'a declared range is kept');
+    assert.match(
+        spaResult.out,
+        /engines\.node is ">=25", but CI installs Node 26, the one spa projects are written for\. Set engines\.node to ">=26"/,
+    );
 
     for (const family of ['electron', 'library', 'vs-extension']) {
         const root = repo(t);
@@ -362,6 +367,29 @@ test('CI installs the floor of engines.node: the one declared, else the family d
         assert.equal(nodeOf(root), '24', family);
         assert.deepEqual(enginesOf(root), { node: '>=24' }, family);
     }
+
+    const base = (root) =>
+        larry(root, 'init', 'base', '--distribution', 'open', '--runtime', 'node', '--versioning', 'semver');
+    const previous = declaring('>=24.3.0');
+    const previousResult = base(previous);
+    assert.equal(previousResult.code, 0);
+    assert.equal(nodeOf(previous), '24');
+    assert.match(read(previous, 'larry.config.ts'), /nodeMajor: 24,/);
+    assert.doesNotMatch(previousResult.out, /engines\.node/);
+
+    const undeclared = repo(t);
+    assert.equal(base(undeclared).code, 0);
+    assert.equal(nodeOf(undeclared), '26');
+    assert.deepEqual(enginesOf(undeclared), { node: '>=26' });
+
+    const old = declaring('>=22');
+    const oldResult = base(old);
+    assert.equal(nodeOf(old), '26');
+    assert.match(read(old, 'larry.config.ts'), /nodeMajor: 26,/);
+    assert.match(
+        oldResult.out,
+        /engines\.node is ">=22", but CI installs Node 26, the `nodeMajor` larry\.config\.ts names/,
+    );
 });
 
 test('a full-stack project scans its workspaces', (t) => {

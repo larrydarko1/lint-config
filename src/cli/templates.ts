@@ -25,7 +25,7 @@ type Scaffold = {
     sources: string[];
     /** The `npm run` scripts `ci:check` and CI run, in order. */
     ciScripts: string[];
-    /** The Node major CI installs: the floor of the project's engines.node. */
+    /** The Node major the code is written for, which CI installs: the family's, or the one a base project names. */
     nodeMajor: number;
     /** The base family only: the paths its eslint.config.js names, since it assumes none. */
     basePaths?: BasePaths;
@@ -56,16 +56,6 @@ const NEEDS: Partial<Record<string, string>> = {
 /** actions/checkout and actions/setup-node, pinned to a commit as `pipeline` requires. */
 const CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1';
 const SETUP_NODE = 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0';
-
-/**
- * The Node major a project with no engines.node is written for: the newest LTS, except three
- * that cannot choose it. A library supports the LTS before the newest, so its consumers get
- * a year to move to each new LTS; an electron app runs on the Node Electron bundles (24, as
- * of Electron 45), and an extension on the Node VS Code bundles (24.18, as of VS Code 1.134).
- * Raise each with the release that moves it.
- */
-export const nodeMajorFor = (family: PresetName): number =>
-    family === 'library' || family === 'electron' || family === 'vs-extension' ? 24 : 26;
 
 /** Every file init writes, keyed by its path from the repository root. */
 export function scaffoldFiles(scaffold: Scaffold): Record<string, string> {
@@ -188,7 +178,9 @@ function larryConfig(scaffold: Scaffold): string {
         '',
         'export default defineConfig({',
         `    family: '${family}',`,
-        ...(family === 'base' ? [`    versioning: '${scaffold.versioning}',`] : []),
+        ...(family === 'base'
+            ? [`    versioning: '${scaffold.versioning}',`, `    nodeMajor: ${scaffold.nodeMajor},`]
+            : []),
         '    gates: {',
         ...configured.map(([name, options]) => `        '${name}': ${options},`),
         ...(skipped.length > 0

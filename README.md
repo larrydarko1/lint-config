@@ -73,11 +73,13 @@ it is above. Stopping at a question writes nothing and exits 130.
 
 `larry init` writes what the sections below describe: each tool's config file, the git hooks,
 `larry.config.ts`, a CI workflow that `pipeline` accepts, `.jscpd.json`, `.prettierignore`, a
-`.gitignore` and a `CHANGELOG.md` whose intro names the project's version scheme, with only `[Unreleased]`. It adds the `prepare`, `lint`, `format:check`, `check` and `ci:check` scripts, and
-`engines.node`. `ci:check` and the workflow also run `typecheck` and `test` when the project has
-those scripts. A file or script that already exists is left as it is, so running init again only
-fills in what is missing, and it is safe in a project that is partly set up. It never sets
-`"type": "module"`, because that changes how every `.js` file loads; it says so instead.
+`.gitignore` and a `CHANGELOG.md` whose intro names the project's version scheme, with only
+`[Unreleased]`. It adds the `prepare`, `lint`, `format:check`, `check` and `ci:check` scripts, and
+`engines.node` at the project's Node major (see [Node major](#node-major)). `ci:check` and the
+workflow also run `typecheck` and `test` when the project has those scripts. A file or script that
+already exists is left as it is, so running init again only fills in what is missing, and it is safe
+in a project that is partly set up. It never sets `"type": "module"`, because that changes how every
+`.js` file loads; it says so instead.
 
 `--distribution` is the `licenses` gate's one required option (see [CI gates](#ci-gates)).
 `larry.config.ts` starts with `code-style`, `duplication` and `licenses` filled in from the folders
@@ -741,7 +743,7 @@ its source roots, its services, and exceptions it has approved, each with a stat
 | `i18n`                     | all with a UI            | two-letter locale files; plurals, placeholders and arrays agree; options           |
 | `licenses`                 | all                      | every production dependency's licence suits an `open` or `closed` app              |
 | `overrides`                | all                      | every npm override has a reason and a review date, and still changes something     |
-| `package-json`             | all                      | manifest fields, the version's scheme, ranges, and the toolchain rule below        |
+| `package-json`             | all                      | manifest fields, version scheme, ranges, one Node major, the toolchain rule below  |
 | `pipeline`                 | all                      | every gate runs in CI; timeouts, permissions, SHA-pinned actions, …                |
 | `refactoring`              | all                      | no deferral markers; no todo.md or Claude Code config committed; its local layout  |
 | `scss-standards`           | all with a UI            | the entry, Vite injection, theme parity, self-hosted fonts                         |
@@ -1003,6 +1005,8 @@ export default defineConfig({
     family: 'base',
     // 'semver' if someone can stay on an old copy, 'calver' if everyone gets the latest.
     versioning: 'calver',
+    // See Node major, below.
+    nodeMajor: 26,
     gates: {
         'code-style': { scan: ['src'] },
         'duplication': { scan: ['src'], ceilings: { typescript: 2 } },
@@ -1015,6 +1019,36 @@ export default defineConfig({
 `larry check` gives the scheme to the two gates that read it, `changelog` and `package-json`
 (see above), so a gate run from a script of its own takes it as an option:
 `checkChangelog({ versioning: 'semver' })`.
+
+### Node major
+
+**Each family fixes the Node major its code is written for.** `package-json` holds `engines.node`
+and `@types/node` to it, `pipeline` holds CI's `node-version` to `engines.node`, and `docker` holds
+every `FROM node:` to it, so one number decides all four.
+
+| Family                             | Node major | Why                                                   |
+| ---------------------------------- | ---------- | ----------------------------------------------------- |
+| `api`, `fullstack`, `spa`, `tauri` | 26         | the newest LTS                                        |
+| `library`                          | 24         | the LTS before it, so consumers get a year to move up |
+| `electron`                         | 24         | the Node that Electron 45 bundles                     |
+| `vs-extension`                     | 24         | the Node that VS Code 1.134 bundles                   |
+| `base`                             | 26 or 24   | the project names it, required                        |
+
+`engines.node` is a floor, `">=26"`, so a newer Node still installs the project; `"^26"` fails, and
+so does a floor on another major. `@types/node` is held to the same major, because newer types
+offer APIs the runtime lacks, and code that uses one compiles and then fails when it runs.
+
+Node promotes a new LTS each October, and a release of this package raises the majors with it.
+Electron's and VS Code's move when they bundle a newer Node. Until a project moves, `package-json`
+fails and says what to change: `engines.node` first, then
+`npm install --save-dev @types/node@<major>`. `pipeline` and `docker` then name CI's
+`node-version` and each `FROM node:` that still installs the old one.
+
+A base project names its major beside `versioning`, as in the example above: 26, unless it is a
+package, which names 24 so its consumers get a year to move. `larry init base` takes the major its
+`engines.node` declares when it is one of the two, and 26 otherwise. `larry check` gives the major
+to `package-json`, so the gate run from a script of its own takes it as an option:
+`checkPackageJson({ versioning: 'semver', nodeMajor: 24 })`.
 
 ## Response schemas
 

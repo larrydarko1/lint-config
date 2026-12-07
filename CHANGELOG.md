@@ -33,6 +33,11 @@ Run each step, then `npm run ci:check` at the end.
    lets you delete it. Delete each override it calls stale, then `npm install`.
 6. Where a tsconfig's `types` lists `"*"`, replace it with the packages that project uses:
    `["node"]`, `["vite/client"]`, or `[]` for none. `npx larry check tsconfigs` names each one.
+7. In a base project's `larry.config.ts`, add `nodeMajor` beside `versioning`: `26`, or `24` for a
+   package whose consumers need a year to move. Then run `npx larry check package-json`: set each
+   `engines.node` it names to the `">="` floor it gives, and run the `npm install` it gives for each
+   `@types/node`. Last, `npx larry check pipeline docker` names each CI `node-version` and
+   `FROM node:` still on the old major: move them to the new one.
 
 ### Added
 
@@ -57,6 +62,12 @@ Run each step, then `npm run ci:check` at the end.
   no `@types` package unless it is listed, and `"*"` is the entry that brings back the old default,
   every package in `node_modules`, so the dependency tree decides what compiles. Before, any `types`
   passed, and the reason given for a missing one described the old default.
+- **Breaking:** the `package-json` gate holds `engines.node` and `@types/node` to the project's Node
+  major: 26 for apps and services, 24 for libraries, Electron apps and editor extensions, and for a
+  base project the `nodeMajor` its `larry.config.ts` now names. `engines.node` is written as a
+  floor, `">=26"`. Before, CI and Docker were held to `engines.node`, but nothing held
+  `engines.node` itself, so a project could stay on an old Node with every check green. `larry init`
+  writes CI with the project's major, and says so when `engines.node` declares another.
 
 ### Fixed
 

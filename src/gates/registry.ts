@@ -12,17 +12,34 @@ import type { Versioning } from './lib/versioning.ts';
 /** A gate's `check*` function, which prints its report and sets the exit code. */
 type Check<TOptions> = (options: TOptions) => void | Promise<void>;
 
+/** What larry.config.ts says about the whole project rather than one gate. `larry check` gives each gate the ones it takes. */
+export type ProjectFacts = {
+    /** How releases are numbered: the family's scheme, or the one a base project names. */
+    versioning: Versioning;
+    /** The Node major the code is written for: the family's, or the one a base project names. */
+    nodeMajor: number;
+};
+
+export type FactName = keyof ProjectFacts;
+
 type GateEntry<TFamilies extends readonly PresetName[], TOptions> = {
     /** The families whose projects run this gate. */
     families: TFamilies;
     /** Loads the gate's `check*` function. */
     load: () => Promise<Check<TOptions>>;
-    /** Whether `larry check` gives it the project's release scheme as `versioning`, beside its own options. */
-    versioned: boolean;
+    /** The project facts `larry check` gives it, beside its own options. */
+    facts: readonly FactName[];
 };
 
-/** A gate whose options take `versioning` says so, or `larry check` would never give it one. */
-type VersionedFlag<TOptions> = TOptions extends { versioning: Versioning } ? [{ versioned: true }] : [];
+/** The facts a gate's options take. */
+type FactsTaken<TOptions> = {
+    [TFact in FactName]: TOptions extends Pick<ProjectFacts, TFact> ? TFact : never;
+}[FactName];
+
+/** A gate whose options take a fact names it, or `larry check` would never give it one. */
+type FactsFlag<TOptions> = [FactsTaken<TOptions>] extends [never]
+    ? []
+    : [{ facts: Record<FactsTaken<TOptions>, true> }];
 
 export type GateName = keyof typeof GATES;
 
@@ -36,6 +53,9 @@ export type FamilyGate<TFamily extends PresetName> = {
     [TName in GateName]: TFamily extends (typeof GATES)[TName]['families'][number] ? TName : never;
 }[GateName];
 
+/** Every fact, by name. A record, so the compiler asks for a new fact here. */
+const FACTS: { readonly [TFact in FactName]: TFact } = { versioning: 'versioning', nodeMajor: 'nodeMajor' };
+
 const ALL = ['api', 'base', 'electron', 'fullstack', 'library', 'spa', 'tauri', 'vs-extension'] as const;
 /** The families whose suites run on Vitest. A library's run on `node --test`, which ESLint checks instead. */
 const VITEST = ['api', 'electron', 'fullstack', 'spa', 'tauri', 'vs-extension'] as const;
@@ -47,7 +67,9 @@ const BACKEND = ['api', 'fullstack'] as const;
 /** Keyed by the gate's export path under `gates/`. */
 export const GATES = {
     'audit': gate(ALL, async () => (await import('./audit.ts')).checkAudit),
-    'changelog': gate(ALL, async () => (await import('./changelog.ts')).checkChangelog, { versioned: true }),
+    'changelog': gate(ALL, async () => (await import('./changelog.ts')).checkChangelog, {
+        facts: { versioning: true },
+    }),
     'code-style': gate(ALL, async () => (await import('./code-style.ts')).checkCodeStyle),
     'contrast': gate(UI, async () => (await import('./contrast.ts')).checkContrast),
     'dead-code': gate(ALL, async () => (await import('./dead-code.ts')).checkDeadCode),
@@ -57,7 +79,9 @@ export const GATES = {
     'i18n': gate(UI, async () => (await import('./i18n.ts')).checkI18n),
     'licenses': gate(ALL, async () => (await import('./licenses.ts')).checkLicenses),
     'overrides': gate(ALL, async () => (await import('./overrides.ts')).checkOverrides),
-    'package-json': gate(ALL, async () => (await import('./package-json.ts')).checkPackageJson, { versioned: true }),
+    'package-json': gate(ALL, async () => (await import('./package-json.ts')).checkPackageJson, {
+        facts: { versioning: true, nodeMajor: true },
+    }),
     'pipeline': gate(ALL, async () => (await import('./pipeline.ts')).checkPipeline),
     'refactoring': gate(ALL, async () => (await import('./refactoring.ts')).checkRefactoring),
     'scss-standards': gate(UI, async () => (await import('./scss-standards.ts')).checkScssStandards),
@@ -109,9 +133,14 @@ export function gatesFor<TFamily extends PresetName>(family: TFamily): FamilyGat
 function gate<const TFamilies extends readonly PresetName[], TOptions>(
     families: TFamilies,
     load: () => Promise<Check<TOptions>>,
-    ...flag: VersionedFlag<TOptions>
+    ...flag: FactsFlag<TOptions>
 ): GateEntry<TFamilies, TOptions> {
-    return { families, load, versioned: flag.length > 0 };
+    const named: readonly { facts: object }[] = flag;
+    return {
+        families,
+        load,
+        facts: Object.values(FACTS).filter((fact) => named.some(({ facts }) => Object.hasOwn(facts, fact))),
+    };
 }
 
 const isGateName = (name: string): name is GateName => Object.hasOwn(GATES, name);

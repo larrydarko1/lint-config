@@ -9,12 +9,15 @@
  *   4–6. Electron packaging (`main`, `build.files`, `os`), only where the shapes exist.
  *   7. A project depending on this package lists none of what it installs. This
  *      package pins exactly because its lockfile never reaches the projects.
+ *   8. One Node major: engines.node is its `>=` floor, and @types/node describes it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
 import { SELF_NAME, providedPackages } from '../toolchain.ts';
+import { inspectElectronPackaging } from './lib/electron-packaging.ts';
 import { isRecord } from './lib/json.ts';
+import { inspectNodeMajor } from './lib/node-major.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, type GateFailure } from './lib/report.ts';
 import { inspectToolchainInstall } from './lib/toolchain-install.ts';
@@ -25,6 +28,8 @@ export type PackageJsonOptions = {
     root?: string;
     /** How releases are numbered. `larry check` gives the family's, or the one a base project names. */
     versioning: Versioning;
+    /** The Node major the code is written for. `larry check` gives the family's, or the one a base project names. */
+    nodeMajor: number;
     /** Fields the root manifest owes: the project's identity and its toolchain facts. */
     rootRequired?: string[];
     /** Fields a workspace manifest owes. Toolchain facts are inherited from the root, so they are not here. */
@@ -56,6 +61,7 @@ type PackageJsonInspection = {
 
 type PackageJsonInput = Omit<PackageJsonOptions, 'root'> & { root: string };
 
+/** A manifest as the file wrote it. Only the keys this gate reads by name are named. */
 type Manifest = {
     private?: unknown;
     version?: unknown;
@@ -68,7 +74,6 @@ type Manifest = {
     [key: string]: unknown;
 };
 
-/** A manifest as the file wrote it. Only the keys this gate reads by name are named. */
 const MANIFEST_SHAPE_WHY =
     'npm refuses it: `workspaces` is a list of folders, each dependency a version string, `build` a map. Every rule below would be reading a shape it does not have.';
 
@@ -156,13 +161,11 @@ export const CANONICAL_ORDER: string[] = [
 /** Ranges that are not a version at all — a workspace link, a tarball, a git URL. */
 const NOT_A_RANGE = /^(?:workspace:|file:|link:|npm:|git\+|https?:|github:|\*$)/;
 
-/** An `os` entry and the electron-builder target block that would produce it. */
-const OS_TO_TARGET: Record<string, string> = { darwin: 'mac', linux: 'linux', win32: 'win' };
-
 /** Inspect every manifest in the repo without printing. */
 export function inspectPackageJson({
     root,
     versioning,
+    nodeMajor,
     rootRequired = [],
     workspaceRequired = [],
     canonicalOrder = CANONICAL_ORDER,
@@ -255,96 +258,8 @@ export function inspectPackageJson({
         }
     }
 
-    // ── 4. The Electron entry point ─────────────────────────────────────────
-    // `main` must name the file electron-vite emits; dev never shows the mismatch.
-    const viteConfigPath = path.join(root, electronViteConfig);
-    if (fs.existsSync(viteConfigPath)) {
-        const viteConfig = fs.readFileSync(viteConfigPath, 'utf8');
-        const mainInput = /main:\s*\{[\s\S]*?input:\s*\{\s*index:\s*resolve\(__dirname,\s*'([^']+)'/.exec(viteConfig);
-
-        if (typeof rootPkg.main !== 'string') {
-            fail(
-                'package.json',
-                '`main` is not a string',
-                'Electron resolves the main process from it; without it the app has no entry point.',
-            );
-        } else {
-            if (!rootPkg.main.startsWith('out/')) {
-                fail(
-                    'package.json',
-                    `\`main\` is "${rootPkg.main}", which is not under \`out/\``,
-                    'electron-vite builds into out/. Pointing main at src/ ships TypeScript to a runtime that cannot read it.',
-                );
-            }
-            const expected =
-                mainInput === null ? null : `out/${(mainInput[1] ?? '').replace(/^src\//, '').replace(/\.ts$/, '.js')}`;
-            if (expected !== null && rootPkg.main !== expected) {
-                fail(
-                    'package.json',
-                    `\`main\` is "${rootPkg.main}" but electron-vite emits "${expected}"`,
-                    'A packaging-only failure: dev works because electron-vite launches the process itself, so this surfaces first as an installer that opens to nothing.',
-                );
-            }
-        }
-    }
-
-    // ── 5. `build.files` ships the build output ─────────────────────────────
-    // An allowlist that forgets `out` still packages, with no app inside.
-    if (rootPkg.build !== undefined) {
-        const buildFiles = rootPkg.build.files;
-        if (!Array.isArray(buildFiles)) {
-            fail(
-                'package.json',
-                '`build.files` is not an array',
-                'Without an explicit allowlist electron-builder packages the whole tree, including node_modules and src.',
-            );
-        } else {
-            const shipsOut = buildFiles.some((entry) =>
-                typeof entry === 'string' ? /(^|\/)out/.test(entry) : isRecord(entry) && entry['from'] === 'out',
-            );
-            if (!shipsOut) {
-                fail(
-                    'package.json',
-                    '`build.files` does not include the `out` directory',
-                    'electron-builder would produce a bundle with no application in it, and it would package successfully.',
-                );
-            }
-            if (!buildFiles.includes('package.json')) {
-                fail(
-                    'package.json',
-                    '`build.files` does not include `package.json`',
-                    'Electron reads `main` from the packaged manifest at launch; omit it and the app has no entry point.',
-                );
-            }
-        }
-    }
-
-    // ── 6. `os` agrees with the build targets ───────────────────────────────
-    // Only with a `build` block: `os` alone is just an install constraint.
-    const declaredOs =
-        rootPkg.build === undefined || !Array.isArray(rootPkg.os)
-            ? []
-            : rootPkg.os.filter((e): e is string => typeof e === 'string');
-
-    for (const osName of declaredOs) {
-        const target = OS_TO_TARGET[osName];
-        if (target !== undefined && rootPkg.build?.[target] === undefined) {
-            fail(
-                'package.json',
-                `\`os\` lists "${osName}" but \`build.${target}\` has no target`,
-                'Advertising a platform CI cannot produce an installer for. The README support claim and the release assets come apart.',
-            );
-        }
-    }
-    for (const [osName, target] of Object.entries(OS_TO_TARGET)) {
-        if (rootPkg.build?.[target] !== undefined && !declaredOs.includes(osName)) {
-            fail(
-                'package.json',
-                `\`build.${target}\` builds an installer but \`os\` does not list "${osName}"`,
-                'npm refuses to install on a platform absent from `os`, so the build target is for a platform contributors cannot set up.',
-            );
-        }
-    }
+    // ── 4–6. Electron packaging ─────────────────────────────────────────────
+    problems.push(...inspectElectronPackaging(root, rootPkg, electronViteConfig));
 
     // ── 7. The lint toolchain comes from this package ───────────────────────
     // Only in a project that depends on it: a project copy would shadow the pinned one.
@@ -353,6 +268,9 @@ export function inspectPackageJson({
     );
 
     if (dependsOnSelf) problems.push(...inspectToolchainInstall(root, manifests, provided));
+
+    // ── 8. One Node major ───────────────────────────────────────────────────
+    problems.push(...inspectNodeMajor(manifests, nodeMajor));
 
     return { problems, manifests: manifests.map((m) => m.file) };
 }
@@ -365,7 +283,7 @@ export function checkPackageJson({ root = REPO_ROOT, ...rest }: PackageJsonOptio
     for (const { file, what, why } of problems) report.fail(file, what, why);
 
     report.done({
-        summary: `${manifests.length} manifest(s): required metadata, a ${rest.versioning} version, semver ranges, canonical field order, the lint toolchain${fs.existsSync(path.join(root, rest.electronViteConfig ?? 'electron.vite.config.ts')) ? ', Electron entry point and packaging' : ''}.`,
+        summary: `${manifests.length} manifest(s): required metadata, a ${rest.versioning} version, semver ranges, Node ${rest.nodeMajor} in engines.node and @types/node, canonical field order, the lint toolchain${fs.existsSync(path.join(root, rest.electronViteConfig ?? 'electron.vite.config.ts')) ? ', Electron entry point and packaging' : ''}.`,
         notMachineChecked:
             'Dependency CATEGORY grouping — JSON has no comments, so the groups the standard asks for cannot be read back out of the file. Review that by hand.',
     });
