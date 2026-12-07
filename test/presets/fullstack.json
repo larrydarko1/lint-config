@@ -755,6 +755,18 @@
     "no-unsafe-optional-chaining": [
         { "files": "*", "entry": ["error",{"disallowArithmeticOperators":false}] }
     ],
+    "no-unsanitized/method": [
+        { "files": ["frontend/src/App.vue","frontend/src/composables/useClock.ts"], "entry": [
+                "error",
+                {"escape":{"methods":["escapeHtml","this.escapeHtml","DOMPurify.sanitize","this.DOMPurify.sanitize"],"taggedTemplates":["escapeHtml","this.escapeHtml","DOMPurify.sanitize","this.DOMPurify.sanitize"]}}
+            ] }
+    ],
+    "no-unsanitized/property": [
+        { "files": ["frontend/src/App.vue","frontend/src/composables/useClock.ts"], "entry": [
+                "error",
+                {"escape":{"methods":["escapeHtml","this.escapeHtml","DOMPurify.sanitize","this.DOMPurify.sanitize"],"taggedTemplates":["escapeHtml","this.escapeHtml","DOMPurify.sanitize","this.DOMPurify.sanitize"]}}
+            ] }
+    ],
     "no-unused-labels": [
         { "files": "*", "entry": "error" }
     ],

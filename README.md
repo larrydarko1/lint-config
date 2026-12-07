@@ -246,8 +246,25 @@ i18n, refactoring, testing and the function contracts are one implementation eac
 that family's folders. Only the rules about a family's architecture differ: process or
 workspace boundaries, its logger, and the api, database and websocket rules. The four
 standards functions with a frontend accept the same options: `security.vHtmlAllowed`,
-`html.globalStylesheet`, `refactoring.markerFiles` and `i18n` (or `i18n: false`).
+`security.sanitizers`, `html.globalStylesheet`, `refactoring.markerFiles` and `i18n` (or
+`i18n: false`).
 `fullstackStandards()`, `spaStandards()`, `apiStandards()` and `libraryStandards()` also accept `logging.consoleAllowed`.
+
+**HTML sinks fail in the code that runs in a page.** Mozilla's `no-unsanitized` rules check every
+value handed to `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`,
+`createContextualFragment`, `setHTMLUnsafe` or `import()`. A string literal passes, and so does a
+call to `escapeHtml` or `DOMPurify.sanitize`, or a template literal whose every `${}` is one.
+Anything else fails, so a value from outside never reaches the HTML parser unescaped. In
+TypeScript the rules don't follow a variable to its value: `el.innerHTML = icon` fails even when
+`icon` is a `const` string, because the plugin reads how a variable was declared from a field only
+ESLint's default parser fills. A function whose output is safe goes in `security.sanitizers`, with
+the reason: `{ name: 'renderInline', why: 'Escapes the text before it adds any markup.' }`. It then
+passes as `renderInline(…)` and as `this.renderInline(…)`, and a `why` left empty stops the config
+from loading. Markup the project writes itself can sit behind such a function, or the one line can
+say why it is safe: `// eslint-disable-next-line no-unsanitized/property -- our own SVG icon`.
+The rules cover the Electron renderer, `src/` in the SPA and Tauri families, the full-stack
+frontend and base's `browser` paths. Tests are left out, since they never ship, and so is Node
+code, where `import()` of a computed path is how a tool loads a plugin.
 
 **The SPA family is the full-stack frontend on its own.** It applies the shared standards to
 `src/`, with each area's `no-restricted-syntax` and `no-restricted-imports`: the app's source,
@@ -453,12 +470,13 @@ checked. `vue` defaults to `false`, and `layout` and `workspaces` are refused, s
 no roles to move.
 
 `baseStandards()` applies only the shared standards that hold for any TypeScript: the crypto and
-`eval` bans, explicit module boundaries, no default exports, and the refactoring limits. It says
-nothing about logging, `process.env`, a test runner or an architecture, because those are what
-differ between kinds of project. The project adds its own in `overrides`, and `/eslint/base`
-re-exports the family-neutral selectors and the function-contracts plugin for that. Its options are
-`defaultExportAllowed`, `security.vHtmlAllowed` and `refactoring.markerFiles`. The family runs the
-gates every family runs and no others (see [CI gates](#ci-gates)).
+`eval` bans, the HTML-sink rules on its `browser` paths, explicit module boundaries, no default
+exports, and the refactoring limits. It says nothing about logging, `process.env`, a test runner or
+an architecture, because those are what differ between kinds of project. The project adds its own
+in `overrides`, and `/eslint/base` re-exports the family-neutral selectors and the
+function-contracts plugin for that. Its options are `defaultExportAllowed`, `security.vHtmlAllowed`,
+`security.sanitizers` and `refactoring.markerFiles`. The family runs the gates every family runs
+and no others (see [CI gates](#ci-gates)).
 
 **No `any`, no unchecked casts, tests included.** `no-explicit-any`, the `no-unsafe-*` family and
 `no-unsafe-type-assertion` are errors in every typed file. A cast that narrows (`as never`, `as unknown as T`,

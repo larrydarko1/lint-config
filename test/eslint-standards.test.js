@@ -7,6 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ESLint, Linter } from 'eslint';
+import noUnsanitized from 'eslint-plugin-no-unsanitized';
 import ts from 'typescript-eslint';
 
 import { larry } from '../src/eslint/index.ts';
@@ -77,12 +78,115 @@ test('the shared rules reach each family’s own frontend', async () => {
         'a11y/alt-text',
         'vue/no-v-html',
         'vue/no-unused-properties',
+        'no-unsanitized/property',
+        'no-unsanitized/method',
     ];
     for (const rule of rules) {
         assert.equal(await severityOf(electronConfig(), 'src/renderer/App.vue', rule), 2, `electron ${rule}`);
         assert.equal(await severityOf(fullstackConfig(), 'frontend/src/App.vue', rule), 2, `fullstack ${rule}`);
         assert.equal(await severityOf(spaConfig(), 'src/App.vue', rule), 2, `spa ${rule}`);
         assert.equal(await severityOf(tauriConfig(), 'src/App.vue', rule), 2, `tauri ${rule}`);
+    }
+});
+
+test('the HTML sinks are banned in the code that runs in a page, not in its tests or in Node', async () => {
+    const cases = [
+        [electronConfig, 'src/renderer/utils/render.ts', 2],
+        [electronConfig, 'src/renderer/utils/render.test.ts', 'absent'],
+        [electronConfig, 'src/main/index.ts', 'absent'],
+        [spaConfig, 'src/utils/render.ts', 2],
+        [spaConfig, 'src/utils/__tests__/render.test.ts', 'absent'],
+        [spaConfig, 'e2e/home.spec.ts', 'absent'],
+        [tauriConfig, 'src/lib/render.ts', 2],
+        [tauriConfig, 'src/lib/render.test.ts', 'absent'],
+        [fullstackConfig, 'frontend/src/utils/render.ts', 2],
+        [fullstackConfig, 'frontend/src/utils/__tests__/render.test.ts', 'absent'],
+        [fullstackConfig, 'api/src/app.ts', 'absent'],
+        [apiConfig, 'src/app.ts', 'absent'],
+        [libraryConfig, 'src/index.ts', 'absent'],
+    ];
+    for (const [config, file, expected] of cases) {
+        const resolved = config();
+        for (const rule of ['no-unsanitized/property', 'no-unsanitized/method']) {
+            assert.equal(await severityOf(resolved, file, rule), expected, `${file} ${rule}`);
+        }
+    }
+});
+
+/** What the HTML-sink rules a family resolves for its browser code say about `code`. */
+const sinkProblems = async (config, code) => {
+    const eslint = new ESLint({ overrideConfigFile: true, baseConfig: config, cwd: ROOT });
+    const { rules } = await eslint.calculateConfigForFile(`${ROOT}/src/utils/render.ts`);
+    const sinkRules = ['no-unsanitized/property', 'no-unsanitized/method'];
+    return new Linter({ configType: 'flat' })
+        .verify(code, [
+            {
+                languageOptions: { parser: ts.parser, sourceType: 'module' },
+                plugins: { 'no-unsanitized': noUnsanitized },
+                rules: Object.fromEntries(sinkRules.map((rule) => [rule, rules[rule]])),
+            },
+        ])
+        .map(({ message }) => message);
+};
+
+const UNSAFE_SINKS = [
+    ['el.innerHTML = note.title;', 'a property'],
+    ['el.innerHTML = `<b>${note.title}</b>`;', 'an interpolation'],
+    ["el.innerHTML = '<b>' + escapeHtml(a) + name;", 'a concatenation with one unescaped piece'],
+    ['const icon = location.hash;\nel.innerHTML = icon;', 'a const bound to input'],
+    ['el.innerHTML = DOMPurify.sanitize(a) + b;', 'what is appended to a sanitizer’s output'],
+    ["el.innerHTML = escapeHtml(a).replace('x', raw);", 'a sanitizer that only starts the value'],
+    ['el.innerHTML += userText;', 'innerHTML +='],
+    ['el.outerHTML = userText;', 'outerHTML'],
+    ["el.insertAdjacentHTML('beforeend', userText);", 'insertAdjacentHTML'],
+    ['document.write(userText);', 'document.write'],
+    ['document.writeln(userText);', 'document.writeln'],
+    ['range.createContextualFragment(userText);', 'createContextualFragment'],
+    ['el.setHTMLUnsafe(userText);', 'setHTMLUnsafe'],
+    ['await import(userPath);', 'import() of a computed path'],
+    ['el.innerHTML = renderInline(cell);', 'a function nobody named a sanitizer'],
+];
+
+const SAFE_SINKS = [
+    ["el.innerHTML = '<svg><polygon/></svg>';", 'a literal'],
+    ['el.innerHTML = escapeHtml(note.title);', 'escapeHtml'],
+    ['el.innerHTML = this.escapeHtml(note.title);', 'a method of that name'],
+    ['el.innerHTML = `<b>${escapeHtml(note.title)}</b>`;', 'an escaped interpolation'],
+    ['el.innerHTML = DOMPurify.sanitize(note.body);', 'DOMPurify'],
+    ['el.textContent = note.title;', 'textContent'],
+    ['const html = el.outerHTML;', 'reading outerHTML'],
+    ["const empty = el.innerHTML === '';", 'comparing innerHTML'],
+    ["await import('./views/Home.vue');", 'import() of a literal path'],
+];
+
+test('an HTML sink takes literals and sanitized values, and nothing else', async () => {
+    const config = spaConfig();
+    for (const [code, what] of UNSAFE_SINKS) {
+        assert.equal((await sinkProblems(config, code)).length, 1, `${what} fails`);
+    }
+    for (const [code, what] of SAFE_SINKS) assert.deepEqual(await sinkProblems(config, code), [], `${what} passes`);
+});
+
+test('a variable is not followed in TypeScript, not even a const bound to a literal', async () => {
+    // The plugin reads `const` off a field typescript-eslint leaves empty; when this passes, update the README.
+    assert.equal((await sinkProblems(spaConfig(), "const icon = '<svg/>';\nel.innerHTML = icon;")).length, 1);
+});
+
+test('a sanitizer the project names passes, called plainly or as a method', async () => {
+    const config = spaConfig({
+        security: { sanitizers: [{ name: 'renderInline', why: 'Escapes before it marks up.' }] },
+    });
+    assert.deepEqual(await sinkProblems(config, 'el.innerHTML = renderInline(cell);'), []);
+    assert.deepEqual(await sinkProblems(config, 'el.innerHTML = this.renderInline(cell);'), []);
+    assert.equal((await sinkProblems(config, 'el.innerHTML = renderInline(a) + b;')).length, 1);
+});
+
+test('a sanitizer named without a why stops the config from loading', () => {
+    for (const why of [' ', undefined]) {
+        assert.throws(
+            () => spaConfig({ security: { sanitizers: [{ name: 'renderInline', why }] } }),
+            /security\.sanitizers: `renderInline` has no `why`/,
+        );
     }
 });
 

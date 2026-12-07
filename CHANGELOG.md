@@ -38,6 +38,10 @@ Run each step, then `npm run ci:check` at the end.
    `engines.node` it names to the `">="` floor it gives, and run the `npm install` it gives for each
    `@types/node`. Last, `npx larry check pipeline docker` names each CI `node-version` and
    `FROM node:` still on the old major: move them to the new one.
+8. Run `npx eslint .` and fix each `no-unsanitized` problem. Text goes in `textContent`, or through
+   `escapeHtml(…)` when it sits inside markup. Markup the project writes itself, such as an SVG icon
+   kept in a `const`, moves behind a function named in `security.sanitizers` with its `why`, or its
+   line gets `// eslint-disable-next-line no-unsanitized/property -- <reason>`.
 
 ### Added
 
@@ -45,6 +49,8 @@ Run each step, then `npm run ci:check` at the end.
   `larry.config.ts` saying why it is there and when to look again. The gate fails an override
   whose deletion would change nothing npm installs, because the package that needed it moved on.
   Before, a stale override stayed until someone happened to check, still forcing its version.
+- `security.sanitizers` in every standards function with a frontend: the functions whose output may
+  reach an HTML sink, each with the reason it is safe.
 
 ### Changed
 
@@ -68,6 +74,16 @@ Run each step, then `npm run ci:check` at the end.
   floor, `">=26"`. Before, CI and Docker were held to `engines.node`, but nothing held
   `engines.node` itself, so a project could stay on an old Node with every check green. `larry init`
   writes CI with the project's major, and says so when `engines.node` declares another.
+- **Breaking:** HTML sinks fail ESLint in every app's browser code, through Mozilla's
+  `no-unsanitized`: a value handed to `innerHTML`, `outerHTML`, `insertAdjacentHTML`,
+  `document.write`, `createContextualFragment`, `setHTMLUnsafe` or `import()` must be a literal or a
+  sanitizer's output. Before, the SPA and Tauri families and base's `browser` paths had no check,
+  and the Electron renderer and the full-stack frontend each had a gate of its own that read the
+  text: the full-stack one failed every `innerHTML` assignment, a literal included, and neither knew
+  the last three sinks. A variable is not followed in TypeScript, nor is either branch of a `?:`, so
+  markup the Electron renderer kept in a `const` now fails where its gate passed it. The plugin is
+  MPL-2.0, so a closed project whose `licenses` gate sets `includeDev` fails on it until it waives
+  it, with the reason that a lint plugin never ships.
 
 ### Fixed
 

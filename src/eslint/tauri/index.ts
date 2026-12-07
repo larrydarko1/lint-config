@@ -29,7 +29,7 @@ export { errorHandlingSelectors } from './error-handling.ts';
 export { webviewBannedImports } from './boundaries.ts';
 
 export type TauriStandardsOptions = {
-    /** See rules/security.ts — `vHtmlAllowed`. */
+    /** See rules/security.ts — `vHtmlAllowed` and `sanitizers`. */
     security?: SecurityOptions;
     /** See rules/html.ts — `globalStylesheet`. */
     html?: HtmlOptions;
@@ -49,9 +49,10 @@ export function tauriStandards(options: TauriStandardsOptions = {}): FamilyStand
         /** The only code that imports `@tauri-apps/*`. */
         const bridge = [`${layout.bridge}/**/*.ts`];
         const tests = [`${layout.tests}/**/*.ts`, 'vitest.setup.ts'];
+        const testFiles = [...tests, '**/*.test.ts', '**/*.spec.ts'];
 
         return [
-            ...securityStandards({ code: source, vue }, security),
+            ...securityStandards({ code: source, vue, browser: source, browserTests: testFiles }, security),
             { files: source, ignores: bridge, rules: { 'larry/no-tauri-outside-bridge': 'error' } },
             // A rejection from Rust or a plugin is English that can name a path on the user's disk.
             { files: bridge, rules: { 'larry/no-caught-message-leak': 'error' } },
@@ -75,7 +76,7 @@ export function tauriStandards(options: TauriStandardsOptions = {}): FamilyStand
                 },
                 refactoring,
             ),
-            ...testingStandards([...tests, '**/*.test.ts', '**/*.spec.ts']),
+            ...testingStandards(testFiles),
         ];
     });
 }

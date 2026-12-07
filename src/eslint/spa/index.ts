@@ -27,7 +27,7 @@ export { functionContractsPlugin } from '../rules/function-contracts.ts';
 export { utilsBannedImportPatterns } from '../rules/layering.ts';
 
 export type SpaStandardsOptions = {
-    /** See rules/security.ts — `vHtmlAllowed`. */
+    /** See rules/security.ts — `vHtmlAllowed` and `sanitizers`. */
     security?: SecurityOptions;
     /**
      * `consoleAllowed`: files where `console` is the point — the app shell reporting a
@@ -56,7 +56,7 @@ export function spaStandards(options: SpaStandardsOptions = {}): FamilyStandards
         const vue = [`${layout.src}/**/*.vue`];
 
         return [
-            ...securityStandards({ code: source, vue }, security),
+            ...securityStandards({ code: source, vue, browser: source, browserTests: TESTS }, security),
             ...typescriptStandards({ source, code: [...source, ...E2E], defaultExportAllowed: [] }),
             ...envStandards([...TESTS, 'scripts/**/*.ts', '*.config.{js,ts}']),
             ...(i18n === false

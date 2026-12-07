@@ -689,6 +689,18 @@
     "no-unsafe-optional-chaining": [
         { "files": "*", "entry": ["error",{"disallowArithmeticOperators":false}] }
     ],
+    "no-unsanitized/method": [
+        { "files": ["src/main.ts","src/App.vue"], "entry": [
+                "error",
+                {"escape":{"methods":["escapeHtml","this.escapeHtml","DOMPurify.sanitize","this.DOMPurify.sanitize"],"taggedTemplates":["escapeHtml","this.escapeHtml","DOMPurify.sanitize","this.DOMPurify.sanitize"]}}
+            ] }
+    ],
+    "no-unsanitized/property": [
+        { "files": ["src/main.ts","src/App.vue"], "entry": [
+                "error",
+                {"escape":{"methods":["escapeHtml","this.escapeHtml","DOMPurify.sanitize","this.DOMPurify.sanitize"],"taggedTemplates":["escapeHtml","this.escapeHtml","DOMPurify.sanitize","this.DOMPurify.sanitize"]}}
+            ] }
+    ],
     "no-unused-labels": [
         { "files": "*", "entry": "error" }
     ],

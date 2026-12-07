@@ -30,7 +30,7 @@ export { schemasBannedImports, rendererBannedImports, mainBannedImports } from '
 export { utilsBannedImportPatterns, libBannedImportPatterns } from './code-style.ts';
 
 export type ElectronStandardsOptions = {
-    /** See rules/security.ts — `vHtmlAllowed`. */
+    /** See rules/security.ts — `vHtmlAllowed` and `sanitizers`. */
     security?: SecurityOptions;
     /** See rules/html.ts — `globalStylesheet`. */
     html?: HtmlOptions;
@@ -50,9 +50,10 @@ export function electronStandards(options: ElectronStandardsOptions = {}): Famil
         /** The renderer's components, and everything that runs in the window. */
         const vue = [`${layout.renderer}/**/*.vue`];
         const renderer = [`${layout.renderer}/**/*.{ts,vue}`];
+        const testFiles = [...tests, '**/*.test.ts', '**/*.spec.ts'];
 
         return [
-            ...securityStandards({ code: source, vue }, security),
+            ...securityStandards({ code: source, vue, browser: renderer, browserTests: testFiles }, security),
             ...loggingStandards(source),
             ...errorHandlingStandards([`${layout.main}/**/*.ts`, `${layout.preload}/**/*.ts`]),
             ...typescriptStandards({ source, code: [...source, ...tests], defaultExportAllowed: [] }),
@@ -74,7 +75,7 @@ export function electronStandards(options: ElectronStandardsOptions = {}): Famil
                 },
                 refactoring,
             ),
-            ...testingStandards([...tests, '**/*.test.ts', '**/*.spec.ts']),
+            ...testingStandards(testFiles),
         ];
     });
 }

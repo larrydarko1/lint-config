@@ -81,7 +81,7 @@ export function vsExtensionStandards(options: VsExtensionStandardsOptions = {}):
         const code = [...source, ...tests, ...E2E, ...SCRIPTS];
 
         return [
-            ...securityStandards({ code, vue: [] }),
+            ...securityStandards({ code, vue: [], browser: [], browserTests: [] }),
             ...loggingStandards(source, consoleAllowed),
             {
                 files: source,
