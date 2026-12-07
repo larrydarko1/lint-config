@@ -29,11 +29,11 @@ type FileAccess = {
 /** `'json-summary'` as a string, or as the first entry of a `[name, options]` pair. */
 const JSON_SUMMARY = /['"`]json-summary['"`]/;
 
-/** Rule 4, read from the config's text. */
+/** Rule 4, read from the config's text with its comments blanked: a commented-out setting sets nothing. */
 export function inspectCoverageConfig(ratchet: CoverageRatchet, io: FileAccess): void {
     const { config, thresholds, excludes } = ratchet;
     const { read, fail } = io;
-    const configSrc = read(config);
+    const configSrc = stripComments(read(config));
 
     const thresholdBlock = /thresholds:\s*\{([^}]*)\}/.exec(configSrc);
     if (thresholdBlock === null) {
@@ -87,7 +87,7 @@ export function inspectCoverageConfig(ratchet: CoverageRatchet, io: FileAccess):
         }
     }
 
-    const reporter = propertyValue(stripComments(configSrc), 'reporter');
+    const reporter = propertyValue(configSrc, 'reporter');
     if (reporter === null || !JSON_SUMMARY.test(reporter)) {
         fail(
             config,

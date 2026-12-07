@@ -248,6 +248,18 @@ test('a missing exclude list fails', (t) => {
     assert.deepEqual(whats(run(root)), ['no coverage `exclude` list found']);
 });
 
+test('a thresholds block left in a comment enforces nothing, so it fails as missing', (t) => {
+    const config = CONFIG.replace('            thresholds:', '            // thresholds:');
+    assert.deepEqual(whats(run(repo(t, good({ 'vitest.config.ts': config })))), [
+        'no `thresholds` block found in the coverage config',
+    ]);
+});
+
+test('an exclude left in a comment excludes nothing, so it is not a new one', (t) => {
+    const config = CONFIG.replace("'**/*.d.ts'", "'**/*.d.ts' /* , 'src/hard.ts' */");
+    assert.deepEqual(run(repo(t, good({ 'vitest.config.ts': config }))).problems, []);
+});
+
 test('a coverage config with no reporter list fails: the default writes no summary', (t) => {
     const root = repo(t, good({ 'vitest.config.ts': CONFIG.replace(/^ *reporter: .*\n/m, '') }));
     assert.deepEqual(whats(run(root)), ['no coverage `reporter` list']);

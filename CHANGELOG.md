@@ -139,6 +139,9 @@ Run each step, then `npm run ci:check` at the end.
 - `larry init` writes `package.json` with its fields in the order the `package-json` gate holds
   them to. On a template that puts `private` second, as Vite's does, it slotted `engines` in above
   `private`, and the gate failed on field order straight after init.
+- The `testing` gate reads the coverage config without its comments. A `thresholds` block left in a
+  comment counted as the config's own, so with the real one gone coverage failed nothing and the
+  gate still passed, and an exclude left in a comment was reported as a new one.
 
 ## [0.4.1] - 2026-11-28
 
