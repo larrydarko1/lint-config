@@ -108,6 +108,9 @@ Run each step, then `npm run ci:check` at the end.
 - The `package-json` gate no longer calls a range like `<27`, `>=24` or `latest` "pinned exactly".
   It fails as a range that is not `^`, and says what that spelling loses: a floor, a ceiling, or the
   reason a `~` range needs. An exact pin keeps its own message.
+- The `html-standards` gate no longer calls a `<meta name="description">` under 50 characters
+  missing, nor an `og:image` or `canonical` whose URL is relative. It says the tag is there and what
+  is wrong with its value.
 
 ## [0.4.1] - 2026-11-28
 

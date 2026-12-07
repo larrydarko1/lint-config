@@ -37,6 +37,8 @@ type HeadCheck = {
     what: string;
     re: RegExp;
     why: string;
+    /** Where `re` judges the tag's value too: the tag with a value of any kind, and what is wrong when only that matches. */
+    value?: { tag: RegExp; wrong: string };
 };
 
 /** A project passes the keys it owes. */
@@ -95,6 +97,7 @@ export const HEAD_CHECKS: Record<HeadRequirement, HeadCheck> = {
     description: {
         what: '<meta name="description">',
         re: /<meta[^>]+name="description"[^>]+content="[^"]{50,}"/i,
+        value: { tag: /<meta[^>]+name="description"[^>]+content="/i, wrong: 'its `content` is under 50 characters' },
         why: 'Search and social summary — it needs to be a real sentence, not a stub.',
     },
     ogTitle: {
@@ -110,11 +113,13 @@ export const HEAD_CHECKS: Record<HeadRequirement, HeadCheck> = {
     ogImage: {
         what: '<meta property="og:image">',
         re: /<meta[^>]+property="og:image"[^>]+content="https?:\/\//i,
+        value: { tag: /<meta[^>]+property="og:image"[^>]+content="/i, wrong: 'its `content` is not an absolute URL' },
         why: 'Link previews need an absolute image URL — a relative path is not resolved by most crawlers.',
     },
     canonical: {
         what: '<link rel="canonical">',
         re: /<link[^>]+rel="canonical"[^>]+href="https?:\/\//i,
+        value: { tag: /<link[^>]+rel="canonical"[^>]+href="/i, wrong: 'its `href` is not an absolute URL' },
         why: 'An absolute canonical URL stops query-string and trailing-slash variants indexing as separate pages.',
     },
     twitterCard: {
@@ -209,8 +214,11 @@ export function inspectHtmlStandards(input: HtmlStandardsInput): HtmlStandardsIn
     for (const key of required) {
         // A plain-JS config can name a key the type would refuse.
         if (!Object.hasOwn(HEAD_CHECKS, key)) throw new Error(`Unknown head requirement '${key}'.`);
-        const check = HEAD_CHECKS[key];
-        if (!check.re.test(html)) fail(indexHtml, `is missing ${check.what}`, check.why);
+        const { what, re, why, value } = HEAD_CHECKS[key];
+        if (re.test(html)) continue;
+        // A tag that is there with the wrong value is not missing, and saying so sends the reader looking for it.
+        if (value?.tag.test(html) === true) fail(indexHtml, `has ${what}, but ${value.wrong}`, why);
+        else fail(indexHtml, `is missing ${what}`, why);
     }
 
     // Blocking zoom fails WCAG 1.4.4.

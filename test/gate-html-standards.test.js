@@ -70,6 +70,7 @@ test('every head requirement has a matcher, a name and a reason', () => {
         assert.ok(check.re instanceof RegExp, `${key} has no matcher`);
         assert.match(check.what, /\S/, `${key} has no name`);
         assert.ok(check.why.length > 20, `${key} has no reason`);
+        if (check.value !== undefined) assert.ok(check.value.tag instanceof RegExp, `${key} has no tag matcher`);
     }
 });
 
@@ -93,19 +94,31 @@ test('a key every object inherits is still an unknown requirement', (t) => {
     assert.throws(() => run(root, { require: ['toString'] }), /Unknown head requirement 'toString'/);
 });
 
-test('a description shorter than a sentence does not count', (t) => {
+test('a description shorter than a sentence fails as short, not as missing', (t) => {
     const short = SHELL.replace('</head>', '<meta name="description" content="Short." /></head>');
     const long = SHELL.replace('</head>', `<meta name="description" content="${'a'.repeat(60)}" /></head>`);
     assert.deepEqual(whats(run(tree(t, good({ 'src/index.html': short })), { require: ['description'] })), [
-        'is missing <meta name="description">',
+        'has <meta name="description">, but its `content` is under 50 characters',
     ]);
     assert.deepEqual(run(tree(t, good({ 'src/index.html': long })), { require: ['description'] }).problems, []);
 });
 
-test('a relative og:image does not count, because crawlers do not resolve one', (t) => {
-    const rel = SHELL.replace('</head>', '<meta property="og:image" content="/og.png" /></head>');
-    assert.deepEqual(whats(run(tree(t, good({ 'src/index.html': rel })), { require: ['ogImage'] })), [
+test('a relative og:image or canonical fails as relative, because crawlers do not resolve one', (t) => {
+    const rel = SHELL.replace(
+        '</head>',
+        '<meta property="og:image" content="/og.png" /><link rel="canonical" href="/" /></head>',
+    );
+    assert.deepEqual(whats(run(tree(t, good({ 'src/index.html': rel })), { require: ['ogImage', 'canonical'] })), [
+        'has <meta property="og:image">, but its `content` is not an absolute URL',
+        'has <link rel="canonical">, but its `href` is not an absolute URL',
+    ]);
+});
+
+test('a tag that judges its value is still missing when it is not there', (t) => {
+    assert.deepEqual(whats(run(tree(t, good()), { require: ['description', 'ogImage', 'canonical'] })), [
+        'is missing <meta name="description">',
         'is missing <meta property="og:image">',
+        'is missing <link rel="canonical">',
     ]);
 });
 
