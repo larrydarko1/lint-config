@@ -1056,7 +1056,9 @@ every `FROM node:` to it, so one number decides all four.
 
 `engines.node` is a floor, `">=26"`, so a newer Node still installs the project; `"^26"` fails, and
 so does a floor on another major. `@types/node` is held to the same major, because newer types
-offer APIs the runtime lacks, and code that uses one compiles and then fails when it runs.
+offer APIs the runtime lacks, and code that uses one compiles and then fails when it runs. In a
+monorepo only the root declares `engines` and `packageManager`: one `npm install` there installs
+every workspace, so a workspace's own copy could only drift, and it fails.
 
 Node promotes a new LTS each October, and a release of this package raises the majors with it.
 Electron's and VS Code's move when they bundle a newer Node. Until a project moves, `package-json`

@@ -54,13 +54,16 @@ export function firstMajor(range: string): number | undefined {
 /**
  * @param manifests Each manifest to read, root first, by its path from the project's root.
  * @param nodeMajor The Node major the code is written for.
- * @returns A failure for each engines.node that is not the major's floor, and each @types/node on another major.
+ * @returns A failure when the root's engines.node is not the major's floor, and for each @types/node on another major.
  */
-export function inspectNodeMajor(manifests: { file: string; pkg: unknown }[], nodeMajor: number): GateFailure[] {
+export function inspectNodeMajor(
+    manifests: { file: string; pkg: unknown; isRoot: boolean }[],
+    nodeMajor: number,
+): GateFailure[] {
     const problems: GateFailure[] = [];
-    for (const { file, pkg } of manifests) {
-        // An absent engines.node is left to the required fields and `pipeline`, which already name it.
-        const floor = stringAt(recordAt(pkg, 'engines'), 'node');
+    for (const { file, pkg, isRoot } of manifests) {
+        // A workspace may not declare engines at all; an absent one is left to the required fields and `pipeline`.
+        const floor = isRoot ? stringAt(recordAt(pkg, 'engines'), 'node') : undefined;
         if (floor !== undefined && !isFloorOf(floor, nodeMajor)) {
             problems.push({
                 file,

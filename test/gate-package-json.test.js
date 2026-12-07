@@ -153,6 +153,34 @@ test('a workspace is not held to the root required set', (t) => {
     assert.equal(result.problems.length, 0, whats(result));
 });
 
+test("a workspace declares no `engines` or `packageManager`: the root's covers it", (t) => {
+    const result = run(t, {
+        'package.json': manifest({
+            ...GOOD,
+            workspaces: ['api', 'web'],
+            packageManager: 'npm@11.6.0',
+            engines: { node: '>=26' },
+        }),
+        'api/package.json': manifest({ name: 'api', private: true, engines: { node: '>=26' } }),
+        // A copy on another major is still the copy: deleting it fixes both.
+        'web/package.json': manifest({
+            name: 'web',
+            private: true,
+            packageManager: 'npm@11.6.0',
+            engines: { node: '>=24' },
+        }),
+    });
+    assert.deepEqual(
+        result.problems.map(({ file, what }) => `${file}: ${what}`),
+        [
+            'api/package.json: declares `engines`, which a workspace inherits from the root',
+            'web/package.json: declares `engines`, which a workspace inherits from the root',
+            'web/package.json: declares `packageManager`, which a workspace inherits from the root',
+        ],
+    );
+    assert.match(result.problems[0].why, /A copy here can only drift from them: delete it\.$/);
+});
+
 test('a declared workspace with no manifest is skipped, not a crash', (t) => {
     const result = run(t, { 'package.json': manifest({ ...GOOD, workspaces: ['ghost'] }) });
     assert.equal(result.problems.length, 0, whats(result));
@@ -514,23 +542,17 @@ test('engines.node is a `>=` floor on the Node major, and nothing else', (t) => 
 test('@types/node is the Node major, and the fix names its field and workspace', (t) => {
     const result = run(t, {
         'package.json': manifest({ ...GOOD, workspaces: ['api'], devDependencies: { '@types/node': '^24.13.6' } }),
-        'api/package.json': manifest({
-            name: 'api',
-            private: true,
-            dependencies: { '@types/node': '^22.1.0' },
-            engines: { node: '>=24' },
-        }),
+        'api/package.json': manifest({ name: 'api', private: true, dependencies: { '@types/node': '^22.1.0' } }),
     });
     assert.deepEqual(
         result.problems.map(({ file, what }) => `${file}: ${what}`),
         [
             'package.json: devDependencies.@types/node is "^24.13.6", the types of Node 24, not 26',
-            'api/package.json: `engines.node` is ">=24", not ">=26"',
             'api/package.json: dependencies.@types/node is "^22.1.0", the types of Node 22, not 26',
         ],
     );
     assert.match(result.problems[0].why, /Run `npm install --save-dev @types\/node@26`\.$/);
-    assert.match(result.problems[2].why, /Run `npm install @types\/node@26 -w api`\.$/);
+    assert.match(result.problems[1].why, /Run `npm install @types\/node@26 -w api`\.$/);
 
     const matching = run(t, { 'package.json': manifest({ ...GOOD, devDependencies: { '@types/node': '^26.0.4' } }) });
     assert.equal(whats(matching), '');

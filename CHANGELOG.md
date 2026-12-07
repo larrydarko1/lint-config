@@ -33,20 +33,22 @@ Run each step, then `npm run ci:check` at the end.
    lets you delete it. Delete each override it calls stale, then `npm install`.
 6. Where a tsconfig's `types` lists `"*"`, replace it with the packages that project uses:
    `["node"]`, `["vite/client"]`, or `[]` for none. `npx larry check tsconfigs` names each one.
-7. In a base project's `larry.config.ts`, add `nodeMajor` beside `versioning`: `26`, or `24` for a
+7. Delete `engines` and `packageManager` from each workspace's package.json: the root's cover
+   every workspace. `npx larry check package-json` names each one.
+8. In a base project's `larry.config.ts`, add `nodeMajor` beside `versioning`: `26`, or `24` for a
    package whose consumers need a year to move. Then run `npx larry check package-json`: set each
    `engines.node` it names to the `">="` floor it gives, and run the `npm install` it gives for each
    `@types/node`. Last, `npx larry check pipeline docker` names each CI `node-version` and
    `FROM node:` still on the old major: move them to the new one.
-8. In an Electron project whose `larry.config.ts` gives `electron-security` a `sanitizers` list,
+9. In an Electron project whose `larry.config.ts` gives `electron-security` a `sanitizers` list,
    move the list to `eslint.config.js` as `electronStandards({ security: { sanitizers } })`. In a
    full-stack project, delete `security-drift`'s `frontendDirs`. `npx larry check` names either one.
-9. Run `npx eslint .` and fix each `larry/no-unsanitized-html` problem. Text goes in `textContent`,
-   or through `escapeHtml(…)` when it sits inside markup. A function of the project's own whose
-   output is safe goes in `security.sanitizers` with its `why`. Markup the project writes itself can
-   stay in a literal or a `const` holding one; where the rule cannot see that it is (a lookup in an
-   object of SVG strings), the line gets
-   `// eslint-disable-next-line larry/no-unsanitized-html -- <reason>`.
+10. Run `npx eslint .` and fix each `larry/no-unsanitized-html` problem. Text goes in `textContent`,
+    or through `escapeHtml(…)` when it sits inside markup. A function of the project's own whose
+    output is safe goes in `security.sanitizers` with its `why`. Markup the project writes itself
+    can stay in a literal or a `const` holding one; where the rule cannot see that it is (a lookup
+    in an object of SVG strings), the line gets
+    `// eslint-disable-next-line larry/no-unsanitized-html -- <reason>`.
 
 ### Added
 
@@ -79,6 +81,10 @@ Run each step, then `npm run ci:check` at the end.
   floor, `">=26"`. Before, CI and Docker were held to `engines.node`, but nothing held
   `engines.node` itself, so a project could stay on an old Node with every check green. `larry init`
   writes CI with the project's major, and says so when `engines.node` declares another.
+- **Breaking:** the `package-json` gate fails a workspace's package.json that declares `engines` or
+  `packageManager`. One `npm install` at the root installs every workspace, so the root's cover it,
+  and CI and the Docker images are held to the root's. Before, a workspace could keep a copy of its
+  own: its `engines.node` was held to the Node major, and the rest of it to nothing.
 - **Breaking:** HTML sinks fail ESLint in every app's browser code, through a new rule,
   `larry/no-unsanitized-html`. A value handed to `innerHTML`, `outerHTML`, `srcdoc`,
   `insertAdjacentHTML`, `document.write`, `createContextualFragment` or `setHTMLUnsafe` must be a
