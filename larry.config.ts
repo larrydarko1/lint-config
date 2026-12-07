@@ -26,7 +26,7 @@ export default defineConfig({
                 'src/gates/security-drift.ts': 935,
                 'src/gates/tauri-commands.ts': 520,
                 'src/gates/tauri-security.ts': 439,
-                'src/gates/testing.ts': 484,
+                'src/gates/testing.ts': 466,
                 'src/gates/tsconfigs.ts': 520,
                 'src/gates/ws-standards.ts': 634,
             },

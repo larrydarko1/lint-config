@@ -15,6 +15,8 @@
  *  10. The E2E run fails on a server error (opt-in: `serverErrors`): the fixtures
  *      record every 5xx with the API's log, the teardown reads the log for every
  *      error, the config wires both, and every spec takes `test` from the fixtures.
+ *  11. A request no MSW handler answers fails its test: the file that makes the server
+ *      starts it with `'error'`, collects `request:unhandled`, and throws from `afterEach`.
  * Not checked: test quality, assertion presence, what to write next.
  */
 import fs from 'node:fs';
@@ -29,10 +31,12 @@ import {
 } from './lib/e2e.ts';
 import { repoFiles } from './lib/files.ts';
 import { recordAt, toRecord } from './lib/json.ts';
+import { inspectMockServers, replacedClient } from './lib/mock-server.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, plural, type GateFailure } from './lib/report.ts';
-import { callSites, splitTopLevel } from './lib/source.ts';
 import { stripComments } from './lib/strip-comments.ts';
+
+export { replacedClient } from './lib/mock-server.ts';
 
 export type TestingOptions = {
     root?: string;
@@ -107,6 +111,8 @@ type TestingInspection = {
     /** Files in it with no covered statement at all. */
     uncovered: number;
     haveCoverage: boolean;
+    /** Files that make an MSW server. */
+    mockServers: number;
 };
 
 type HygieneRule = {
@@ -143,37 +149,6 @@ const PATCHED_TRANSPORT =
     /vi\.mock\(\s*['"](?:axios|node-fetch|cross-fetch)['"]|(?:global|globalThis)\.fetch\s*=|stubGlobal\(\s*['"]fetch['"]/;
 
 const VM_ACCESS = /\.vm\.[a-zA-Z_][a-zA-Z0-9_]*/;
-
-/**
- * Where a suite replaces one of `client.exports`: a `vi.mock`/`vi.doMock` of the
- * module with no factory (which replaces every export) or with one that hands
- * back a property of that name, or a `vi.spyOn` on it. Replacing the module's
- * other exports, around the real request path, is fine.
- */
-export function replacedClient(
-    source: string,
-    client: { module: string; exports: string[] },
-): { line: number; name: string }[] {
-    const module = client.module.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-    const lineOf = (index: number): number => source.slice(0, index).split('\n').length;
-    const found: { line: number; name: string }[] = [];
-    const mocks = [...callSites(source, 'vi.mock('), ...callSites(source, 'vi.doMock(')];
-    for (const site of mocks) {
-        const [target = '', factory = ''] = splitTopLevel(site.args, ',').map((arg) => arg.trim());
-        if (!new RegExp(`^['"\`]${module}['"\`]$`).test(target)) continue;
-        for (const name of client.exports) {
-            // No factory automocks every export; otherwise `name: …`, or the shorthand `{ name }` / `{ …, name }`.
-            const own = new RegExp(`(?:^|[^\\w$.])${name}\\s*(?::|,|\\})`);
-            if (factory === '' || own.test(factory)) found.push({ line: lineOf(site.index), name });
-        }
-    }
-    for (const site of callSites(source, 'vi.spyOn(')) {
-        const [, method = ''] = splitTopLevel(site.args, ',').map((arg) => arg.trim());
-        const name = client.exports.find((candidate) => new RegExp(`^['"\`]${candidate}['"\`]$`).test(method));
-        if (name !== undefined) found.push({ line: lineOf(site.index), name });
-    }
-    return found.sort((a, b) => a.line - b.line);
-}
 
 /** Duplicate case titles within one `describe`. `it.each` titles are skipped (they expand at run time). */
 export function duplicateTitles(source: string): { title: string; count: number }[] {
@@ -474,6 +449,9 @@ export function inspectTesting(input: TestingInput): TestingInspection {
     // ── 10. A server error fails the E2E run ────────────────────────────────
     if (serverErrors !== undefined) inspectServerErrors(serverErrors, e2e, specs, { read, exists, fail });
 
+    // ── 11. A request no handler answers fails its test ─────────────────────
+    const mockServers = inspectMockServers(files, { read, fail });
+
     return {
         problems,
         suites: placed.length,
@@ -482,6 +460,7 @@ export function inspectTesting(input: TestingInput): TestingInspection {
         measured,
         uncovered,
         haveCoverage,
+        mockServers,
     };
 }
 
@@ -489,7 +468,7 @@ export function checkTesting(options: TestingOptions): void {
     const { root = REPO_ROOT, ...rest } = options;
 
     const report = createGateReport({ name: 'Testing' });
-    const { problems, suites, otherSuites, specs, measured, uncovered, haveCoverage } = inspectTesting({
+    const { problems, suites, otherSuites, specs, measured, uncovered, haveCoverage, mockServers } = inspectTesting({
         root,
         ...rest,
     });
@@ -512,7 +491,11 @@ export function checkTesting(options: TestingOptions): void {
                 apiClient === undefined
                     ? ''
                     : `, no suite replacing the API client's ${apiClient.exports.map((name) => `\`${name}\``).join('/')}`
-            }${serverErrors === undefined ? '' : ', every spec held to the server-error tripwire'}.${
+            }${serverErrors === undefined ? '' : ', every spec held to the server-error tripwire'}${
+                mockServers === 0
+                    ? ''
+                    : `, ${plural(mockServers, 'MSW server')} failing the test on a request no handler answers`
+            }.${
                 haveCoverage
                     ? `\n  Coverage report: ${plural(measured, 'file')} measured, ${uncovered} at 0%.`
                     : '\n  Coverage report: not present — the 0%-file check was SKIPPED. Run the coverage script first to include it.'

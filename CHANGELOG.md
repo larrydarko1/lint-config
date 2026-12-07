@@ -52,6 +52,11 @@ Run each step, then `npm run ci:check` at the end.
 11. In `larry.config.ts`, delete `typescript` from the `package-json` gate's `tildeAllowed`, with
     any comment explaining it, and `tildeAllowed` itself if nothing is left. The gate gives the
     reason now. `npx larry check package-json` names it.
+12. In each file `npx larry check testing` names for its MSW server, start the server with
+    `server.listen({ onUnhandledFrame: 'error' })` (`onUnhandledRequest` before MSW 3). Push each
+    `request:unhandled` event's method and URL into a list, from
+    `server.events.on('request:unhandled', …)`, and in an `afterEach` empty the list and throw when
+    it held anything. The README's `testing` section shows the three together.
 
 ### Added
 
@@ -101,6 +106,12 @@ Run each step, then `npm run ci:check` at the end.
   installs supports a new TypeScript minor only in a later release, so a `^` would install a
   compiler it was never tested with. A `tildeAllowed` that still lists `typescript` fails, since it
   can only repeat the gate's reason.
+- **Breaking:** the `testing` gate fails a file that makes an MSW server unless a request no handler
+  answers fails its test: the server starts with `onUnhandledFrame: 'error'`, a `request:unhandled`
+  listener keeps each such request in a list, and an `afterEach` throws when the list holds
+  anything. Before, nothing checked how the server was started. With MSW's default, `warn`, the
+  request went out to the real network, and with `'error'` alone an app that caught the failure
+  carried on, so the test passed.
 
 ### Removed
 

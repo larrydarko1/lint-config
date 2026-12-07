@@ -941,6 +941,28 @@ suite fails. `e2e` names the E2E suite's folder and config, and its runner: Play
 or `runner: 'vscode-test'` for an editor extension, whose specs run inside a real editor through
 the VS Code test CLI and its `.vscode-test.mjs`.
 
+A file that makes an MSW server (`setupServer` from `msw/node`) must make a request no handler
+answers fail its test, all in that file: it starts the server with `onUnhandledFrame: 'error'`
+(`onUnhandledRequest` before MSW 3), pushes each `request:unhandled` event into a list, and throws
+from an `afterEach` when the list holds anything. With MSW's default, `warn`, the request goes out
+to the real network. With `'error'` alone it fails, but an app that catches the failure, with a
+toast or an error state, carries on, and the test passes without its request ever being answered.
+
+```ts
+const unanswered: string[] = [];
+
+server.events.on('request:unhandled', ({ request }) => {
+    unanswered.push(`${request.method} ${request.url}`);
+});
+
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+afterEach(() => {
+    server.resetHandlers();
+    const found = unanswered.splice(0);
+    if (found.length > 0) throw new Error(`No handler answered: ${found.join(', ')}`);
+});
+```
+
 `refactoring` refuses Claude Code's config (`CLAUDE.md`, `CLAUDE.local.md`, `.claude/`) in
 anything git would commit. With `claudeCode: true` it also holds the gitignored copies to one
 layout where they exist. Those files never reach CI, so this part runs only on the machine that has
