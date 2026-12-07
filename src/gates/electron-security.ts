@@ -14,13 +14,12 @@
  *       `register*Protocol`.
  *   9.  A privileged scheme does not bypass CSP.
  *  10.  shell.openExternal is scheme-guarded, inside its own function.
- *  11.  No unescaped HTML sinks: `innerHTML` only from literals, consts bound to
- *       them, or a sanitizer.
- *  12.  Every `v-html` binding is accounted for, per binding.
- *  13.  No RegExp built from unescaped input.
- *  14.  No TLS or certificate overrides.
- * - Spans are bracket-counted (source.ts). The rule 8 boundary check and the rule 11
- * sanitizers are recognised by name; their correctness is a unit test's question.
+ *  11.  Every `v-html` binding is accounted for, per binding.
+ *  12.  No RegExp built from unescaped input.
+ *  13.  No TLS or certificate overrides.
+ * - Spans are bracket-counted (source.ts). The rule 8 boundary check is recognised by
+ * name; its correctness is a unit test's question.
+ * - The renderer's HTML sinks are ESLint's (`no-unsanitized`), which reads the syntax tree.
  */
 
 import { repoReader, walkFiles } from './lib/files.ts';
@@ -52,14 +51,6 @@ type VHtmlEntry = {
     why: string;
 };
 
-/** A project helper whose output is safe to assign to `innerHTML`. */
-type Sanitizer = {
-    /** Called as `name(…)` or `this.name(…)`, e.g. `renderInline`. */
-    name: string;
-    /** Why its output is escaped. */
-    why: string;
-};
-
 type ElectronSecurityInput = {
     root: string;
     /** Default `src/main`. */
@@ -70,13 +61,11 @@ type ElectronSecurityInput = {
     rendererDir?: string;
     /** Every `v-html` binding the renderer has, with its reason. Default none. */
     vHtml?: VHtmlEntry[];
-    /** Helpers beyond `escapeHtml` and `DOMPurify.sanitize`. Default none. */
-    sanitizers?: Sanitizer[];
 };
 
 type ElectronSecurityInspection = {
     problems: GateFailure[];
-    counts: { windows: number; schemes: number; innerHtml: number; vHtml: number; regexps: number };
+    counts: { windows: number; schemes: number; vHtml: number; regexps: number };
 };
 
 const REQUIRED_PREFS = [
@@ -135,9 +124,6 @@ const BANNED_PREFS = [
     },
 ];
 
-/** Sanitizers every project may call without naming them. */
-const BUILT_IN_SANITIZERS = ['escapeHtml', 'DOMPurify.sanitize'];
-
 /** The metacharacter escape that makes a string safe to embed in a RegExp. */
 const REGEX_ESCAPE = /\.replace(?:All)?\(\s*\/\[\.\*\+\?\^\$\{\}\(\)\|\[\\\]\\\\\]\/g/;
 
@@ -163,14 +149,13 @@ export function inspectElectronSecurity({
     preloadDir = 'src/preload',
     rendererDir = 'src/renderer',
     vHtml = [],
-    sanitizers = [],
 }: ElectronSecurityInput): ElectronSecurityInspection {
     const { problems, fail } = collectFailures();
     const { exists, read } = repoReader(root);
 
     if (!exists(mainDir)) {
         fail(mainDir, 'does not exist', 'This gate reads the main process from here. Point `mainDir` at it.');
-        return { problems, counts: { windows: 0, schemes: 0, innerHtml: 0, vHtml: 0, regexps: 0 } };
+        return { problems, counts: { windows: 0, schemes: 0, vHtml: 0, regexps: 0 } };
     }
 
     // Test files never ship, and a test is where `new RegExp(input)` belongs.
@@ -378,55 +363,11 @@ export function inspectElectronSecurity({
         }
     }
 
-    // ── 11. HTML sinks in the renderer ───────────────────────────────────────
-    const sanitizerNames = [...BUILT_IN_SANITIZERS, ...sanitizers.map((s) => s.name)];
-    const sanitizer = new RegExp(
-        String.raw`^(?:this\.)?(?:${sanitizerNames.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\s*\(`,
-    );
-    for (const { name, why } of sanitizers) {
-        if (typeof why !== 'string' || why.trim() === '') {
-            fail(
-                '(gate options)',
-                `sanitizer \`${name}\` has no \`why\``,
-                'Naming a function safe is a claim about what it does. Write down why it escapes.',
-            );
-        }
-    }
-    let innerHtmlCount = 0;
     let regexCount = 0;
     const sourceFiles = [...mainFiles, ...preloadFiles, ...rendererFiles];
     const code = new Map(sourceFiles.map((rel) => [rel, strip(rel)]));
 
-    for (const rel of rendererFiles) {
-        const text = code.get(rel) ?? '';
-        for (const m of text.matchAll(
-            /\bdocument\.write(?:ln)?\s*\(|\.outerHTML\s*\+?=(?!=)|\.insertAdjacentHTML\s*\(/g,
-        )) {
-            fail(
-                `${rel}:${lineAt(text, m.index)}`,
-                `uses \`${m[0]
-                    .replace(/\s*\($/, '')
-                    .replace(/\s*\+?=$/, ' =')
-                    .replace(/^\./, '')}\``,
-                'Parses its argument as HTML with no escaping stage. Build the node and set textContent, or route the string through a sanitizer.',
-            );
-        }
-        for (const m of text.matchAll(/\.innerHTML\s*\+?=(?!=)\s*/g)) {
-            innerHtmlCount++;
-            const rest = text.slice(m.index + m[0].length);
-            const value = rest.slice(0, statementEnd(rest));
-            const bad = unsafeHtml(value, text, m.index, sanitizer, new Set());
-            if (bad !== null) {
-                fail(
-                    `${rel}:${lineAt(text, m.index)}`,
-                    `assigns \`${bad.replace(/\s+/g, ' ').slice(0, 40)}\` to innerHTML without escaping`,
-                    'Only literals, constants bound to literals and sanitizer output may reach innerHTML. Wrap the value in escapeHtml() — or name the helper in `sanitizers` with the reason it is safe.',
-                );
-            }
-        }
-    }
-
-    // ── 12. v-html bindings ──────────────────────────────────────────────────
+    // ── 11. v-html bindings ──────────────────────────────────────────────────
     /** file → bindings found */
     const bindings = new Map<string, string[]>();
     let vHtmlCount = 0;
@@ -466,7 +407,7 @@ export function inspectElectronSecurity({
         }
     }
 
-    // ── 13. RegExp built from input ──────────────────────────────────────────
+    // ── 12. RegExp built from input ──────────────────────────────────────────
     for (const rel of sourceFiles) {
         const text = code.get(rel) ?? '';
         for (const site of callSites(text, 'new RegExp(')) {
@@ -483,7 +424,7 @@ export function inspectElectronSecurity({
         }
     }
 
-    // ── 14. TLS / certificate overrides ──────────────────────────────────────
+    // ── 13. TLS / certificate overrides ──────────────────────────────────────
     for (const rel of [...mainFiles, ...preloadFiles]) {
         const text = code.get(rel) ?? '';
         for (const pattern of TLS_OVERRIDES) {
@@ -502,7 +443,6 @@ export function inspectElectronSecurity({
         counts: {
             windows: windows.length,
             schemes: schemes.length,
-            innerHtml: innerHtmlCount,
             vHtml: vHtmlCount,
             regexps: regexCount,
         },
@@ -519,10 +459,10 @@ export function checkElectronSecurity({ root = REPO_ROOT, ...rest }: ElectronSec
         summary:
             `Electron security OK — ${plural(counts.windows, 'window')} with the process-model invariants and a preload, ` +
             `navigation contained, both permission handlers denying by default, ${plural(counts.schemes, 'custom scheme')} bounded, ` +
-            `${plural(counts.innerHtml, 'innerHTML assignment')} escaped, ${plural(counts.vHtml, 'v-html binding')} vouched for, ` +
+            `${plural(counts.vHtml, 'v-html binding')} vouched for, ` +
             `${plural(counts.regexps, 'RegExp')} built from literals or escaped input.`,
         notMachineChecked:
-            'Whether a v-html or sanitizer reason is still true, whether a permission allowlist grants the right permission, whether a guard before openExternal covers the path the call actually takes, whether a boundary check is correct (its unit tests own that), and anything only observable at runtime — a window a library opens, or a navigation Chromium starts itself.',
+            'Whether a v-html reason is still true, whether a permission allowlist grants the right permission, whether a guard before openExternal covers the path the call actually takes, whether a boundary check is correct (its unit tests own that), and anything only observable at runtime — a window a library opens, or a navigation Chromium starts itself.',
     });
 }
 
@@ -575,23 +515,6 @@ function interpolations(template: string): string[] {
         found.push(template.slice(start, j).trim());
     }
     return found;
-}
-
-/**
- * The branches of a top-level `a ? b : c`, or `null` when `expr` is not one.
- * `?.` and `??` are not the conditional operator.
- */
-function ternaryBranches(expr: string): [string, string] | null {
-    const parts = splitTopLevel(
-        expr.replace(/\?\?|\?\./g, (m) => (m === '??' ? '\u0001\u0001' : '\u0002.')),
-        '?',
-    );
-    if (parts.length < 2) return null;
-    const rest = parts.slice(1).join('?');
-    const branches = splitTopLevel(rest, ':');
-    if (branches.length !== 2) return null;
-    const restore = (s: string): string => s.replaceAll('\u0001\u0001', '??').replaceAll('\u0002.', '?.');
-    return [restore(branches[0] ?? ''), restore(branches[1] ?? '')];
 }
 
 /**
@@ -670,48 +593,6 @@ function unwrap(expr: string): string {
 const isStringLiteral = (e: string): boolean => /^(['"])(?:\\.|(?!\1).)*\1$/s.test(e);
 const isTemplate = (e: string): boolean => e.startsWith('`') && skipString(e, 0) === e.length - 1;
 const isIdentifier = (e: string): boolean => /^[A-Za-z_$][\w$]*$/.test(e);
-
-/**
- * The first piece of `expr` that is not known-safe HTML, or `null`. Safe: a string
- * literal, a template of safe parts, a whole-expression sanitizer call, a number, or
- * a `const` in this file bound to something safe.
- *
- * @param seen Names followed on this path: a cycle guard, not a cache.
- */
-function unsafeHtml(expr: string, code: string, index: number, sanitizer: RegExp, seen: Set<string>): string | null {
-    const e = unwrap(expr);
-    if (e === '' || isStringLiteral(e) || /^-?\d/.test(e)) return null;
-    const ternary = ternaryBranches(e);
-    if (ternary !== null) {
-        for (const branch of ternary) {
-            const bad = unsafeHtml(branch, code, index, sanitizer, seen);
-            if (bad !== null) return bad;
-        }
-        return null;
-    }
-    const sum = splitTopLevel(e.replace(/\+\+|\+=/g, '\u0003'), '+');
-    if (sum.length > 1) {
-        for (const part of sum) {
-            const bad = unsafeHtml(part, code, index, sanitizer, seen);
-            if (bad !== null) return bad;
-        }
-        return null;
-    }
-    if (isTemplate(e)) {
-        for (const inner of interpolations(e)) {
-            const bad = unsafeHtml(inner, code, index, sanitizer, seen);
-            if (bad !== null) return bad;
-        }
-        return null;
-    }
-    const call = sanitizer.exec(e);
-    if (call !== null && callSites(e, e.slice(0, call[0].length))[0]?.end === e.length - 1) return null;
-    if (isIdentifier(e) && !seen.has(e)) {
-        const value = boundValue(code, e, index, true);
-        if (value !== null) return unsafeHtml(value, code, index, sanitizer, new Set([...seen, e]));
-    }
-    return e;
-}
 
 /**
  * The first piece of a RegExp source that is not a literal or escaped value, or

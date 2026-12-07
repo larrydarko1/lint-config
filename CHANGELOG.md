@@ -38,7 +38,10 @@ Run each step, then `npm run ci:check` at the end.
    `engines.node` it names to the `">="` floor it gives, and run the `npm install` it gives for each
    `@types/node`. Last, `npx larry check pipeline docker` names each CI `node-version` and
    `FROM node:` still on the old major: move them to the new one.
-8. Run `npx eslint .` and fix each `no-unsanitized` problem. Text goes in `textContent`, or through
+8. In an Electron project whose `larry.config.ts` gives `electron-security` a `sanitizers` list,
+   move the list to `eslint.config.js` as `electronStandards({ security: { sanitizers } })`. In a
+   full-stack project, delete `security-drift`'s `frontendDirs`. `npx larry check` names either one.
+9. Run `npx eslint .` and fix each `no-unsanitized` problem. Text goes in `textContent`, or through
    `escapeHtml(…)` when it sits inside markup. Markup the project writes itself, such as an SVG icon
    kept in a `const`, moves behind a function named in `security.sanitizers` with its `why`, or its
    line gets `// eslint-disable-next-line no-unsanitized/property -- <reason>`.
@@ -84,6 +87,12 @@ Run each step, then `npm run ci:check` at the end.
   markup the Electron renderer kept in a `const` now fails where its gate passed it. The plugin is
   MPL-2.0, so a closed project whose `licenses` gate sets `includeDev` fails on it until it waives
   it, with the reason that a lint plugin never ships.
+
+### Removed
+
+- `electron-security`'s `sanitizers`, now ESLint's `security.sanitizers`, and `security-drift`'s
+  `frontendDirs`, which only told it where the frontend's sinks were. `larry check` says where each
+  went.
 
 ### Fixed
 

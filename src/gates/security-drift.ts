@@ -3,7 +3,8 @@
  * green. Rules are numbered in the body. Groups a repo does not have (reset flow,
  * reverse proxy, TLS config, …) are omitted, and the shim says why.
  * Comments are blanked before any rule asks what the code does, and definitions
- * are blanked where a rule asks whether something is called. `v-html` is ESLint's.
+ * are blanked where a rule asks whether something is called. `v-html` and the
+ * frontend's HTML sinks are ESLint's.
  */
 import fs from 'node:fs';
 
@@ -73,8 +74,6 @@ type SecurityDriftInput = {
     envModule: string;
     /** Every shipped backend tree — JWT calls, throttle call sites. Tests are skipped. */
     backendDirs: string[];
-    /** Shipped frontend trees, scanned for raw-HTML sinks. */
-    frontendDirs?: string[];
     /** Trees scanned for regexes built from input. Defaults to `backendDirs`. */
     regexDirs?: string[];
     auth: AuthSurface;
@@ -94,7 +93,7 @@ type SecurityDriftInput = {
 
 type SecurityDriftInspection = {
     problems: GateFailure[];
-    counts: { backend: number; frontend: number; locations: number; throttleCalls: number };
+    counts: { backend: number; locations: number; throttleCalls: number };
 };
 
 export type SecurityDriftOptions = Omit<SecurityDriftInput, 'root'> & {
@@ -112,14 +111,6 @@ const PROXY_HEADERS = [
     'Permissions-Policy',
     'Content-Security-Policy',
     'Strict-Transport-Security',
-];
-
-/** Assignments and calls that hand a string straight to the HTML parser. */
-const HTML_SINKS = [
-    { what: '.innerHTML =', re: /\.innerHTML\s*=[^=]/ },
-    { what: '.outerHTML =', re: /\.outerHTML\s*=[^=]/ },
-    { what: '.insertAdjacentHTML(', re: /\.insertAdjacentHTML\s*\(/ },
-    { what: 'document.write(', re: /document\.write(?:ln)?\s*\(/ },
 ];
 
 /** The substrings the standard names for the production dev-placeholder denylist. */
@@ -142,7 +133,6 @@ export function inspectSecurityDrift(input: SecurityDriftInput): SecurityDriftIn
         config,
         envModule,
         backendDirs,
-        frontendDirs = [],
         regexDirs = backendDirs,
         auth,
         nginx,
@@ -227,15 +217,14 @@ export function inspectSecurityDrift(input: SecurityDriftInput): SecurityDriftIn
                 'The gate can no longer locate what it validates, so every rule that reads this file would pass without testing anything. Confirm the control still exists, then update the path or landmark in the check script.',
             );
         }
-        return { problems, counts: { backend: 0, frontend: 0, locations: 0, throttleCalls: 0 } };
+        return { problems, counts: { backend: 0, locations: 0, throttleCalls: 0 } };
     }
 
     const entrySource = code(entry);
     const configSource = code(config);
     const backend = sources(backendDirs, /\.ts$/);
-    const frontend = sources(frontendDirs, /\.(?:ts|vue)$/);
     /** What the summary counts, so a green tick says how much was actually looked at. */
-    const counts = { backend: backend.length, frontend: frontend.length, locations: 0, throttleCalls: 0 };
+    const counts = { backend: backend.length, locations: 0, throttleCalls: 0 };
 
     // ── 1. JWT: verify pins the algorithm, sign sets an expiry ────────────────
     for (const rel of backend) {
@@ -690,21 +679,7 @@ export function inspectSecurityDrift(input: SecurityDriftInput): SecurityDriftIn
         );
     }
 
-    // ── 18. Raw-HTML sinks in shipped frontend code ─────────────────────────
-    for (const rel of frontend) {
-        const source = code(rel);
-        for (const sink of HTML_SINKS) {
-            if (sink.re.test(source)) {
-                fail(
-                    rel,
-                    `uses ${sink.what}`,
-                    'Everything on the right-hand side is parsed as HTML, so any user-controlled substring can carry a script. The framework bindings and `textContent` escape for you; these four do not.',
-                );
-            }
-        }
-    }
-
-    // ── 19. No regex built from unescaped user input ────────────────────────
+    // ── 18. No regex built from unescaped user input ────────────────────────
     for (const rel of sources(regexDirs, /\.ts$/)) {
         const source = code(rel);
 
@@ -743,7 +718,7 @@ export function inspectSecurityDrift(input: SecurityDriftInput): SecurityDriftIn
         }
     }
 
-    // ── 20. escapeHtml, where the server renders HTML ────────────────────────
+    // ── 19. escapeHtml, where the server renders HTML ────────────────────────
     // Optional: only where the server renders HTML.
     if (auth.escapeHtmlFile !== undefined) {
         const source = code(auth.escapeHtmlFile);
@@ -760,7 +735,7 @@ export function inspectSecurityDrift(input: SecurityDriftInput): SecurityDriftIn
         }
     }
 
-    // ── 21. Password-reset tokens ───────────────────────────────────────────
+    // ── 20. Password-reset tokens ───────────────────────────────────────────
     // Optional: only where there is a reset flow.
     if (auth.passwordReset !== undefined) {
         const resetSource = code(auth.passwordReset.file);
@@ -798,7 +773,7 @@ export function inspectSecurityDrift(input: SecurityDriftInput): SecurityDriftIn
         }
     }
 
-    // ── 22. The reverse proxy repeats every header ──────────────────────────
+    // ── 21. The reverse proxy repeats every header ──────────────────────────
     // Optional: only where the repo ships a proxy config.
     if (nginx !== undefined) {
         const source = read(nginx).replace(/^\s*#.*$/gm, '');
@@ -826,7 +801,7 @@ export function inspectSecurityDrift(input: SecurityDriftInput): SecurityDriftIn
         }
     }
 
-    // ── 23. The TLS floor is pinned and referenced ──────────────────────────
+    // ── 22. The TLS floor is pinned and referenced ──────────────────────────
     if (traefik !== undefined) {
         if (!/minVersion:\s*VersionTLS1[23]/.test(read(traefik.tlsOption))) {
             fail(
@@ -845,7 +820,7 @@ export function inspectSecurityDrift(input: SecurityDriftInput): SecurityDriftIn
         }
     }
 
-    // ── 24. Only the named mounts are unauthenticated ───────────────────────
+    // ── 23. Only the named mounts are unauthenticated ───────────────────────
     // Optional: only where auth is applied at the mount.
     if (unauthenticatedMounts !== undefined) {
         const mounted = [...entrySource.matchAll(/app\.use\(\s*['"](\/[^'"]*)['"][^\n]*\)/g)]
@@ -870,7 +845,7 @@ export function inspectSecurityDrift(input: SecurityDriftInput): SecurityDriftIn
         }
     }
 
-    // ── 25. An unauthenticated static-file route keeps its stand-in controls ─
+    // ── 24. An unauthenticated static-file route keeps its stand-in controls ─
     for (const route of fileRoutes) {
         const source = callsOnly(code(route.file));
         const unchecked = uncheckedSegments(source, route, code);
@@ -933,10 +908,10 @@ export function checkSecurityDrift({ root = REPO_ROOT, ...rest }: SecurityDriftO
 
     report.done({
         summary:
-            `Security invariants hold across ${plural(counts.backend, 'backend file')} and ${plural(counts.frontend, 'frontend file')}: ` +
+            `Security invariants hold across ${plural(counts.backend, 'backend file')}: ` +
             'headers and CSP locked, the proxy trusted by hop count, Argon2 at the OWASP floor and matching its dummy hash, ' +
             `the throttle failing open on ${plural(counts.throttleCalls, 'derived key', 'derived keys')}, rotation atomic and ceilinged, ` +
-            'and no regex or HTML built from user input.',
+            'and no regex built from user input.',
         notMachineChecked:
             'Whether the values are the RIGHT values for this deployment, whether a route that should require auth does, whether the secrets in production are the ones you think, and everything only observable at runtime — the contract tests own that half.',
     });
