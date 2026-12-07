@@ -539,7 +539,7 @@ test('a literal file URL is not waved through', (t) => {
 // ── HTML sinks ───────────────────────────────────────────────────────────────
 
 test('an unescaped innerHTML is left to ESLint', (t) => {
-    // no-unsanitized reads the syntax tree; a second check by text here would only disagree with it.
+    // larry/no-unsanitized-html reads the syntax tree; a second check by text here would only disagree with it.
     const root = tree(t, widgets('btn.innerHTML = playSvg;', 'btn.innerHTML = note.title;'));
     assert.deepEqual(whats(root), []);
 });

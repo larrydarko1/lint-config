@@ -250,21 +250,23 @@ standards functions with a frontend accept the same options: `security.vHtmlAllo
 `i18n: false`).
 `fullstackStandards()`, `spaStandards()`, `apiStandards()` and `libraryStandards()` also accept `logging.consoleAllowed`.
 
-**HTML sinks fail in the code that runs in a page.** Mozilla's `no-unsanitized` rules check every
-value handed to `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`,
-`createContextualFragment`, `setHTMLUnsafe` or `import()`. A string literal passes, and so does a
-call to `escapeHtml` or `DOMPurify.sanitize`, or a template literal whose every `${}` is one.
-Anything else fails, so a value from outside never reaches the HTML parser unescaped. In
-TypeScript the rules don't follow a variable to its value: `el.innerHTML = icon` fails even when
-`icon` is a `const` string, because the plugin reads how a variable was declared from a field only
-ESLint's default parser fills. A function whose output is safe goes in `security.sanitizers`, with
-the reason: `{ name: 'renderInline', why: 'Escapes the text before it adds any markup.' }`. It then
-passes as `renderInline(…)` and as `this.renderInline(…)`, and a `why` left empty stops the config
-from loading. Markup the project writes itself can sit behind such a function, or the one line can
-say why it is safe: `// eslint-disable-next-line no-unsanitized/property -- our own SVG icon`.
-The rules cover the Electron renderer, `src/` in the SPA and Tauri families, the full-stack
-frontend and base's `browser` paths. Tests are left out, since they never ship, and so is Node
-code, where `import()` of a computed path is how a tool loads a plugin.
+**HTML sinks fail in the code that runs in a page.** `larry/no-unsanitized-html` checks every value
+handed to `innerHTML`, `outerHTML`, `srcdoc`, `insertAdjacentHTML`, `document.write`,
+`createContextualFragment` or `setHTMLUnsafe`. A literal passes, and so does a call to `escapeHtml`
+or `DOMPurify.sanitize`. A template literal, a `+`, a `?:` or a `||` passes when every piece of it
+does, and a `const` passes when what it holds does: after `const icon = '<svg>…</svg>'`,
+`el.innerHTML = icon` passes. Anything else fails, so a value from outside never reaches the HTML
+parser unescaped: a parameter, a property, a `let`, an import. A function whose output is safe goes
+in `security.sanitizers`, with the reason:
+`{ name: 'renderInline', why: 'Escapes the text before it adds any markup.' }`. It then passes as
+`renderInline(…)` and as `this.renderInline(…)`, and a `why` left empty stops the config from
+loading. Anywhere else, the one line says why it is safe:
+`// eslint-disable-next-line larry/no-unsanitized-html -- ICONS holds only our own SVG literals`.
+The rule checks `import()` too, since the page runs the module it loads: its path is a literal, or a
+`?:` between literals, and no sanitizer helps, since escaping HTML says nothing about a path. The
+rule covers the Electron renderer, `src/` in the SPA and Tauri families, the full-stack frontend and
+base's `browser` paths. Tests are left out, since they never ship, and so is Node code, where
+`import()` of a computed path is how a tool loads a plugin.
 
 **The SPA family is the full-stack frontend on its own.** It applies the shared standards to
 `src/`, with each area's `no-restricted-syntax` and `no-restricted-imports`: the app's source,

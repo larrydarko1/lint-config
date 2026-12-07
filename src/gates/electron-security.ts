@@ -19,7 +19,7 @@
  *  13.  No TLS or certificate overrides.
  * - Spans are bracket-counted (source.ts). The rule 8 boundary check is recognised by
  * name; its correctness is a unit test's question.
- * - The renderer's HTML sinks are ESLint's (`no-unsanitized`), which reads the syntax tree.
+ * - The renderer's HTML sinks are ESLint's (`larry/no-unsanitized-html`), which reads the syntax tree.
  */
 
 import { repoReader, walkFiles } from './lib/files.ts';

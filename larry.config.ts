@@ -42,17 +42,7 @@ export default defineConfig({
             maxCloneTokens: 125,
         },
         // The source is public, but the projects that install this package may not be.
-        'licenses': {
-            distribution: 'closed',
-            allowlist: [
-                {
-                    package: 'eslint-plugin-no-unsanitized',
-                    license: 'MPL-2.0',
-                    reason: 'An ESLint plugin: projects install this package as a devDependency, the plugin runs where they lint, and no build puts it in what they ship. MPL-2.0 binds only its own files, which npm installs unmodified from their own package, source and licence included.',
-                    expires: '2027-03-07',
-                },
-            ],
-        },
+        'licenses': { distribution: 'closed' },
         'package-json': {
             rootRequired: [
                 'name',

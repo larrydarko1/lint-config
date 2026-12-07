@@ -7,10 +7,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ESLint, Linter } from 'eslint';
-import noUnsanitized from 'eslint-plugin-no-unsanitized';
 import ts from 'typescript-eslint';
 
 import { larry } from '../src/eslint/index.ts';
+import { htmlSinkRules } from '../src/eslint/rules/html-sinks.ts';
 import * as api from '../src/eslint/api/index.ts';
 import * as electron from '../src/eslint/electron/index.ts';
 import * as fullstack from '../src/eslint/fullstack/index.ts';
@@ -78,8 +78,7 @@ test('the shared rules reach each family’s own frontend', async () => {
         'a11y/alt-text',
         'vue/no-v-html',
         'vue/no-unused-properties',
-        'no-unsanitized/property',
-        'no-unsanitized/method',
+        'larry/no-unsanitized-html',
     ];
     for (const rule of rules) {
         assert.equal(await severityOf(electronConfig(), 'src/renderer/App.vue', rule), 2, `electron ${rule}`);
@@ -106,76 +105,32 @@ test('the HTML sinks are banned in the code that runs in a page, not in its test
         [libraryConfig, 'src/index.ts', 'absent'],
     ];
     for (const [config, file, expected] of cases) {
-        const resolved = config();
-        for (const rule of ['no-unsanitized/property', 'no-unsanitized/method']) {
-            assert.equal(await severityOf(resolved, file, rule), expected, `${file} ${rule}`);
-        }
+        assert.equal(await severityOf(config(), file, 'larry/no-unsanitized-html'), expected, file);
     }
 });
 
-/** What the HTML-sink rules a family resolves for its browser code say about `code`. */
+/** What the HTML-sink rule, as a family resolves it for its browser code, says about `code`. */
 const sinkProblems = async (config, code) => {
     const eslint = new ESLint({ overrideConfigFile: true, baseConfig: config, cwd: ROOT });
     const { rules } = await eslint.calculateConfigForFile(`${ROOT}/src/utils/render.ts`);
-    const sinkRules = ['no-unsanitized/property', 'no-unsanitized/method'];
+    const rule = 'larry/no-unsanitized-html';
     return new Linter({ configType: 'flat' })
         .verify(code, [
             {
                 languageOptions: { parser: ts.parser, sourceType: 'module' },
-                plugins: { 'no-unsanitized': noUnsanitized },
-                rules: Object.fromEntries(sinkRules.map((rule) => [rule, rules[rule]])),
+                plugins: { larry: { rules: htmlSinkRules } },
+                rules: { [rule]: rules[rule] },
             },
         ])
         .map(({ message }) => message);
 };
 
-const UNSAFE_SINKS = [
-    ['el.innerHTML = note.title;', 'a property'],
-    ['el.innerHTML = `<b>${note.title}</b>`;', 'an interpolation'],
-    ["el.innerHTML = '<b>' + escapeHtml(a) + name;", 'a concatenation with one unescaped piece'],
-    ['const icon = location.hash;\nel.innerHTML = icon;', 'a const bound to input'],
-    ['el.innerHTML = DOMPurify.sanitize(a) + b;', 'what is appended to a sanitizer’s output'],
-    ["el.innerHTML = escapeHtml(a).replace('x', raw);", 'a sanitizer that only starts the value'],
-    ['el.innerHTML += userText;', 'innerHTML +='],
-    ['el.outerHTML = userText;', 'outerHTML'],
-    ["el.insertAdjacentHTML('beforeend', userText);", 'insertAdjacentHTML'],
-    ['document.write(userText);', 'document.write'],
-    ['document.writeln(userText);', 'document.writeln'],
-    ['range.createContextualFragment(userText);', 'createContextualFragment'],
-    ['el.setHTMLUnsafe(userText);', 'setHTMLUnsafe'],
-    ['await import(userPath);', 'import() of a computed path'],
-    ['el.innerHTML = renderInline(cell);', 'a function nobody named a sanitizer'],
-];
-
-const SAFE_SINKS = [
-    ["el.innerHTML = '<svg><polygon/></svg>';", 'a literal'],
-    ['el.innerHTML = escapeHtml(note.title);', 'escapeHtml'],
-    ['el.innerHTML = this.escapeHtml(note.title);', 'a method of that name'],
-    ['el.innerHTML = `<b>${escapeHtml(note.title)}</b>`;', 'an escaped interpolation'],
-    ['el.innerHTML = DOMPurify.sanitize(note.body);', 'DOMPurify'],
-    ['el.textContent = note.title;', 'textContent'],
-    ['const html = el.outerHTML;', 'reading outerHTML'],
-    ["const empty = el.innerHTML === '';", 'comparing innerHTML'],
-    ["await import('./views/Home.vue');", 'import() of a literal path'],
-];
-
-test('an HTML sink takes literals and sanitized values, and nothing else', async () => {
-    const config = spaConfig();
-    for (const [code, what] of UNSAFE_SINKS) {
-        assert.equal((await sinkProblems(config, code)).length, 1, `${what} fails`);
-    }
-    for (const [code, what] of SAFE_SINKS) assert.deepEqual(await sinkProblems(config, code), [], `${what} passes`);
-});
-
-test('a variable is not followed in TypeScript, not even a const bound to a literal', async () => {
-    // The plugin reads `const` off a field typescript-eslint leaves empty; when this passes, update the README.
-    assert.equal((await sinkProblems(spaConfig(), "const icon = '<svg/>';\nel.innerHTML = icon;")).length, 1);
-});
-
-test('a sanitizer the project names passes, called plainly or as a method', async () => {
+test('a sanitizer the project names reaches the rule, called plainly or as a method', async () => {
     const config = spaConfig({
         security: { sanitizers: [{ name: 'renderInline', why: 'Escapes before it marks up.' }] },
     });
+    assert.equal((await sinkProblems(spaConfig(), 'el.innerHTML = renderInline(cell);')).length, 1);
+    assert.deepEqual(await sinkProblems(spaConfig(), 'el.innerHTML = escapeHtml(cell);'), []);
     assert.deepEqual(await sinkProblems(config, 'el.innerHTML = renderInline(cell);'), []);
     assert.deepEqual(await sinkProblems(config, 'el.innerHTML = this.renderInline(cell);'), []);
     assert.equal((await sinkProblems(config, 'el.innerHTML = renderInline(a) + b;')).length, 1);

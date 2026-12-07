@@ -41,10 +41,12 @@ Run each step, then `npm run ci:check` at the end.
 8. In an Electron project whose `larry.config.ts` gives `electron-security` a `sanitizers` list,
    move the list to `eslint.config.js` as `electronStandards({ security: { sanitizers } })`. In a
    full-stack project, delete `security-drift`'s `frontendDirs`. `npx larry check` names either one.
-9. Run `npx eslint .` and fix each `no-unsanitized` problem. Text goes in `textContent`, or through
-   `escapeHtml(…)` when it sits inside markup. Markup the project writes itself, such as an SVG icon
-   kept in a `const`, moves behind a function named in `security.sanitizers` with its `why`, or its
-   line gets `// eslint-disable-next-line no-unsanitized/property -- <reason>`.
+9. Run `npx eslint .` and fix each `larry/no-unsanitized-html` problem. Text goes in `textContent`,
+   or through `escapeHtml(…)` when it sits inside markup. A function of the project's own whose
+   output is safe goes in `security.sanitizers` with its `why`. Markup the project writes itself can
+   stay in a literal or a `const` holding one; where the rule cannot see that it is (a lookup in an
+   object of SVG strings), the line gets
+   `// eslint-disable-next-line larry/no-unsanitized-html -- <reason>`.
 
 ### Added
 
@@ -77,16 +79,14 @@ Run each step, then `npm run ci:check` at the end.
   floor, `">=26"`. Before, CI and Docker were held to `engines.node`, but nothing held
   `engines.node` itself, so a project could stay on an old Node with every check green. `larry init`
   writes CI with the project's major, and says so when `engines.node` declares another.
-- **Breaking:** HTML sinks fail ESLint in every app's browser code, through Mozilla's
-  `no-unsanitized`: a value handed to `innerHTML`, `outerHTML`, `insertAdjacentHTML`,
-  `document.write`, `createContextualFragment`, `setHTMLUnsafe` or `import()` must be a literal or a
-  sanitizer's output. Before, the SPA and Tauri families and base's `browser` paths had no check,
-  and the Electron renderer and the full-stack frontend each had a gate of its own that read the
-  text: the full-stack one failed every `innerHTML` assignment, a literal included, and neither knew
-  the last three sinks. A variable is not followed in TypeScript, nor is either branch of a `?:`, so
-  markup the Electron renderer kept in a `const` now fails where its gate passed it. The plugin is
-  MPL-2.0, so a closed project whose `licenses` gate sets `includeDev` fails on it until it waives
-  it, with the reason that a lint plugin never ships.
+- **Breaking:** HTML sinks fail ESLint in every app's browser code, through a new rule,
+  `larry/no-unsanitized-html`. A value handed to `innerHTML`, `outerHTML`, `srcdoc`,
+  `insertAdjacentHTML`, `document.write`, `createContextualFragment` or `setHTMLUnsafe` must be a
+  literal, a sanitizer's output, or a `const` holding one, and `import()` takes only a literal path.
+  Before, the SPA and Tauri families and base's `browser` paths had no check, and the Electron
+  renderer and the full-stack frontend each had a gate of its own that read the text: the full-stack
+  one failed every `innerHTML` assignment, a literal included, the Electron one checked nothing but
+  `innerHTML`, and neither knew `srcdoc`, `createContextualFragment`, `setHTMLUnsafe` or `import()`.
 
 ### Removed
 

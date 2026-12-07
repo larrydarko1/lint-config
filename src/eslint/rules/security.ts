@@ -1,5 +1,4 @@
 import type { Linter } from 'eslint';
-import noUnsanitized from 'eslint-plugin-no-unsanitized';
 
 /** A project function whose output is safe to hand to an HTML sink. */
 type Sanitizer = {
@@ -18,9 +17,6 @@ export type SecurityOptions = {
     /** Functions beyond `escapeHtml` and `DOMPurify.sanitize` whose output may reach an HTML sink. */
     sanitizers?: Sanitizer[];
 };
-
-/** Calls every project may hand to an HTML sink without naming them. */
-const BUILT_IN_SANITIZERS = ['escapeHtml', 'DOMPurify.sanitize'];
 
 export const bannedCryptoModules = [
     {
@@ -64,12 +60,6 @@ export const securityStandards = (
             );
         }
     }
-    const names = [...BUILT_IN_SANITIZERS, ...sanitizers.map((sanitizer) => sanitizer.name)].flatMap((name) => [
-        name,
-        `this.${name}`,
-    ]);
-    const escape = { methods: names, taggedTemplates: names };
-
     return [
         {
             files: layout.code,
@@ -84,10 +74,11 @@ export const securityStandards = (
                   {
                       files: layout.browser,
                       ignores: layout.browserTests,
-                      plugins: { 'no-unsanitized': noUnsanitized },
                       rules: {
-                          'no-unsanitized/property': ['error', { escape }],
-                          'no-unsanitized/method': ['error', { escape }],
+                          'larry/no-unsanitized-html': [
+                              'error',
+                              { sanitizers: sanitizers.map((sanitizer) => sanitizer.name) },
+                          ],
                       },
                   } satisfies Linter.Config,
               ]

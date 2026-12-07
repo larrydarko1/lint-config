@@ -110,12 +110,11 @@ test('baseStandards() bans the HTML sinks in the browser paths the project names
     };
     const config = larry({ preset: 'base', rootDir: ROOT, paths, standards: baseStandards() });
     const nodeOnly = larry({ preset: 'base', rootDir: ROOT, paths: PATHS, standards: baseStandards() });
-    for (const rule of ['no-unsanitized/property', 'no-unsanitized/method']) {
-        assert.equal(await severityOf(config, 'web/render.ts', rule), 2, rule);
-        assert.equal(await severityOf(config, 'web/render.test.ts', rule), 'absent', rule);
-        assert.equal(await severityOf(config, 'lib/index.ts', rule), 'absent', rule);
-        assert.equal(await severityOf(nodeOnly, 'lib/index.ts', rule), 'absent', rule);
-    }
+    const rule = 'larry/no-unsanitized-html';
+    assert.equal(await severityOf(config, 'web/render.ts', rule), 2);
+    assert.equal(await severityOf(config, 'web/render.test.ts', rule), 'absent');
+    assert.equal(await severityOf(config, 'lib/index.ts', rule), 'absent');
+    assert.equal(await severityOf(nodeOnly, 'lib/index.ts', rule), 'absent');
 });
 
 test('baseStandards() assumes nothing about logging, the environment or the test runner', async () => {
