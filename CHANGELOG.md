@@ -119,6 +119,9 @@ Run each step, then `npm run ci:check` at the end.
 - The `html-standards` gate no longer calls a `<meta name="description">` under 50 characters
   missing, nor an `og:image` or `canonical` whose URL is relative. It says the tag is there and what
   is wrong with its value.
+- `larry init` writes `package.json` with its fields in the order the `package-json` gate holds
+  them to. On a template that puts `private` second, as Vite's does, it slotted `engines` in above
+  `private`, and the gate failed on field order straight after init.
 
 ## [0.4.1] - 2026-11-28
 

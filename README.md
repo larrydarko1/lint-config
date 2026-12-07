@@ -75,11 +75,13 @@ it is above. Stopping at a question writes nothing and exits 130.
 `larry.config.ts`, a CI workflow that `pipeline` accepts, `.jscpd.json`, `.prettierignore`, a
 `.gitignore` and a `CHANGELOG.md` whose intro names the project's version scheme, with only
 `[Unreleased]`. It adds the `prepare`, `lint`, `format:check`, `check` and `ci:check` scripts, and
-`engines.node` at the project's Node major (see [Node major](#node-major)). `ci:check` and the
-workflow also run `typecheck` and `test` when the project has those scripts. A file or script that
-already exists is left as it is, so running init again only fills in what is missing, and it is safe
-in a project that is partly set up. It never sets `"type": "module"`, because that changes how every
-`.js` file loads; it says so instead.
+`engines.node` at the project's Node major (see [Node major](#node-major)), and writes
+`package.json` with its fields in the order the `package-json` gate holds them to, which a
+scaffolder's template may not be in. `ci:check` and the workflow also run `typecheck` and `test`
+when the project has those scripts. A file or script that already exists is left as it is, so
+running init again only fills in what is missing, and it is safe in a project that is partly set up.
+It never sets `"type": "module"`, because that changes how every `.js` file loads; it says so
+instead.
 
 `--distribution` is the `licenses` gate's one required option (see [CI gates](#ci-gates)).
 `larry.config.ts` starts with `code-style`, `duplication` and `licenses` filled in from the folders

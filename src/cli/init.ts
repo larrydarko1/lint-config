@@ -105,14 +105,16 @@ export async function init(root: string, options: InitOptions): Promise<InitResu
     const newScripts = Object.entries(wanted).filter(([name]) => scripts[name] === undefined);
     let updated: Manifest = manifest;
     if (newScripts.length > 0) {
-        updated = withField(updated, 'scripts', { ...scripts, ...Object.fromEntries(newScripts) });
+        updated = { ...updated, scripts: { ...scripts, ...Object.fromEntries(newScripts) } };
         result.added.push(...newScripts.map(([name]) => `scripts.${name}`));
     }
     if (engines['node'] === undefined) {
-        updated = withField(updated, 'engines', { ...engines, node: `>=${nodeMajor}` });
+        updated = { ...updated, engines: { ...engines, node: `>=${nodeMajor}` } };
         result.added.push('engines.node');
     }
-    if (updated !== manifest) fs.writeFileSync(manifestPath, await prettify('package.json', JSON.stringify(updated)));
+    if (updated !== manifest) {
+        fs.writeFileSync(manifestPath, await prettify('package.json', JSON.stringify(inCanonicalOrder(updated))));
+    }
 
     result.next.push(...nextSteps(root, { family, versioning: scheme, nodeMajor }, manifest, result));
     return result;
@@ -242,15 +244,15 @@ function nextSteps(
     return next;
 }
 
-/** `manifest` with `field` set, placed where the canonical order puts it if it is new. */
-function withField(manifest: Manifest, field: string, value: unknown): Manifest {
-    if (Object.hasOwn(manifest, field)) return { ...manifest, [field]: value };
+/**
+ * `manifest` with its fields in the order the package-json gate holds them to, which a
+ * scaffolder's template need not be in: Vite's puts `private` second. A field the order does
+ * not know goes last, where it was among the others.
+ */
+function inCanonicalOrder(manifest: Manifest): Manifest {
     const rank = (key: string): number => {
         const at = CANONICAL_ORDER.indexOf(key);
         return at === -1 ? CANONICAL_ORDER.length : at;
     };
-    const entries: [string, unknown][] = Object.entries(manifest);
-    const before = entries.findIndex(([key]) => rank(key) > rank(field));
-    entries.splice(before === -1 ? entries.length : before, 0, [field, value]);
-    return Object.fromEntries(entries);
+    return Object.fromEntries(Object.entries(manifest).sort(([a], [b]) => rank(a) - rank(b)));
 }
