@@ -453,11 +453,10 @@ export function inspectTsconfigs({
     /** Is there a comment on this setting's line, or on the lines immediately above it? */
     function hasReason(raw: string, flag: string): boolean {
         const lines = raw.split('\n');
-        const at = lines.findIndex((line) => new RegExp(`^\\s*"${flag}"\\s*:`).test(line));
+        const key = new RegExp(`^\\s*"${RegExp.escape(flag)}"\\s*:`);
+        const at = lines.findIndex((line) => key.test(line));
         if (at === -1) return false;
-        if (/\/\/|\/\*/.test((lines[at] ?? '').replace(new RegExp(`^\\s*"${flag}"\\s*:.*?(?=//|/\\*|$)`), ''))) {
-            return true;
-        }
+        if (/\/\/|\/\*/.test((lines[at] ?? '').replace(new RegExp(`${key.source}.*?(?=//|/\\*|$)`), ''))) return true;
 
         for (let i = at - 1; i >= 0; i--) {
             const above = (lines[i] ?? '').trim();

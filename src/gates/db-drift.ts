@@ -232,13 +232,16 @@ export async function inspectDbDrift(input: DbDriftInput): Promise<DbDriftInspec
     // ── 2. The bootstrap migration tracks the registry ───────────────────────
     {
         const source = read(bootstrap);
+        const imports = new RegExp(
+            `${RegExp.escape(collectionsExport)}[\\s\\S]*?from '${RegExp.escape(manifestSpecifier)}'`,
+        );
         if (/const [A-Z_]*COLLECTIONS\s*=\s*\[/.test(source)) {
             fail(
                 bootstrap,
                 'declares its own collection list',
                 `A fresh database gets its collections from this migration. A second copy of the list is exactly the drift this gate exists for — import ${collectionsExport} from ${manifest} instead.`,
             );
-        } else if (!new RegExp(`${collectionsExport}[\\s\\S]*?from '${manifestSpecifier}'`).test(source)) {
+        } else if (!imports.test(source)) {
             fail(
                 bootstrap,
                 `does not import ${collectionsExport} from '${manifestSpecifier}'`,
@@ -500,7 +503,7 @@ export async function inspectDbDrift(input: DbDriftInput): Promise<DbDriftInspec
         const source = read(service.entry);
         for (const signal of ['SIGTERM', 'SIGINT']) {
             // Quoted, so a comment naming the signal does not count.
-            if (new RegExp(`['"]${signal}['"]`).test(source)) continue;
+            if (new RegExp(`['"]${RegExp.escape(signal)}['"]`).test(source)) continue;
             fail(
                 service.entry,
                 `has no ${signal} handler`,
@@ -558,8 +561,8 @@ export async function inspectDbDrift(input: DbDriftInput): Promise<DbDriftInspec
         const fn = applier.fn ?? 'ensureIndexes';
 
         // Blank the declaration first, so defining the applier is not calling it.
-        const calls = source.replace(new RegExp(String.raw`function\s+${fn}\s*\(`, 'g'), 'x(');
-        if (!new RegExp(String.raw`\b${fn}\s*\(|\.then\(\s*${fn}\s*[),]`).test(calls)) {
+        const calls = source.replace(new RegExp(String.raw`function\s+${RegExp.escape(fn)}\s*\(`, 'g'), 'x(');
+        if (!new RegExp(String.raw`\b${RegExp.escape(fn)}\s*\(|\.then\(\s*${RegExp.escape(fn)}\s*[),]`).test(calls)) {
             fail(
                 applier.file,
                 `never calls ${fn}()`,
@@ -610,7 +613,7 @@ export async function inspectDbDrift(input: DbDriftInput): Promise<DbDriftInspec
 
         if (ops.wipe !== undefined) {
             const source = read(ops.wipe.file);
-            const dbName = ops.wipe.dbNameExpression;
+            const dbName = RegExp.escape(ops.wipe.dbNameExpression);
             if (!/\bisTTY\b/.test(source)) {
                 fail(
                     ops.wipe.file,
@@ -618,22 +621,14 @@ export async function inspectDbDrift(input: DbDriftInput): Promise<DbDriftInspec
                     'This is the guard that actually keeps it out of CI. A misconfigured CI variable pointing at a real database is exactly how this ends badly, and "we just will not add it to the workflow" is not a control.',
                 );
             }
-            if (
-                !new RegExp(
-                    String.raw`confirm\(\x60[^\x60]*\$\{${dbName.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}`,
-                ).test(source)
-            ) {
+            if (!new RegExp(String.raw`confirm\(\x60[^\x60]*\$\{${dbName}`).test(source)) {
                 fail(
                     ops.wipe.file,
                     'no longer names the database in its confirmation prompt',
                     'A prompt you answer with "yes" is one you can muscle-memory through without ever reading which database you are pointed at.',
                 );
             }
-            if (
-                !new RegExp(String.raw`answer !== ${dbName.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}`).test(
-                    source,
-                )
-            ) {
+            if (!new RegExp(String.raw`answer !== ${dbName}`).test(source)) {
                 fail(
                     ops.wipe.file,
                     'no longer compares the typed answer to the database name',
@@ -702,7 +697,7 @@ export async function inspectDbDrift(input: DbDriftInput): Promise<DbDriftInspec
 
         for (const rel of ops.envLoaderConsumers ?? []) {
             if (!exists(rel)) continue;
-            if (new RegExp(`from\\s*['"][^'"]*${ops.envLoader ?? 'lib/env'}`).test(read(rel))) continue;
+            if (new RegExp(`from\\s*['"][^'"]*${RegExp.escape(ops.envLoader ?? 'lib/env')}`).test(read(rel))) continue;
             fail(
                 rel,
                 `does not load env through ${ops.envLoader ?? 'the shared loader'}`,

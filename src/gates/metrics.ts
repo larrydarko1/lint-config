@@ -434,7 +434,7 @@ export function inspectMetrics(input: MetricsInput): MetricsInspection {
             );
         }
         for (const { monitor, path: scrapePath } of scraped.filter((target) => target.monitor.name.includes(label))) {
-            if (!new RegExp(`['"\`]${scrapePath}['"\`]`).test(serves)) {
+            if (!new RegExp(`['"\`]${RegExp.escape(scrapePath)}['"\`]`).test(serves)) {
                 fail(
                     monitor.rel,
                     `ServiceMonitor \`${monitor.name}\` scrapes \`${scrapePath}\`, which ${server} does not serve`,
@@ -574,7 +574,7 @@ export function inspectMetrics(input: MetricsInput): MetricsInspection {
         const body = code(listenBeforeInit.file).replace(/\bfunction\s+(\w+)\s*\(/g, (match) =>
             ' '.repeat(match.length),
         );
-        const listen = body.search(new RegExp(String.raw`\b${listenBeforeInit.listen}\s*\(`));
+        const listen = body.search(new RegExp(String.raw`\b${RegExp.escape(listenBeforeInit.listen)}\s*\(`));
         const slowInit = body.search(listenBeforeInit.slowInit);
 
         if (listen === -1) {
@@ -666,7 +666,7 @@ export function inspectMetrics(input: MetricsInput): MetricsInspection {
                     `A server-side dry-run resolves every kind against the live API and rejects an unregistered one outright as "no matches for kind". Add the ${pluralKind} CRD to the install step.`,
                 );
             }
-            if (new RegExp(String.raw`-skip[^\n]*\b${kind}\b`).test(source)) {
+            if (new RegExp(String.raw`-skip[^\n]*\b${RegExp.escape(kind)}\b`).test(source)) {
                 fail(
                     workflow,
                     `passes \`-skip ${kind}\` to kubeconform`,
@@ -732,7 +732,7 @@ function gaugeRefreshProblems(
         return problems;
     }
     const timer = /setInterval\(([\s\S]*?),\s*([\d_]+)\s*\)/.exec(source);
-    if (timer === null || !new RegExp(String.raw`\b${refresh.call}\s*\(`).test(timer[1] ?? '')) {
+    if (timer === null || !new RegExp(String.raw`\b${RegExp.escape(refresh.call)}\s*\(`).test(timer[1] ?? '')) {
         fail(
             refresh.file,
             `does not call \`${refresh.call}()\` on an interval`,

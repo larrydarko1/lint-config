@@ -236,7 +236,7 @@ export function inspectFullstackErrorHandling(
             );
         }
         for (const field of ['status', 'code', 'params', 'logContext', 'securityEvent']) {
-            if (!new RegExp(`readonly ${field}[?]?:`).test(src)) {
+            if (!new RegExp(`readonly ${RegExp.escape(field)}[?]?:`).test(src)) {
                 fail(
                     appError,
                     `no readonly \`${field}\` field`,
@@ -264,7 +264,7 @@ export function inspectFullstackErrorHandling(
             );
         }
         for (const field of ['params', 'logContext', 'securityEvent']) {
-            if (!new RegExp(`\\b${field}\\?:`).test(src)) {
+            if (!new RegExp(`\\b${RegExp.escape(field)}\\?:`).test(src)) {
                 fail(
                     appError,
                     `\`AppErrorOptions\` has no \`${field}\` field`,
@@ -463,7 +463,7 @@ export function inspectFullstackErrorHandling(
         const src = code(rel);
         for (const m of src.matchAll(/(?:const|let)\s+(\w+)\s*=\s*new Worker\s*[<(]/g)) {
             queueWorkers += 1;
-            if (!new RegExp(`${m[1]}\\.on\\(\\s*'failed'`).test(src)) {
+            if (!new RegExp(`${RegExp.escape(m[1] ?? '')}\\.on\\(\\s*'failed'`).test(src)) {
                 fail(
                     `${rel}:${lineOf(src, m.index)}`,
                     `Worker \`${m[1]}\` has no 'failed' handler`,
@@ -586,7 +586,7 @@ function optionField(args: string[], name: string): string | null {
     const fields = callArguments(options, 0);
     if (fields === null) return null;
     for (const field of fields) {
-        const match = new RegExp(`^\\s*${name}\\s*:([\\s\\S]*)$`).exec(field);
+        const match = new RegExp(`^\\s*${RegExp.escape(name)}\\s*:([\\s\\S]*)$`).exec(field);
         if (match !== null) return (match[1] ?? '').trim();
     }
     return null;

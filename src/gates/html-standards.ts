@@ -313,7 +313,8 @@ export function inspectHtmlStandards(input: HtmlStandardsInput): HtmlStandardsIn
             );
         } else {
             const unforced = ['animation-duration', 'transition-duration'].filter(
-                (prop) => !blocks.some(([, body = '']) => new RegExp(`${prop}:[^;]*!important`).test(body)),
+                (prop) =>
+                    !blocks.some(([, body = '']) => new RegExp(`${RegExp.escape(prop)}:[^;]*!important`).test(body)),
             );
             for (const prop of unforced) {
                 fail(

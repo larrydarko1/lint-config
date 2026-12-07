@@ -359,10 +359,8 @@ export function inspectTesting(input: TestingInput): TestingInspection {
         const { name, config: envConfig, project } = domEnvironment;
         const envSrc = read(envConfig);
         // Works for a named project's block and for a single-project config alike.
-        const found =
-            project === undefined
-                ? /environment:\s*'([\w-]+)'/.exec(envSrc)
-                : new RegExp(`name:\\s*'${project}',[\\s\\S]{0,200}?environment:\\s*'([\\w-]+)'`).exec(envSrc);
+        const projectBlock = project === undefined ? '' : `name:\\s*'${RegExp.escape(project)}',[\\s\\S]{0,200}?`;
+        const found = new RegExp(`${projectBlock}environment:\\s*'([\\w-]+)'`).exec(envSrc);
         const where = project === undefined ? 'tests' : `${project} tests`;
         if (found === null) {
             fail(

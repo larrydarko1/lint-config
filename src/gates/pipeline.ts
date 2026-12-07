@@ -535,7 +535,7 @@ export function inspectPipeline(input: PipelineOptions = {}): PipelineInspection
     for (const { rel, src, name, step } of sourceSteps) {
         if (typeof step.run !== 'string') continue;
         for (const field of UNTRUSTED) {
-            if (!new RegExp(`\\$\\{\\{[^}]*\\b${field.replace(/\./g, '\\.')}\\b`).test(step.run)) continue;
+            if (!new RegExp(`\\$\\{\\{[^}]*\\b${RegExp.escape(field)}\\b`).test(step.run)) continue;
             fail(
                 rel,
                 `job \`${name}\` interpolates \`${field}\` into a \`run:\` script (line ~${lineOf(src, step.run.split('\n')[0] ?? '')})`,

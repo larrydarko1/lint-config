@@ -30,7 +30,7 @@ export const GATE_MODULE = `${SELF_NAME}/gates/`;
 
 /** Whether a script's source imports a gate's own module: a helper under `gates/lib` is not one. */
 export function importsGate(text: string): boolean {
-    const modules = text.matchAll(new RegExp(`['"]${GATE_MODULE}([\\w/-]+)['"]`, 'g'));
+    const modules = text.matchAll(new RegExp(`['"]${RegExp.escape(GATE_MODULE)}([\\w/-]+)['"]`, 'g'));
     return [...modules].some(([, gate = '']) => isGate(gate));
 }
 

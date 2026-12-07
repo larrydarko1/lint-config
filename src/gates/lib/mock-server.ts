@@ -32,7 +32,7 @@ export function replacedClient(
     source: string,
     client: { module: string; exports: string[] },
 ): { line: number; name: string }[] {
-    const module = client.module.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+    const module = RegExp.escape(client.module);
     const found: { line: number; name: string }[] = [];
     const mocks = [...callSites(source, 'vi.mock('), ...callSites(source, 'vi.doMock(')];
     for (const site of mocks) {
@@ -40,13 +40,15 @@ export function replacedClient(
         if (!new RegExp(`^['"\`]${module}['"\`]$`).test(target)) continue;
         for (const name of client.exports) {
             // No factory automocks every export; otherwise `name: …`, or the shorthand `{ name }` / `{ …, name }`.
-            const own = new RegExp(`(?:^|[^\\w$.])${name}\\s*(?::|,|\\})`);
+            const own = new RegExp(`(?:^|[^\\w$.])${RegExp.escape(name)}\\s*(?::|,|\\})`);
             if (factory === '' || own.test(factory)) found.push({ line: lineOf(source, site.index), name });
         }
     }
     for (const site of callSites(source, 'vi.spyOn(')) {
         const [, method = ''] = splitTopLevel(site.args, ',').map((arg) => arg.trim());
-        const name = client.exports.find((candidate) => new RegExp(`^['"\`]${candidate}['"\`]$`).test(method));
+        const name = client.exports.find((candidate) =>
+            new RegExp(`^['"\`]${RegExp.escape(candidate)}['"\`]$`).test(method),
+        );
         if (name !== undefined) found.push({ line: lineOf(source, site.index), name });
     }
     return found.sort((a, b) => a.line - b.line);
@@ -92,7 +94,7 @@ export function inspectMockServers(files: readonly string[], io: FileAccess): nu
             continue;
         }
         const list = KEPT_IN.exec(listener.args)?.[1];
-        const named = list === undefined ? null : new RegExp(`(?<![\\w$])${list.replace(/\$/g, '\\$')}(?![\\w$])`);
+        const named = list === undefined ? null : new RegExp(`(?<![\\w$])${RegExp.escape(list)}(?![\\w$])`);
         const thrown = callSites(source, 'afterEach(').some(
             (site) => named !== null && named.test(site.args) && /\bthrow\b/.test(site.args),
         );

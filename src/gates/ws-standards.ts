@@ -204,7 +204,7 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
         if (/@socket\.io\/redis-adapter|io\.adapter\(/.test(body)) {
             fail(gateway, 'installs a Socket.IO Redis adapter', redisAdapter.why);
         }
-        if (!new RegExp(redisAdapter.headerPhrase, 'i').test(header)) {
+        if (!header.toLowerCase().includes(redisAdapter.headerPhrase.toLowerCase())) {
             fail(
                 gateway,
                 'the header no longer explains why there is no Redis adapter',
@@ -245,7 +245,7 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
             ? body
             : authModule === undefined
               ? ''
-              : braceBlock(code(authModule.file), new RegExp(String.raw`function\s+${authModule.fn}\s*\(`));
+              : braceBlock(code(authModule.file), new RegExp(`function\\s+${RegExp.escape(authModule.fn)}\\s*\\(`));
 
     const uses = callSites(body, 'io.use(');
 
@@ -317,7 +317,7 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
             );
         }
 
-        if (!new RegExp(`${connectionKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\$\\{`).test(body)) {
+        if (!new RegExp(`${RegExp.escape(connectionKey)}\\$\\{`).test(body)) {
             fail(
                 gateway,
                 'the connection bucket is not keyed per client',
@@ -360,7 +360,7 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
     // ── 7. Rooms, and emits confined to the gateway ─────────────────────────
     if (rooms.join === 'personal') {
         const prefix = rooms.prefix;
-        if (!new RegExp(`socket\\.join\\(\`${prefix}\\$\\{`).test(body)) {
+        if (!new RegExp(`socket\\.join\\(\`${RegExp.escape(prefix)}\\$\\{`).test(body)) {
             fail(
                 gateway,
                 `no personal room joined on connect`,
@@ -410,7 +410,7 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
         }
         for (const rel of serverFiles) {
             const src = code(rel);
-            for (const helper of helpers.filter((name) => new RegExp(String.raw`await\s+${name}\(`).test(src))) {
+            for (const helper of helpers.filter((name) => new RegExp(`await\\s+${RegExp.escape(name)}\\(`).test(src))) {
                 fail(
                     rel,
                     `awaits ${helper}()`,
@@ -434,7 +434,7 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
             );
         } else {
             const tableSource = stripComments(fs.readFileSync(tablePath, 'utf8'));
-            const block = braceBlock(tableSource, new RegExp(`const\\s+${events.table}\\s*=\\s*\\{`));
+            const block = braceBlock(tableSource, new RegExp(`const\\s+${RegExp.escape(events.table)}\\s*=\\s*\\{`));
             const tabled = new Set(
                 [...block.matchAll(/['"]([a-z][\w-]*:[\w-]+)['"]\s*:/g)].map((match) => match[1] ?? ''),
             );
@@ -452,7 +452,7 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
                     'The frontend can listen for it, typed and all, and nothing will ever arrive. Remove it, or emit it.',
                 );
             }
-            if (!new RegExp(`\\b${events.table}\\b`).test(body)) {
+            if (!new RegExp(`\\b${RegExp.escape(events.table)}\\b`).test(body)) {
                 fail(
                     gateway,
                     `never reads ${events.table}`,
@@ -511,7 +511,7 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
         const camel = event.replace(/:(.)/g, (_match, letter) => String(letter).toUpperCase());
         const validated =
             /\.(parse|safeParse)\(/.test(handler) ||
-            new RegExp(String.raw`${camel}\w*[Ss]chema\.(?:safeParse|parse)\(`).test(body);
+            new RegExp(String.raw`${RegExp.escape(camel)}\w*[Ss]chema\.(?:safeParse|parse)\(`).test(body);
         if (!validated) {
             fail(
                 gateway,
@@ -522,7 +522,7 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
     }
     if (inbound.length > 0) {
         const messageBucket = new RegExp(
-            `${messageKeyPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!${connectionKey.slice(messageKeyPrefix.length).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`,
+            `${RegExp.escape(messageKeyPrefix)}(?!${RegExp.escape(connectionKey.slice(messageKeyPrefix.length))})`,
         );
         if (!messageBucket.test(body)) {
             fail(
@@ -546,7 +546,7 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
                 'Pass `auth` as a callback — socket.io-client re-invokes it before every reconnect, so a reconnect after a silent refresh carries the new token instead of the expired one it was constructed with.',
             );
         }
-        if (!new RegExp(String.raw`${tokenAccessor}\(\)`).test(clientSource)) {
+        if (!new RegExp(String.raw`${RegExp.escape(tokenAccessor)}\(\)`).test(clientSource)) {
             fail(
                 client,
                 'no access token on the handshake',
@@ -561,14 +561,15 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
             );
         }
 
-        if (!new RegExp(String.raw`function\s+${teardownFn}\b`).test(clientSource)) {
+        const teardownName = RegExp.escape(teardownFn);
+        if (!new RegExp(String.raw`function\s+${teardownName}\b`).test(clientSource)) {
             fail(
                 client,
                 `no ${teardownFn}()`,
                 'Define one so the session teardown can drop the connection and discard the singleton.',
             );
         } else if (sessionTeardown !== undefined) {
-            if (!new RegExp(String.raw`${sessionTeardown}\(\s*${teardownFn}\s*\)`).test(clientSource)) {
+            if (!new RegExp(`${RegExp.escape(sessionTeardown)}\\(\\s*${teardownName}\\s*\\)`).test(clientSource)) {
                 fail(
                     client,
                     `${teardownFn}() is not wired to the session teardown`,
@@ -576,9 +577,8 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
                 );
             }
         } else {
-            const callers = clientFiles.filter(
-                (rel) => rel !== client && new RegExp(String.raw`${teardownFn}\(\)`).test(code(rel)),
-            );
+            const called = new RegExp(String.raw`${teardownName}\(\)`);
+            const callers = clientFiles.filter((rel) => rel !== client && called.test(code(rel)));
             if (callers.length === 0) {
                 fail(
                     client,
@@ -619,7 +619,7 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
         }
         const teardown = src.slice(Math.min(...hooks));
         for (const event of listeners) {
-            if (!new RegExp(String.raw`\.off\(\s*'${event}'`).test(teardown)) {
+            if (!new RegExp(String.raw`\.off\(\s*'${RegExp.escape(event)}'`).test(teardown)) {
                 fail(
                     rel,
                     `listens for \`${event}\` but never removes it`,

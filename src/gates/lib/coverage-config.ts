@@ -44,7 +44,7 @@ export function inspectCoverageConfig(ratchet: CoverageRatchet, io: FileAccess):
         );
     } else {
         for (const [metric, floor] of Object.entries(thresholds)) {
-            const found = new RegExp(`${metric}:\\s*(\\d+)`).exec(thresholdBlock[1] ?? '');
+            const found = new RegExp(`${RegExp.escape(metric)}:\\s*(\\d+)`).exec(thresholdBlock[1] ?? '');
             if (found === null) {
                 fail(
                     config,

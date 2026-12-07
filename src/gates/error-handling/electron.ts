@@ -111,7 +111,7 @@ export function inspectElectronErrorHandling(
     const indexSource = stripComments(read(mainIndex));
 
     for (const [event, why] of BACKSTOPS) {
-        if (!new RegExp(`process\\.on\\(\\s*'${event}'`).test(indexSource)) {
+        if (!new RegExp(`process\\.on\\(\\s*'${RegExp.escape(event)}'`).test(indexSource)) {
             fail(mainIndex, `registers no \`process.on('${event}')\` handler`, why);
         }
     }
@@ -126,7 +126,7 @@ export function inspectElectronErrorHandling(
     } else {
         const { body: quitBody } = callbackBody(indexSource, indexSource.search(/app\.on\(\s*'before-quit'/));
         for (const [service, why] of cleanupRequired) {
-            if (!new RegExp(`${service}\\.cleanup\\(`).test(quitBody)) {
+            if (!new RegExp(`${RegExp.escape(service)}\\.cleanup\\(`).test(quitBody)) {
                 fail(mainIndex, `\`before-quit\` never calls \`${service}.cleanup()\``, `It ${why}`);
             }
         }

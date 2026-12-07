@@ -468,7 +468,8 @@ export function inspectApiStandards(input: ApiStandardsOptions): ApiStandardsIns
         );
     }
 
-    const mounts = callSites(index, 'app.use(').filter((site) => new RegExp(`^\\s*['"]${mountPrefix}`).test(site.args));
+    const prefixed = new RegExp(`^\\s*['"]${RegExp.escape(mountPrefix)}`);
+    const mounts = callSites(index, 'app.use(').filter((site) => prefixed.test(site.args));
     const lastMountAt = mounts.length === 0 ? -1 : (mounts.at(-1)?.index ?? -1);
 
     if (errorHandlerAt !== -1 && lastMountAt !== -1 && errorHandlerAt < lastMountAt) {
@@ -553,7 +554,8 @@ export function inspectApiStandards(input: ApiStandardsOptions): ApiStandardsIns
 
     const limiterSources = [rateLimiters, tokenBucket, indexFile, ...routeFiles];
     for (const library of FIXED_WINDOW_LIBRARIES) {
-        const importers = limiterSources.filter((rel) => new RegExp(`from\\s+'${library}'`).test(code(rel)));
+        const importLine = new RegExp(`from\\s+'${RegExp.escape(library)}'`);
+        const importers = limiterSources.filter((rel) => importLine.test(code(rel)));
         for (const rel of importers) {
             fail(
                 rel,
@@ -882,7 +884,7 @@ function inspectContract(contract: ContractOptions, ctx: ContractContext): void 
     // The frontend calls the API through its typed caller only.
     if (caller !== undefined && apiClient !== undefined) {
         const direct = new RegExp(
-            `\\b${caller.instance}\\s*\\.\\s*(?:get|post|put|patch|delete|head|options|request)\\s*[<(]`,
+            `\\b${RegExp.escape(caller.instance)}\\s*\\.\\s*(?:get|post|put|patch|delete|head|options|request)\\s*[<(]`,
             'g',
         );
         const frontendFiles = walkFiles(root, caller.dir, {
@@ -1022,7 +1024,7 @@ function inspectContractHandlers(
             }
             if (!/^[A-Za-z_$][\w$]*$/.test(name) || seen.has(name)) return;
             seen.add(name);
-            const declared = new RegExp(`\\bconst\\s+${name}\\s*(?::[^=]+)?=\\s*(?=\\{)`);
+            const declared = new RegExp(`\\bconst\\s+${RegExp.escape(name)}\\s*(?::[^=]+)?=\\s*(?=\\{)`);
             const home = [source, ...objectSources].find((text2) => declared.test(text2));
             if (home === undefined) {
                 unreadable.push(name);
@@ -1059,7 +1061,7 @@ function inspectContractHandlers(
                 slot === 'params' &&
                 named !== undefined &&
                 /^[A-Za-z_$][\w$]*$/.test(named) &&
-                new RegExp(`(?<![\\w$.])${named}\\.(?:safeParse|parse)\\(`).test(body);
+                new RegExp(`(?<![\\w$.])${RegExp.escape(named)}\\.(?:safeParse|parse)\\(`).test(body);
             const used = handed.get(slot) ?? (checksItself ? named : undefined);
             if (named === used) continue;
             const what = slot === 'params' ? 'path parameters' : slot;
@@ -1095,10 +1097,10 @@ function inspectContractHandlers(
                     `The contract names a schema for this route's answer, and \`${send}\` is what holds the data to it. Answer through it with that schema.`,
                 );
             }
-            const unnamed = answers.filter((schema) => {
-                const escaped = schema.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-                return schema === '' || !new RegExp(`(?<![\\w$.])${escaped}(?![\\w$])`).test(response);
-            });
+            const unnamed = answers.filter(
+                (schema) =>
+                    schema === '' || !new RegExp(`(?<![\\w$.])${RegExp.escape(schema)}(?![\\w$])`).test(response),
+            );
             for (const schema of unnamed) {
                 fail(
                     at,
@@ -1134,9 +1136,8 @@ function inspectContractHandlers(
 
 /** The key a `provide('key', …)` or an `inject('key')` names, wherever it sits in `source`. */
 function providedKeys(source: string, call: 'provide' | 'inject'): Set<string> {
-    return new Set(
-        [...source.matchAll(new RegExp(`\\b${call}\\s*\\(\\s*['"]([^'"]+)['"]`, 'g'))].map(([, key = '']) => key),
-    );
+    const named = new RegExp(`\\b${RegExp.escape(call)}\\s*\\(\\s*['"]([^'"]+)['"]`, 'g');
+    return new Set([...source.matchAll(named)].map(([, key = '']) => key));
 }
 
 /** Rule 11 with `coverage`: every setup records what it checked, every suite fails on what nobody did. */
@@ -1217,7 +1218,7 @@ function inspectContractCoverage(coverage: ContractCoverage, testChecks: string[
             fail(config, 'missing', `It is the suite config that registers ${setup} as a global setup.`);
             continue;
         }
-        const name = path.basename(setup).replace(/\.[cm]?[jt]s$/, '');
+        const name = RegExp.escape(path.basename(setup).replace(/\.[cm]?[jt]s$/, ''));
         if (!new RegExp(`globalSetup\\s*:\\s*\\[?[^\\]]*['"][^'"]*${name}`).test(stripComments(read(config)))) {
             fail(
                 config,
@@ -1269,9 +1270,8 @@ function tomlBasic(text: string): string {
 
 /** Every string assigned to `key` in a comment-free TOML file: `key = "a"`, or `key = ["a", "b"]` over any number of lines. */
 function tomlStrings(code: string, key: string): { line: number; values: string[] }[] {
-    const escaped = key.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&');
     const assignment = new RegExp(
-        `^[ \\t]*${escaped}[ \\t]*=[ \\t]*(\\[[^\\]]*\\]|"(?:[^"\\\\]|\\\\.)*"|'[^']*')`,
+        `^[ \\t]*${RegExp.escape(key)}[ \\t]*=[ \\t]*(\\[[^\\]]*\\]|"(?:[^"\\\\]|\\\\.)*"|'[^']*')`,
         'gm',
     );
     return [...code.matchAll(assignment)].map((match) => ({
@@ -1291,6 +1291,7 @@ function inspectContractFuzz(
 ): void {
     const { root, read, code, exists, fail } = ctx;
     const { document, runner, config, requirements, outputs, isolate = [] } = fuzz;
+    const fn = RegExp.escape(document.name);
 
     // The document is built from the contract table, so it lists exactly the routes the contract does.
     if (!exists(document.file)) {
@@ -1299,7 +1300,7 @@ function inspectContractFuzz(
         const source = code(document.file);
         const table = contractTable(code(contractFile));
         const body = source.replace(/^[ \t]*import\b[^;]*?\bfrom\s*['"][^'"]+['"];?/gm, '');
-        if (table !== null && !new RegExp(`(?<![\\w$])${table}\\b`).test(body)) {
+        if (table !== null && !new RegExp(`(?<![\\w$])${RegExp.escape(table)}\\b`).test(body)) {
             fail(
                 document.file,
                 `never reads \`${table}\`, the contract table`,
@@ -1313,9 +1314,7 @@ function inspectContractFuzz(
                 'Every route the document holds comes from the contract table. One written here is fuzzed as it was the day someone wrote it, whatever the contract says now.',
             );
         }
-        const exported = new RegExp(
-            `\\bexport\\s+(?:async\\s+)?function\\s+${document.name}\\b|\\bexport\\s+const\\s+${document.name}\\b`,
-        );
+        const exported = new RegExp(`\\bexport\\s+(?:async\\s+)?function\\s+${fn}\\b|\\bexport\\s+const\\s+${fn}\\b`);
         if (!exported.test(source)) {
             fail(
                 document.file,
@@ -1329,8 +1328,8 @@ function inspectContractFuzz(
     if (!exists(runner)) {
         fail(runner, 'missing', 'It writes the document and starts the fuzzer on it.');
     } else {
-        const source = code(runner).replace(new RegExp(`\\bfunction\\s+${document.name}\\s*\\(`, 'g'), '');
-        if (!new RegExp(`(?<![\\w$])${document.name}\\s*\\(`).test(source)) {
+        const source = code(runner).replace(new RegExp(`\\bfunction\\s+${fn}\\s*\\(`, 'g'), '');
+        if (!new RegExp(`(?<![\\w$])${fn}\\s*\\(`).test(source)) {
             fail(
                 runner,
                 `never calls \`${document.name}\``,
@@ -1345,14 +1344,11 @@ function inspectContractFuzz(
             );
         }
         for (const key of isolate) {
-            const escaped = key.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-            if (
-                new RegExp(`(?<![\\w$])['"]?${escaped}['"]?\\s*:|\\[\\s*['"]${escaped}['"]\\s*\\]\\s*=(?!=)`).test(
-                    source,
-                )
-            ) {
-                continue;
-            }
+            const escaped = RegExp.escape(key);
+            const assigned = new RegExp(
+                `(?<![\\w$])['"]?${escaped}['"]?\\s*:|\\[\\s*['"]${escaped}['"]\\s*\\]\\s*=(?!=)`,
+            );
+            if (assigned.test(source)) continue;
             fail(
                 runner,
                 `never sets \`${key}\` for the API it starts`,
@@ -1521,7 +1517,7 @@ function inspectJobs(jobs: JobsOptions, ctx: ContractContext): void {
         );
     } else {
         const source = code(file);
-        if (!new RegExp(`\\bexport\\s+const\\s+${table}\\b`).test(source)) {
+        if (!new RegExp(`\\bexport\\s+const\\s+${RegExp.escape(table)}\\b`).test(source)) {
             fail(
                 file,
                 `does not export \`${table}\``,
@@ -1550,7 +1546,7 @@ function inspectJobs(jobs: JobsOptions, ctx: ContractContext): void {
         fail(producer, 'missing', 'It is the one module the API queues jobs through.');
     } else {
         const source = code(producer);
-        if (!new RegExp(`\\b${table}\\b`).test(source)) {
+        if (!new RegExp(`\\b${RegExp.escape(table)}\\b`).test(source)) {
             fail(
                 producer,
                 `never reads \`${table}\``,
@@ -1654,7 +1650,7 @@ function inspectJobs(jobs: JobsOptions, ctx: ContractContext): void {
  * Type-only imports count too: a schema imported as a type is still the shared one.
  */
 function importedFrom(source: string, pkg: string): Set<string> {
-    const escaped = pkg.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+    const escaped = RegExp.escape(pkg);
     const sharedImport = new RegExp(`import\\s*(?:type\\s*)?\\{([^}]*)\\}\\s*from\\s*['"]${escaped}['"]`, 'g');
     return new Set(
         [...source.matchAll(sharedImport)].flatMap(([, names = '']) =>
@@ -1681,7 +1677,7 @@ function missingSharedCalls(rel: string, names: string[], pkg: string, ctx: Cont
     if (!ctx.exists(rel)) return null;
     const source = ctx.code(rel);
     const shared = importedFrom(source, pkg);
-    return names.filter((name) => !shared.has(name) || !new RegExp(`\\b${name}\\s*\\(`).test(source));
+    return names.filter((name) => !shared.has(name) || !new RegExp(`\\b${RegExp.escape(name)}\\s*\\(`).test(source));
 }
 
 /** Rule 10 with `devFlag`: a dropped field fails outside production and is logged inside it. */
@@ -1700,8 +1696,7 @@ function inspectLoudDrops(
         return;
     }
     // The throw must be the dev branch's own: the helper already throws when the data does not fit.
-    const flag = devFlag.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-    const devThrow = new RegExp(`\\bif\\s*\\([^)]*${flag}[^)]*\\)\\s*(?:\\{[^}]*?)?\\bthrow\\b`);
+    const devThrow = new RegExp(`\\bif\\s*\\([^)]*${RegExp.escape(devFlag)}[^)]*\\)\\s*(?:\\{[^}]*?)?\\bthrow\\b`);
     if (!devThrow.test(source)) {
         fail(
             helper,

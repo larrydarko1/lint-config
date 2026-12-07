@@ -433,7 +433,7 @@ export function inspectSecurityDrift(input: SecurityDriftInput): SecurityDriftIn
     const cookieSource = code(auth.cookieFile);
     // The function's own braces, so `clearRefreshCookie` below cannot satisfy it.
     const cookieHeader = auth.cookieFn ?? 'function setRefreshCookie';
-    const cookieFn = braceBlock(cookieSource, new RegExp(cookieHeader.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    const cookieFn = braceBlock(cookieSource, new RegExp(RegExp.escape(cookieHeader)));
     const cookiePath = auth.cookiePath ?? '/api/auth';
     const flags = [
         { what: 'httpOnly', re: /httpOnly:\s*true/, why: 'script on the page can read a cookie without it' },
@@ -445,7 +445,7 @@ export function inspectSecurityDrift(input: SecurityDriftInput): SecurityDriftIn
         },
         {
             what: `path: '${cookiePath}'`,
-            re: new RegExp(String.raw`path:\s*(?:['"]${cookiePath}['"]|\w*COOKIE_PATH)`),
+            re: new RegExp(String.raw`path:\s*(?:['"]${RegExp.escape(cookiePath)}['"]|\w*COOKIE_PATH)`),
             why: 'an unscoped path attaches the refresh token to every request the app makes',
         },
     ].filter((flag) => !flag.re.test(cookieFn));
@@ -461,9 +461,9 @@ export function inspectSecurityDrift(input: SecurityDriftInput): SecurityDriftIn
     // ── 12. The NoSQL / prototype-pollution sanitizer ────────────────────────
     const sanitizerSource = code(auth.sanitizer.file);
     const sanitizerFn = fnBody(sanitizerSource, `export function ${auth.sanitizer.fn}`);
-    const stripper = auth.sanitizer.strip ?? 'strip';
+    const stripper = RegExp.escape(auth.sanitizer.strip ?? 'strip');
     const uncovered = ['body', 'query'].filter(
-        (target) => !new RegExp(String.raw`${stripper}\w*\(\s*req\.${target}\b`).test(sanitizerFn),
+        (target) => !new RegExp(String.raw`${stripper}\w*\(\s*req\.${RegExp.escape(target)}\b`).test(sanitizerFn),
     );
 
     if (uncovered.length > 0) {
@@ -569,8 +569,8 @@ export function inspectSecurityDrift(input: SecurityDriftInput): SecurityDriftIn
 
     // ── 15. Throttle counters are keyed by a DERIVED identifier ──────────────
     // Follows the binding, not the name: a credential may reach the key only through a hash or blind index.
-    const credentialWord = new RegExp(String.raw`\b(?:${credentials.join('|')})\b`, 'i');
-    const derivationCall = new RegExp(String.raw`\b(?:${derivations.join('|')})\s*\(`);
+    const credentialWord = new RegExp(String.raw`\b(?:${credentials.map(RegExp.escape).join('|')})\b`, 'i');
+    const derivationCall = new RegExp(String.raw`\b(?:${derivations.map(RegExp.escape).join('|')})\s*\(`);
 
     // The defining module takes the key as a parameter.
     const throttleCallers = backend.filter((rel) => rel !== auth.throttleFile);
@@ -705,9 +705,8 @@ export function inspectSecurityDrift(input: SecurityDriftInput): SecurityDriftIn
         for (const match of source.matchAll(/\$regex:\s*([^,}\n]+)/g)) {
             const value = (match[1] ?? '').trim();
             if (/^['"`]/.test(value) || value.includes('escapeRegex(')) continue;
-            const bound =
-                /^[A-Za-z_$][\w$]*$/.test(value) &&
-                new RegExp(String.raw`\b${value}\s*=\s*[^;\n]*(?:escapeRegex\(|new RegExp\()`).test(source);
+            const binding = String.raw`\b${RegExp.escape(value)}\s*=\s*[^;\n]*(?:escapeRegex\(|new RegExp\()`;
+            const bound = /^[A-Za-z_$][\w$]*$/.test(value) && new RegExp(binding).test(source);
             if (!bound) {
                 fail(
                     rel,
@@ -753,9 +752,8 @@ export function inspectSecurityDrift(input: SecurityDriftInput): SecurityDriftIn
             );
         }
 
-        const ttl = evalProduct(
-            new RegExp(String.raw`${auth.passwordReset.ttlKey}:\s*([\d*\s]+?)\s*,`).exec(configSource)?.[1],
-        );
+        const ttlEntry = new RegExp(String.raw`${RegExp.escape(auth.passwordReset.ttlKey)}:\s*([\d*\s]+?)\s*,`);
+        const ttl = evalProduct(ttlEntry.exec(configSource)?.[1]);
         if (ttl <= 0 || ttl > 60 * 60 * 1000) {
             fail(
                 config,
@@ -965,7 +963,7 @@ function bindingBefore(source: string, name: string, before: number): string | n
     if (!/^[A-Za-z_$][\w$]*$/.test(name)) return null;
 
     const re = new RegExp(
-        String.raw`\b(?:const|let|var)\s+${name}\s*=\s*([^;\n]*(?:\n(?!\s*(?:const|let|var|return)\b)[^;\n]*)*)`,
+        String.raw`\b(?:const|let|var)\s+${RegExp.escape(name)}\s*=\s*([^;\n]*(?:\n(?!\s*(?:const|let|var|return)\b)[^;\n]*)*)`,
         'g',
     );
     let found: string | null = null;
@@ -993,11 +991,12 @@ function uncheckedSegments(source: string, route: FileRoute, code: (rel: string)
     let schema = source;
     if (route.params !== undefined) {
         const { file, schema: name } = route.params;
-        if (!new RegExp(String.raw`\bparams:\s*${name}\b`).test(source)) return [`params: ${name}`];
-        schema = braceBlock(code(file), new RegExp(String.raw`export const ${name}\s*=\s*z\.object\(\s*\{`));
+        const escaped = RegExp.escape(name);
+        if (!new RegExp(String.raw`\bparams:\s*${escaped}\b`).test(source)) return [`params: ${name}`];
+        schema = braceBlock(code(file), new RegExp(String.raw`export const ${escaped}\s*=\s*z\.object\(\s*\{`));
     }
     if (segments.length === 0) return schema.includes('z.string().regex(') ? [] : ['every segment'];
     return segments
-        .filter((name) => !new RegExp(String.raw`\b${name}:\s*z\.string\(\)\.regex\(`).test(schema))
+        .filter((name) => !new RegExp(String.raw`\b${RegExp.escape(name)}:\s*z\.string\(\)\.regex\(`).test(schema))
         .map((name) => `:${name}`);
 }

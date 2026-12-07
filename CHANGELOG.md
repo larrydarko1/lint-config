@@ -142,6 +142,10 @@ Run each step, then `npm run ci:check` at the end.
 - The `testing` gate reads the coverage config without its comments. A `thresholds` block left in a
   comment counted as the config's own, so with the real one gone coverage failed nothing and the
   gate still passed, and an exclude left in a comment was reported as a new one.
+- A name a gate reads from `larry.config.ts` or from your code is matched as written. Most names
+  went into the gate's pattern unescaped, so a `$`, `.` or bracket in one changed what the gate
+  looked for: an IPC bridge object named `$api` was reported untyped, a WebSocket `headerPhrase`
+  with brackets in it reported the header missing, and a `[` could crash the gate.
 
 ## [0.4.1] - 2026-11-28
 

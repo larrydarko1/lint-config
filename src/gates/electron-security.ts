@@ -262,7 +262,7 @@ export function inspectElectronSecurity({
     }
     for (const site of navigations) {
         const handler = handlerAfterName(site.args);
-        const event = handler?.params[0] ?? '';
+        const event = RegExp.escape(handler?.params[0] ?? '');
         if (event === '' || !new RegExp(String.raw`\b${event}\.preventDefault\(\)`).test(handler?.body ?? '')) {
             fail(
                 where(site),
@@ -284,8 +284,8 @@ export function inspectElectronSecurity({
         [
             'setPermissionRequestHandler',
             'Handles a live permission request. Over file:// Electron denies everything by default and a dev server on http://localhost does not, so the two builds disagree until the policy is written down — and once one permission is granted, this handler is the entire policy.',
-            (fn: FunctionParts): boolean =>
-                fn.params[2] !== undefined && new RegExp(String.raw`\b${fn.params[2]}\(\s*false\s*\)`).test(fn.body),
+            ({ params: [, , grant], body }: FunctionParts): boolean =>
+                grant !== undefined && new RegExp(String.raw`\b${RegExp.escape(grant)}\(\s*false\s*\)`).test(body),
         ],
         [
             'setPermissionCheckHandler',

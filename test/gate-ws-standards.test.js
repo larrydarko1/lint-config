@@ -385,6 +385,12 @@ test('a gateway that states why it has no adapter passes the forbidden rule', (t
     assert.deepEqual(whats(root, { redisAdapter: FORBIDDEN }), []);
 });
 
+test('the header phrase is matched as text, brackets and all', (t) => {
+    const phrase = 'no Redis adapter (by design)';
+    const root = tree(t, good({ 'api/src/gateway/socket.ts': NO_ADAPTER.replace('no Redis adapter:', `${phrase}:`) }));
+    assert.deepEqual(whats(root, { redisAdapter: { ...FORBIDDEN, headerPhrase: phrase } }), []);
+});
+
 test('an adapter reappearing where it is forbidden is reported', (t) => {
     const root = tree(t, good({ 'api/src/gateway/socket.ts': GATEWAY }));
     assert.ok(whats(root, { redisAdapter: FORBIDDEN }).some((what) => what === 'installs a Socket.IO Redis adapter'));

@@ -95,7 +95,7 @@ export function braceBlock(source: string, opener: RegExp): string {
  * closing bracket that ends it at depth zero. `null` when the key is absent.
  */
 export function propertyValue(source: string, key: string): string | null {
-    const match = new RegExp(String.raw`(?<![\w$.])${key}\s*:`).exec(source);
+    const match = new RegExp(String.raw`(?<![\w$.])${RegExp.escape(key)}\s*:`).exec(source);
     if (match === null) return null;
     const start = match.index + match[0].length;
     let depth = 0;
@@ -222,14 +222,15 @@ export function functionParts(text: string): FunctionParts | null {
  */
 export function declaredFunction(source: string, name: string): FunctionParts | null {
     if (!/^[A-Za-z_$][\w$]*$/.test(name)) return null;
+    const escaped = RegExp.escape(name);
     const declaration = new RegExp(
-        String.raw`(?:^|[^\w$.])(?:async\s+)?function\s*\*?\s*${name}\s*(?:<[^>(]*>)?\s*(?=\()`,
+        String.raw`(?:^|[^\w$.])(?:async\s+)?function\s*\*?\s*${escaped}\s*(?:<[^>(]*>)?\s*(?=\()`,
     ).exec(source);
     if (declaration !== null) {
         const at = source.indexOf('function', declaration.index);
         return functionParts(source.slice(at));
     }
-    const binding = new RegExp(String.raw`\b(?:const|let|var)\s+${name}\s*(?::[^=]+)?=(?!=)\s*`).exec(source);
+    const binding = new RegExp(String.raw`\b(?:const|let|var)\s+${escaped}\s*(?::[^=]+)?=(?!=)\s*`).exec(source);
     if (binding === null) return null;
     return functionParts(source.slice(binding.index + binding[0].length));
 }
