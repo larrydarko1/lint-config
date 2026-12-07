@@ -345,9 +345,15 @@ function rangeProblem(
         return [`${field}.${name} is "${range}", in a field pinned exactly`, exactReason];
     }
     if (range.startsWith('^')) return null;
+    if (SEMVER_VERSION.test(range.replace(/^=?v?/, ''))) {
+        return [
+            `${field}.${name} is pinned exactly to "${range}"`,
+            'An exact pin opts out of security patches while adding nothing — package-lock.json is what actually pins the installed tree.',
+        ];
+    }
     return [
-        `${field}.${name} is pinned exactly to "${range}"`,
-        'An exact pin opts out of security patches while adding nothing — package-lock.json is what actually pins the installed tree.',
+        `${field}.${name} is "${range}", not a \`^\` range`,
+        '`^` and the version it was tested on is how every range here is written: its floor is what was tested, and its ceiling is the next breaking major. Other spellings lose one of the two: `>=24` and `latest` have no ceiling, `<27` has no floor, and `1.2.x` is a `~` range, which needs its reason in `tildeAllowed`.',
     ];
 }
 

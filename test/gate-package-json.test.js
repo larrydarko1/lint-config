@@ -193,9 +193,22 @@ test('a repo with no workspaces field reads one manifest', (t) => {
 });
 
 // ── 2. Semver prefixes ──────────────────────────────────────────────────────
-test('an exact pin fails', (t) => {
-    const result = run(t, { 'package.json': manifest({ ...GOOD, dependencies: { vue: '3.5.0' } }) });
-    assert.match(whats(result), /dependencies\.vue is pinned exactly to "3\.5\.0"/);
+test('an exact pin is named as one, however it is spelled', (t) => {
+    for (const range of ['3.5.0', '=3.5.0', 'v3.5.0', '3.5.0-rc.1']) {
+        const result = run(t, { 'package.json': manifest({ ...GOOD, dependencies: { vue: range } }) });
+        assert.equal(whats(result), `dependencies.vue is pinned exactly to "${range}"`, range);
+    }
+});
+
+test('any other range that is not `^` fails as what it is, not as a pin', (t) => {
+    for (const range of ['<27', '>=24', 'latest', '1.2.x', '>=3.5.0 <4.0.0']) {
+        const result = run(t, { 'package.json': manifest({ ...GOOD, dependencies: { vue: range } }) });
+        assert.equal(whats(result), `dependencies.vue is "${range}", not a \`^\` range`, range);
+        assert.match(
+            result.problems[0].why,
+            /its floor is what was tested, and its ceiling is the next breaking major/,
+        );
+    }
 });
 
 test('a `~` range not on the allowlist fails', (t) => {

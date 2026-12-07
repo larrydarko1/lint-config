@@ -105,6 +105,9 @@ Run each step, then `npm run ci:check` at the end.
 - A TypeScript `node:test` suite no longer fails `no-floating-promises` on every `describe`, `it`,
   `suite` and `test` call. Each returns a promise, but the runner awaits it, a subtest's included,
   so there was nothing to fix. A promise of your own left un-awaited in a suite still fails.
+- The `package-json` gate no longer calls a range like `<27`, `>=24` or `latest` "pinned exactly".
+  It fails as a range that is not `^`, and says what that spelling loses: a floor, a ceiling, or the
+  reason a `~` range needs. An exact pin keeps its own message.
 
 ## [0.4.1] - 2026-11-28
 
