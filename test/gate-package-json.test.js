@@ -219,8 +219,8 @@ test('a `~` range not on the allowlist fails', (t) => {
 test('a `~` range on the allowlist passes', (t) => {
     const result = run(
         t,
-        { 'package.json': manifest({ ...GOOD, devDependencies: { typescript: '~5.6.0' } }) },
-        { tildeAllowed: { typescript: 'minors introduce type errors' } },
+        { 'package.json': manifest({ ...GOOD, devDependencies: { '@types/vscode': '~1.95.0' } }) },
+        { tildeAllowed: { '@types/vscode': 'the oldest editor it runs in' } },
     );
     assert.equal(result.problems.length, 0, whats(result));
 });
@@ -228,11 +228,32 @@ test('a `~` range on the allowlist passes', (t) => {
 test('an allowlisted package on `^` fails, and the reason is the message', (t) => {
     const result = run(
         t,
-        { 'package.json': manifest({ ...GOOD, devDependencies: { typescript: '^5.6.0' } }) },
-        { tildeAllowed: { typescript: 'minors introduce type errors' } },
+        { 'package.json': manifest({ ...GOOD, devDependencies: { '@types/vscode': '^1.95.0' } }) },
+        { tildeAllowed: { '@types/vscode': 'the oldest editor it runs in' } },
     );
     assert.match(whats(result), /it is on the `~` allowlist/);
-    assert.equal(result.problems[0].why, 'minors introduce type errors');
+    assert.equal(result.problems[0].why, 'the oldest editor it runs in');
+});
+
+test('TypeScript takes `~` with no entry of the project’s own, and a `^` fails with the reason', (t) => {
+    const tilde = run(t, { 'package.json': manifest({ ...GOOD, devDependencies: { typescript: '~6.0.2' } }) });
+    assert.equal(tilde.problems.length, 0, whats(tilde));
+
+    const caret = run(t, { 'package.json': manifest({ ...GOOD, devDependencies: { typescript: '^6.0.2' } }) });
+    assert.equal(whats(caret), 'devDependencies.typescript is "^6.0.2" — it is on the `~` allowlist');
+    assert.match(caret.problems[0].why, /typescript-eslint this package installs supports it only in a later release/);
+});
+
+test('a `tildeAllowed` entry for TypeScript fails: it can only repeat the reason', (t) => {
+    const result = run(
+        t,
+        { 'package.json': manifest({ ...GOOD, devDependencies: { typescript: '~6.0.2' } }) },
+        { tildeAllowed: { typescript: 'minors introduce type errors' } },
+    );
+    assert.deepEqual(
+        result.problems.map(({ file, what }) => `${file}: ${what}`),
+        ['larry.config.ts: `tildeAllowed` lists `typescript`, which every project takes with `~`'],
+    );
 });
 
 test('in a field pinned exactly, an exact version passes and anything looser fails with the reason', (t) => {
@@ -241,7 +262,7 @@ test('in a field pinned exactly, an exact version passes and anything looser fai
     const result = run(
         t,
         { 'package.json': manifest({ ...GOOD, dependencies, devDependencies: { vue: '^3.5.0' } }) },
-        { exactFields: { dependencies: why }, tildeAllowed: { typescript: 'the compiler' } },
+        { exactFields: { dependencies: why } },
     );
     assert.deepEqual(
         result.problems.map(({ what }) => what),
@@ -532,12 +553,11 @@ test('by default, what is provided is read from this package: typescript stays t
     const clis = ['eslint', 'prettier', 'stylelint', '@commitlint/cli', 'lint-staged', 'husky'];
     const tree = Object.assign({}, ...clis.map((name) => hoisted(name, SELF.dependencies[name])));
     const pkg = { ...GOOD, devDependencies: { ...USES_SELF.devDependencies, typescript: '~6.0.2' } };
-    const tildeAllowed = { typescript: 'the compiler' };
-    const clean = run(t, { 'package.json': manifest(pkg), ...tree }, { tildeAllowed });
+    const clean = run(t, { 'package.json': manifest(pkg), ...tree });
     assert.equal(clean.problems.length, 0, whats(clean));
 
     pkg.devDependencies.prettier = '^3.0.0';
-    const listed = run(t, { 'package.json': manifest(pkg), ...tree }, { tildeAllowed });
+    const listed = run(t, { 'package.json': manifest(pkg), ...tree });
     assert.match(whats(listed), /devDependencies\.prettier is installed by/);
 });
 

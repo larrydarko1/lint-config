@@ -49,6 +49,9 @@ Run each step, then `npm run ci:check` at the end.
     can stay in a literal or a `const` holding one; where the rule cannot see that it is (a lookup
     in an object of SVG strings), the line gets
     `// eslint-disable-next-line larry/no-unsanitized-html -- <reason>`.
+11. In `larry.config.ts`, delete `typescript` from the `package-json` gate's `tildeAllowed`, with
+    any comment explaining it, and `tildeAllowed` itself if nothing is left. The gate gives the
+    reason now. `npx larry check package-json` names it.
 
 ### Added
 
@@ -93,6 +96,11 @@ Run each step, then `npm run ci:check` at the end.
   renderer and the full-stack frontend each had a gate of its own that read the text: the full-stack
   one failed every `innerHTML` assignment, a literal included, the Electron one checked nothing but
   `innerHTML`, and neither knew `srcdoc`, `createContextualFragment`, `setHTMLUnsafe` or `import()`.
+- **Breaking:** the `package-json` gate gives TypeScript its `~` range itself, in every project:
+  `~6.0.2` passes with no `tildeAllowed` entry, and a `^` fails. The typescript-eslint this package
+  installs supports a new TypeScript minor only in a later release, so a `^` would install a
+  compiler it was never tested with. A `tildeAllowed` that still lists `typescript` fails, since it
+  can only repeat the gate's reason.
 
 ### Removed
 

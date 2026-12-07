@@ -5,7 +5,7 @@
  *      are private and declare no engines or packageManager, which they inherit. The
  *      root's version is in the project's scheme, and a calendar-versioned project's
  *      workspaces share it.
- *   2. `^` ranges, with `~` only for allowlisted packages (each with a reason).
+ *   2. `^` ranges, with `~` only for TypeScript and allowlisted packages (each with a reason).
  *   3. Field order, per CANONICAL_ORDER. An unknown field fails, so the order stays total.
  *   4–6. Electron packaging (`main`, `build.files`, `os`), only where the shapes exist.
  *   7. A project depending on this package lists none of what it installs. This
@@ -37,7 +37,7 @@ export type PackageJsonOptions = {
     workspaceRequired?: string[];
     /** Field order. Defaults to `CANONICAL_ORDER`; a field missing from it fails. */
     canonicalOrder?: string[];
-    /** Packages allowed a `~` range, mapped to the reason. Anything else must be `^`. */
+    /** Packages allowed a `~` range besides TypeScript, mapped to the reason. Anything else must be `^`. */
     tildeAllowed?: Record<string, string>;
     /**
      * Fields pinned exactly on purpose, mapped to the reason: a package whose lockfile never
@@ -165,6 +165,12 @@ const NOT_A_RANGE = /^(?:workspace:|file:|link:|npm:|git\+|https?:|github:|\*$)/
 /** Toolchain facts only the root declares. */
 const ROOT_ONLY_FIELDS = ['engines', 'packageManager'];
 
+/** Packages every project takes with `~`, mapped to the reason. */
+const BUILT_IN_TILDE: Record<string, string> = {
+    typescript:
+        'A new TypeScript minor brings new type errors, and the typescript-eslint this package installs supports it only in a later release. `~` keeps TypeScript on the minor the two were tested on together.',
+};
+
 /** Inspect every manifest in the repo without printing. */
 export function inspectPackageJson({
     root,
@@ -179,6 +185,14 @@ export function inspectPackageJson({
     provided = providedPackages(),
 }: PackageJsonInput): PackageJsonInspection {
     const { problems, fail } = collectFailures();
+    for (const name of Object.keys(tildeAllowed).filter((key) => Object.hasOwn(BUILT_IN_TILDE, key))) {
+        fail(
+            'larry.config.ts',
+            `\`tildeAllowed\` lists \`${name}\`, which every project takes with \`~\``,
+            'This gate allows it everywhere and gives the reason itself, so the entry only repeats it: delete it.',
+        );
+    }
+    const allowed = { tildeAllowed: { ...BUILT_IN_TILDE, ...tildeAllowed }, exactFields };
 
     const read = (rel: string): Manifest => {
         const json: unknown = JSON.parse(fs.readFileSync(path.join(root, rel), 'utf8'));
@@ -245,7 +259,7 @@ export function inspectPackageJson({
             Object.entries(pkg[field] ?? {}).map(([name, range]) => ({ field, name, range })),
         );
         for (const dependency of ranges) {
-            const problem = rangeProblem(dependency, { tildeAllowed, exactFields });
+            const problem = rangeProblem(dependency, allowed);
             if (problem !== null) fail(file, ...problem);
         }
 

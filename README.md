@@ -1465,6 +1465,10 @@ means:
   pin is the only way to give every project the same version. The `package-json` gate fails an exact pin
   unless the field is listed in `exactFields` with the reason. This package lists `dependencies`,
   so there a `^` fails instead.
+- **TypeScript stays in the project too, on `~`.** The project's code is compiled with it, so it
+  may list it. A new TypeScript minor brings new type errors, and the typescript-eslint pinned here
+  supports it only in a later release: the `package-json` gate takes `typescript` on `~` in every
+  project, with no `tildeAllowed` entry, and fails a `^`.
 - **A tool upgrade is a release of this package.** Newer tools find new problems. When you update,
   run the linters and gates and read what changed. New findings are usually real, not a
   regression.
