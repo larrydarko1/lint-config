@@ -149,6 +149,31 @@ test('a base config names its versioning and Node major, and no other family may
     assert.equal(fixed.out, '');
 });
 
+test('an app names its frontend, the framework must be one larry knows, and a family without a frontend names none', (t) => {
+    const unknown = larry(repo(t, configFile({ family: 'spa', frontend: 'svelte', gates: {} })), 'check');
+    assert.equal(unknown.code, 2);
+    assert.match(
+        unknown.err,
+        /frontend is 'vue' or 'react', not "svelte": the framework eslint\.config\.js gives larry\(\)\./,
+    );
+
+    const library = larry(repo(t, configFile({ ...LIBRARY, frontend: 'react' })), 'check');
+    assert.equal(library.code, 2);
+    assert.match(
+        library.err,
+        /frontend is for a family that ships one: electron, fullstack, spa, tauri\. A library project has none: remove the line\./,
+    );
+});
+
+test("the loaded config carries the app's frontend, Vue when it names none, and null without one", async (t) => {
+    const frontend = async (config) => (await loadConfig(repo(t, configFile(config)))).frontend;
+    assert.equal(await frontend({ family: 'spa', gates: {} }), 'vue');
+    assert.equal(await frontend({ family: 'electron', frontend: 'react', gates: {} }), 'react');
+    assert.equal(await frontend({ family: 'fullstack', frontend: 'vue', gates: {} }), 'vue');
+    assert.equal(await frontend(LIBRARY), null);
+    assert.equal(await frontend({ family: 'api', gates: {} }), null);
+});
+
 test('an option the gate does not take stops the run, and names what it takes', (t) => {
     const stale = { ...LIBRARY, gates: { ...LIBRARY.gates, secrets: { allowlist: [], scanDirs: ['src'] } } };
     const result = larry(repo(t, configFile(stale)), 'check');
@@ -178,6 +203,11 @@ test('each option name gets one problem: a rename keeps its own, and root, skip 
     assert.deepEqual(unknownOptionProblems('package-json', { nodeMajor: 26 }), [
         '"package-json".nodeMajor can\'t be set: the family fixes the Node major, or a base config\'s top-level `nodeMajor`.',
     ]);
+    assert.deepEqual(unknownOptionProblems('html-standards', { indexHtml: 'index.html', frontend: 'react' }), [
+        '"html-standards".frontend can\'t be set: the config\'s top-level `frontend` names the framework for every gate.',
+    ]);
+    // A gate's own `frontend`, which says whether the repository holds a client, is not the fact.
+    assert.deepEqual(unknownOptionProblems('ws-standards', { frontend: false }), []);
     assert.deepEqual(unknownOptionProblems('secrets', { allowlist: [] }), []);
 });
 

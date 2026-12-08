@@ -1131,6 +1131,28 @@ package, which names 24 so its consumers get a year to move. `larry init base` t
 to `package-json`, so the gate run from a script of its own takes it as an option:
 `checkPackageJson({ versioning: 'semver', nodeMajor: 24 })`.
 
+### Frontend
+
+**An app names the framework its frontend is built with**, the same value its `eslint.config.js`
+gives `larry()`. Vue is the default, so a Vue app leaves the line out:
+
+```ts
+export default defineConfig({
+    family: 'spa',
+    frontend: 'react',
+    gates: {/* … */},
+});
+```
+
+Only the families that ship a frontend take it: `electron`, `fullstack`, `spa` and `tauri`. On any
+other family it is a type error in the editor, and `larry check` refuses it, as it refuses a
+framework other than `'vue'` or `'react'`. `larry init` writes `frontend: 'react'` in both configs
+when package.json depends on `react` (a full-stack app's, or its frontend workspace's), and points
+`duplication` at `.tsx` rather than `.vue`.
+
+The `frontend: false` that `error-handling/fullstack` and `ws-standards` take is a different
+option: it says the repository holds no client for them to check.
+
 ## Response schemas
 
 An API response should carry only the fields the frontend uses. The reliable way to get that is

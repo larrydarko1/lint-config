@@ -4,11 +4,11 @@
  * The options types are gone by the time larry.config.ts runs, so the names are listed here,
  * and the compiler holds the list to those types both ways.
  */
-import type { FactName, GateName, GateOptions } from '../gates/registry.ts';
+import type { FactsTaken, GateName, GateOptions } from '../gates/registry.ts';
 import { MOVED_OPTIONS, RENAMED_OPTIONS, type RenamedOption } from './renames.ts';
 
 /** What larry.config.ts may set: `root` is where the config sits, and a project fact comes from its top level. */
-type OptionName<TName extends GateName> = Exclude<keyof GateOptions<TName>, 'root' | FactName>;
+type OptionName<TName extends GateName> = Exclude<keyof GateOptions<TName>, 'root' | FactsTaken<GateOptions<TName>>>;
 
 type OptionLists = { readonly [TName in GateName]: readonly OptionName<TName>[] };
 
@@ -257,6 +257,9 @@ export function unknownOptionProblems(
             }
             if (name === 'nodeMajor') {
                 return `"${gate}".nodeMajor can't be set: the family fixes the Node major, or a base config's top-level \`nodeMajor\`.`;
+            }
+            if (name === 'frontend') {
+                return `"${gate}".frontend can't be set: the config's top-level \`frontend\` names the framework for every gate.`;
             }
             const moved = MOVED_OPTIONS.find((option) => option.gate === gate && option.from === name);
             if (moved !== undefined) return `"${gate}".${name} moved to ${moved.to}.`;

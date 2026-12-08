@@ -85,6 +85,10 @@ Run each step, then `npm run ci:check` at the end.
   (a `.test.tsx` is a suite), `duplication`'s exported types, and the frontend checks of
   `error-handling`, `ws-standards` and `api-standards`. Before, they read `.ts` and `.vue` only,
   so a React component passed them unread.
+- `frontend` in `larry.config.ts`, for an app family: `'vue'`, the default, or `'react'`, the
+  framework `eslint.config.js` gives `larry()`. `larry check` gives it to the gates that read the
+  frontend, and refuses it on a family without one. `larry init` writes it for an app that depends
+  on `react`, and has `duplication` read `.tsx` instead of `.vue`.
 
 ### Changed
 

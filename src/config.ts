@@ -4,10 +4,11 @@
  * the editor offers each gate's own options, a gate the family does not run is an
  * error, and a gate with a required option cannot be left out.
  */
+import type { AppFamily, Frontend } from './eslint/frontend.ts';
 import type { PresetName } from './eslint/presets.ts';
 import type { NodeMajor } from './gates/lib/node-major.ts';
 import type { Versioning } from './gates/lib/versioning.ts';
-import type { FactName, FamilyGate, GateName, GateOptions } from './gates/registry.ts';
+import type { FactsTaken, FamilyGate, GateName, GateOptions } from './gates/registry.ts';
 
 /** A gate the project does not run, and why. The reason prints each time `larry check` skips it. */
 export type SkippedGate = { skip: string };
@@ -16,7 +17,7 @@ export type SkippedGate = { skip: string };
  * `root` is where the config sits; a gate is never pointed somewhere else from it. A project
  * fact comes from the config's top level, so one value reaches every gate that reads it.
  */
-type ConfiguredOptions<TName extends GateName> = Omit<GateOptions<TName>, 'root' | FactName>;
+type ConfiguredOptions<TName extends GateName> = Omit<GateOptions<TName>, 'root' | FactsTaken<GateOptions<TName>>>;
 
 /** A gate with no required option may be left out, and then runs on its defaults. */
 type Optional<TName extends GateName> =
@@ -45,12 +46,24 @@ type BaseChoices<TFamily extends PresetName> = TFamily extends 'base'
           nodeMajor?: never;
       };
 
+/** Only a family that ships a frontend has a framework to name. */
+type AppChoices<TFamily extends PresetName> = TFamily extends AppFamily
+    ? {
+          /** The framework the frontend is built with, `vue` when left out: the one eslint.config.js gives `larry()`. */
+          frontend?: Frontend;
+      }
+    : {
+          /** The family has no frontend. */
+          frontend?: never;
+      };
+
 export type LarryConfig<TFamily extends PresetName = PresetName> = {
     /** Which family's gates `larry check` runs: the same name as the ESLint preset. */
     family: TFamily;
     /** Each gate's options, keyed by its name in the README's gate table. */
     gates: GatesConfig<TFamily>;
-} & BaseChoices<TFamily>;
+} & BaseChoices<TFamily> &
+    AppChoices<TFamily>;
 
 /** Where `larry` looks for the config, in this order, at the repository root. Node strips a `.ts` config's types itself. */
 export const CONFIG_FILES = ['larry.config.ts', 'larry.config.js'];

@@ -9,6 +9,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { CONFIG_FILES } from '../config.ts';
+import { APP_FAMILIES, FRONTENDS, isAppFamily, isFrontend } from '../eslint/frontend.ts';
 import { FAMILIES, isFamily, type PresetName } from '../eslint/presets.ts';
 import { isRecord } from '../gates/lib/json.ts';
 import { FAMILY_NODE_MAJOR, NEWEST_LTS, NODE_MAJORS, PREVIOUS_LTS, isNodeMajor } from '../gates/lib/node-major.ts';
@@ -57,14 +58,14 @@ export const isGate = (name: string): name is GateName => Object.hasOwn(GATES, n
 /**
  * @param config What the config file default-exports.
  * @param file The file's name, for the messages.
- * @returns The family, its release scheme and Node major, and each gate's options or reason for skipping it.
+ * @returns The family, its release scheme, Node major and frontend, and each gate's options or reason for skipping it.
  * @throws When anything is wrong, listing every problem rather than the first.
  */
 function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file'> {
     if (!isRecord(config)) {
         throw new Error(`${file} must default-export the config: \`export default defineConfig({ family, gates })\`.`);
     }
-    const { family, gates = {}, versioning, nodeMajor } = config;
+    const { family, gates = {}, versioning, nodeMajor, frontend } = config;
     if (!isFamily(family)) {
         throw new Error(`${file}: family is ${JSON.stringify(family)}, not one of ${FAMILIES.join(', ')}.`);
     }
@@ -92,6 +93,17 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
             `a base project names the Node major it is written for: nodeMajor: ${NODE_MAJORS.join(' or ')}${nodeMajor === undefined ? '' : `, not ${JSON.stringify(nodeMajor)}`}. ${NEWEST_LTS}, the newest LTS, unless it is a package: then ${PREVIOUS_LTS}, so its consumers get a year to move.`,
         );
     }
+    const app = isAppFamily(family);
+    const framework = !app ? null : frontend === undefined ? 'vue' : isFrontend(frontend) ? frontend : undefined;
+    if (!app && frontend !== undefined) {
+        problems.push(
+            `frontend is for a family that ships one: ${APP_FAMILIES.join(', ')}. A ${family} project has none: remove the line.`,
+        );
+    } else if (framework === undefined) {
+        problems.push(
+            `frontend is ${FRONTENDS.map((name) => `'${name}'`).join(' or ')}, not ${JSON.stringify(frontend)}: the framework eslint.config.js gives larry().`,
+        );
+    }
     const options = new Map<GateName, Record<string, unknown>>();
     const skipped = new Map<GateName, string>();
 
@@ -115,8 +127,8 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
         }
     }
 
-    if (problems.length > 0 || !isVersioning(scheme) || typeof major !== 'number') {
+    if (problems.length > 0 || !isVersioning(scheme) || typeof major !== 'number' || framework === undefined) {
         throw new Error(`${file}:\n${problems.map((p) => `  • ${p}`).join('\n')}`);
     }
-    return { family, versioning: scheme, nodeMajor: major, options, skipped };
+    return { family, versioning: scheme, nodeMajor: major, frontend: framework, options, skipped };
 }

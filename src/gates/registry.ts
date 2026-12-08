@@ -6,6 +6,7 @@
  * A gate loads on first use: each one brings its own parsers (TypeScript, YAML, jscpd),
  * and running one gate should not load the rest.
  */
+import { APP_FAMILIES, type Frontend } from '../eslint/frontend.ts';
 import type { PresetName } from '../eslint/presets.ts';
 import type { Versioning } from './lib/versioning.ts';
 
@@ -18,9 +19,11 @@ export type ProjectFacts = {
     versioning: Versioning;
     /** The Node major the code is written for: the family's, or the one a base project names. */
     nodeMajor: number;
+    /** The framework the app's frontend is built with, or null for a family that has none. */
+    frontend: Frontend | null;
 };
 
-export type FactName = keyof ProjectFacts;
+type FactName = keyof ProjectFacts;
 
 type GateEntry<TFamilies extends readonly PresetName[], TOptions> = {
     /** The families whose projects run this gate. */
@@ -31,8 +34,8 @@ type GateEntry<TFamilies extends readonly PresetName[], TOptions> = {
     facts: readonly FactName[];
 };
 
-/** The facts a gate's options take. */
-type FactsTaken<TOptions> = {
+/** The facts a gate's options take. An option that shares a fact's name but not its type is the gate's own. */
+export type FactsTaken<TOptions> = {
     [TFact in FactName]: TOptions extends Pick<ProjectFacts, TFact> ? TFact : never;
 }[FactName];
 
@@ -54,13 +57,17 @@ export type FamilyGate<TFamily extends PresetName> = {
 }[GateName];
 
 /** Every fact, by name. A record, so the compiler asks for a new fact here. */
-const FACTS: { readonly [TFact in FactName]: TFact } = { versioning: 'versioning', nodeMajor: 'nodeMajor' };
+const FACTS: { readonly [TFact in FactName]: TFact } = {
+    versioning: 'versioning',
+    nodeMajor: 'nodeMajor',
+    frontend: 'frontend',
+};
 
 const ALL = ['api', 'base', 'electron', 'fullstack', 'library', 'spa', 'tauri', 'vs-extension'] as const;
 /** The families whose suites run on Vitest. A library's run on `node --test`, which ESLint checks instead. */
 const VITEST = ['api', 'electron', 'fullstack', 'spa', 'tauri', 'vs-extension'] as const;
 /** The families with a frontend in the repository: an `index.html`, styles and locale files. */
-const UI = ['electron', 'fullstack', 'spa', 'tauri'] as const;
+const UI = APP_FAMILIES;
 /** The families with an Express API: on its own (`api`) or as a workspace (`fullstack`). */
 const BACKEND = ['api', 'fullstack'] as const;
 

@@ -8,11 +8,11 @@ import type { PresetName } from './presets.ts';
 export type Frontend = (typeof FRONTENDS)[number];
 
 /** A family that ships a frontend, so one that chooses its framework. */
-type AppFamily = (typeof APP_FAMILIES)[number];
+export type AppFamily = (typeof APP_FAMILIES)[number];
 
-const FRONTENDS = ['vue', 'react'] as const;
+export const FRONTENDS = ['vue', 'react'] as const;
 
-const APP_FAMILIES = ['electron', 'fullstack', 'spa', 'tauri'] as const satisfies readonly PresetName[];
+export const APP_FAMILIES = ['electron', 'fullstack', 'spa', 'tauri'] as const satisfies readonly PresetName[];
 
 /**
  * The framework `larry()` was given, held to the family, and whether `.vue` files are parsed.
@@ -35,6 +35,6 @@ export function resolveFrontend(
     return { frontend, vue: options.vue ?? (isAppFamily(preset) && frontend === 'vue') };
 }
 
-const isFrontend = (value: unknown): value is Frontend => FRONTENDS.some((name) => name === value);
+export const isFrontend = (value: unknown): value is Frontend => FRONTENDS.some((name) => name === value);
 
-const isAppFamily = (family: string): family is AppFamily => APP_FAMILIES.some((name) => name === family);
+export const isAppFamily = (family: string): family is AppFamily => APP_FAMILIES.some((name) => name === family);
