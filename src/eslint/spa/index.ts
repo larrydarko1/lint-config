@@ -52,7 +52,7 @@ export function spaStandards(options: SpaStandardsOptions = {}): FamilyStandards
 
     return familyStandards('spa', readsLocalesRole(i18n) ? ['src', 'locales'] : ['src'], (layout) => {
         /** The app's own code: what ships, and everything that runs in the app. */
-        const source = [`${layout.src}/**/*.{ts,vue}`];
+        const source = [`${layout.src}/**/*.{ts,tsx,vue}`];
         const vue = [`${layout.src}/**/*.vue`];
 
         return [

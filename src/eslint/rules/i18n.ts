@@ -121,7 +121,7 @@ export const i18nStandards = (
                     'error',
                     {
                         src: usageSrc,
-                        extensions: ['.ts', '.vue'],
+                        extensions: ['.ts', '.tsx', '.vue'],
                         ignores: unscannedKeys,
                     },
                 ],

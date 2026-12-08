@@ -45,12 +45,12 @@ export function electronStandards(options: ElectronStandardsOptions = {}): Famil
 
     return familyStandards('electron', readsLocalesRole(i18n) ? [...roles, 'locales'] : roles, (layout) => {
         /** All three processes. */
-        const source = [`${layout.src}/**/*.{ts,vue}`];
-        const tests = [`${layout.tests}/**/*.ts`];
+        const source = [`${layout.src}/**/*.{ts,tsx,vue}`];
+        const tests = [`${layout.tests}/**/*.{ts,tsx}`];
         /** The renderer's components, and everything that runs in the window. */
         const vue = [`${layout.renderer}/**/*.vue`];
-        const renderer = [`${layout.renderer}/**/*.{ts,vue}`];
-        const testFiles = [...tests, '**/*.test.ts', '**/*.spec.ts'];
+        const renderer = [`${layout.renderer}/**/*.{ts,tsx,vue}`];
+        const testFiles = [...tests, '**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}'];
 
         return [
             ...securityStandards({ code: source, vue, browser: renderer, tests: testFiles }, security),

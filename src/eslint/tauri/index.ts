@@ -44,12 +44,12 @@ export function tauriStandards(options: TauriStandardsOptions = {}): FamilyStand
 
     return familyStandards('tauri', readsLocalesRole(i18n) ? [...roles, 'locales'] : roles, (layout) => {
         /** The webview's own code: what ships, and everything that runs in the webview. */
-        const source = [`${layout.src}/**/*.{ts,vue}`];
+        const source = [`${layout.src}/**/*.{ts,tsx,vue}`];
         const vue = [`${layout.src}/**/*.vue`];
         /** The only code that imports `@tauri-apps/*`. */
         const bridge = [`${layout.bridge}/**/*.ts`];
-        const tests = [`${layout.tests}/**/*.ts`, 'vitest.setup.ts'];
-        const testFiles = [...tests, '**/*.test.ts', '**/*.spec.ts'];
+        const tests = [`${layout.tests}/**/*.{ts,tsx}`, 'vitest.setup.ts'];
+        const testFiles = [...tests, '**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}'];
 
         return [
             ...securityStandards({ code: source, vue, browser: source, tests: testFiles }, security),

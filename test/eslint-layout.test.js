@@ -56,9 +56,9 @@ test('a role is a folder however it is written', () => {
 
 test("the preset's paths are built from the same roles", () => {
     const paths = resolvePaths('electron', {}, { renderer: 'ui', tests: 'spec' });
-    assert.deepEqual(paths.browser, ['ui/**/*.{ts,vue}']);
+    assert.deepEqual(paths.browser, ['ui/**/*.{ts,tsx,vue}']);
     assert.deepEqual(paths.vue, ['ui/**/*.vue']);
-    assert.deepEqual(paths.tests, ['spec/**/*.ts', 'vitest.setup.ts']);
+    assert.deepEqual(paths.tests, ['spec/**/*.{ts,tsx}', 'vitest.setup.ts']);
     assert.deepEqual(resolvePaths('library', {}, { tests: 'spec' }).tests, ['spec/**/*.{ts,js}']);
     // `paths` still has the last word on an area.
     assert.deepEqual(resolvePaths('electron', { browser: ['web/**/*.ts'] }, { renderer: 'ui' }).browser, [

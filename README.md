@@ -687,10 +687,10 @@ some projects follow and others do not.
 | `bodyMaxLineLength` | `400`    | longest allowed body line                                            |
 | `rules`             | `{}`     | extra commitlint rules, merged last                                  |
 
-**lint-staged.** It runs Prettier, `eslint --fix`, then Prettier again on staged `.ts` and `.vue`
-files, and Prettier on `.scss`, `.json` and `.md` files. ESLint runs on Prettier's layout because
-the brace rule measures the line Prettier laid out, so with ESLint first a commit could pass the
-hook and fail CI. Pass `stylelint: true` to also run Stylelint on `.scss` and `.vue`
+**lint-staged.** It runs Prettier, `eslint --fix`, then Prettier again on staged `.ts`, `.tsx`
+and `.vue` files, and Prettier on `.scss`, `.json` and `.md` files. ESLint runs on Prettier's
+layout because the brace rule measures the line Prettier laid out, so with ESLint first a commit
+could pass the hook and fail CI. Pass `stylelint: true` to also run Stylelint on `.scss` and `.vue`
 files, and `tasks` to add more glob → command entries.
 
 ## CI gates

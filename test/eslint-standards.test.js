@@ -132,6 +132,30 @@ test('a RegExp built from unescaped text is banned in every family’s code, not
     }
 });
 
+test('a .tsx file gets its family’s rules, and a .test.tsx the test relaxations', async () => {
+    const families = [
+        [electronConfig, 'src/renderer/components/Card.tsx', 'tests/renderer/Card.test.tsx'],
+        [spaConfig, 'src/components/Card.tsx', 'src/components/__tests__/Card.test.tsx'],
+        [tauriConfig, 'src/components/Card.tsx', 'tests/components/Card.test.tsx'],
+        [fullstackConfig, 'frontend/src/components/Card.tsx', 'frontend/src/components/Card.test.tsx'],
+    ];
+    const sourceRules = [
+        'larry/no-unsanitized-html',
+        'larry/no-unescaped-regexp',
+        'larry/catch-reports',
+        '@typescript-eslint/explicit-function-return-type',
+    ];
+    for (const [config, source, testFile] of families) {
+        for (const rule of sourceRules) assert.equal(await severityOf(config(), source, rule), 2, `${source} ${rule}`);
+        assert.equal(await severityOf(config(), testFile, 'larry/no-unsanitized-html'), 'absent', testFile);
+        assert.equal(
+            await severityOf(config(), testFile, '@typescript-eslint/explicit-function-return-type'),
+            'absent',
+            testFile,
+        );
+    }
+});
+
 /** What the HTML-sink rule, as a family resolves it for its browser code, says about `code`. */
 const sinkProblems = async (config, code) => {
     const eslint = new ESLint({ overrideConfigFile: true, baseConfig: config, cwd: ROOT });

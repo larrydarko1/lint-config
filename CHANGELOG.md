@@ -158,6 +158,10 @@ Run each step, then `npm run ci:check` at the end.
   went into the gate's pattern unescaped, so a `$`, `.` or bracket in one changed what the gate
   looked for: an IPC bridge object named `$api` was reported untyped, a WebSocket `headerPhrase`
   with brackets in it reported the header missing, and a `[` could crash the gate.
+- A `.tsx` file in an app (the `electron`, `fullstack`, `spa` and `tauri` families) gets its family's
+  rules, and a `.test.tsx` file the test rules. It got only the shared TypeScript rules, so the
+  HTML-sink, RegExp and return-type rules missed it. `lintStaged()` formats and lints staged `.tsx`
+  files too.
 
 ## [0.4.1] - 2026-11-28
 

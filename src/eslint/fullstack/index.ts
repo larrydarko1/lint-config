@@ -62,7 +62,7 @@ export type FullstackStandardsOptions = {
 export type FullstackStandards = FamilyStandards<'fullstack'>;
 
 /** Tests live inside each workspace's `src/`, beside the code they test. */
-const TESTS = ['**/__tests__/**', '**/*.test.ts', '**/*.spec.ts'];
+const TESTS = ['**/__tests__/**', '**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}'];
 
 const DEFAULT_LAYOUT = fullstackLayout();
 const DEFAULT_API = apiWorkspaceLayout(DEFAULT_LAYOUT);
@@ -106,8 +106,8 @@ export function fullstackStandards(options: FullstackStandardsOptions = {}): Ful
             ...envStandards([
                 '**/lib/config.ts',
                 '**/config/env.ts',
-                '**/__tests__/**/*.ts',
-                '**/*.test.ts',
+                '**/__tests__/**/*.{ts,tsx}',
+                '**/*.test.{ts,tsx}',
                 '**/*.setup.ts',
                 'e2e/**/*.ts',
                 'scripts/**/*.ts',

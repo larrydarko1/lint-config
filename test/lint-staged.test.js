@@ -9,12 +9,12 @@ import assert from 'node:assert/strict';
 import { lintStaged } from '../src/lint-staged.ts';
 
 test('script files are formatted before ESLint judges them, and again after it fixes them', () => {
-    assert.deepEqual(lintStaged()['*.{ts,vue}'], ['prettier --write', 'eslint --fix', 'prettier --write']);
+    assert.deepEqual(lintStaged()['*.{ts,tsx,vue}'], ['prettier --write', 'eslint --fix', 'prettier --write']);
 });
 
 test('stylelint and extra tasks are added without touching the script-file order', () => {
     const config = lintStaged({ stylelint: true, tasks: { '*.sh': 'shellcheck' } });
-    assert.deepEqual(config['*.{ts,vue}'], ['prettier --write', 'eslint --fix', 'prettier --write']);
+    assert.deepEqual(config['*.{ts,tsx,vue}'], ['prettier --write', 'eslint --fix', 'prettier --write']);
     assert.deepEqual(config['*.{scss,vue}'], ['stylelint --fix']);
     assert.equal(config['*.sh'], 'shellcheck');
 });

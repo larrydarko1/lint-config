@@ -11,7 +11,7 @@ export const aliasOnlyImportPatterns = [
 ];
 
 /** A frontend's unit tests, beside the code it tests. */
-export const UNIT_TESTS = ['**/__tests__/**', '**/*.test.ts', '**/*.spec.ts'];
+export const UNIT_TESTS = ['**/__tests__/**', '**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}'];
 
 export const noStoreLibraryPatterns = [
     bannedPackages(

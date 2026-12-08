@@ -208,14 +208,14 @@ const PATHS: { [TPreset in SinglePackagePreset]: (layout: FamilyLayouts[TPreset]
     /** Electron desktop: main / preload / renderer under one `src/`, tests in `tests/`. */
     'electron': ({ src, main, preload, renderer, tests }): PresetPaths => ({
         /** Shipped code. Excludes tests, which the test block relaxes separately. */
-        source: [`${src}/**/*.{ts,vue}`, 'scripts/**/*.ts'],
+        source: [`${src}/**/*.{ts,tsx,vue}`, 'scripts/**/*.ts'],
         /** Everything a tsconfig covers, so type-aware rules can run on it. */
-        typedSource: [`${src}/**/*.{ts,vue}`, `${tests}/**/*.ts`, 'vitest.setup.ts', 'scripts/**/*.ts'],
-        tests: [`${tests}/**/*.ts`, 'vitest.setup.ts'],
+        typedSource: [`${src}/**/*.{ts,tsx,vue}`, `${tests}/**/*.{ts,tsx}`, 'vitest.setup.ts', 'scripts/**/*.ts'],
+        tests: [`${tests}/**/*.{ts,tsx}`, 'vitest.setup.ts'],
         /** Tests sit outside `src/` and name their helpers freely. */
-        namingIgnores: [`${tests}/**/*.ts`, 'vitest.setup.ts'],
+        namingIgnores: [`${tests}/**/*.{ts,tsx}`, 'vitest.setup.ts'],
         /** Runs in a browser-like context — gets DOM globals. */
-        browser: [`${renderer}/**/*.{ts,vue}`],
+        browser: [`${renderer}/**/*.{ts,tsx,vue}`],
         /** Runs in Node — gets Node globals. */
         node: [`${main}/**/*.ts`, `${preload}/**/*.ts`, 'scripts/**/*.ts'],
         /** Both sets of globals (an E2E runner driving a browser from Node). */
@@ -232,11 +232,11 @@ const PATHS: { [TPreset in SinglePackagePreset]: (layout: FamilyLayouts[TPreset]
      * Tests sit in `__tests__/` beside the code they test, so they are named like it.
      */
     'spa': ({ src }): PresetPaths => ({
-        source: [`${src}/**/*.{ts,vue}`, 'scripts/**/*.ts'],
-        typedSource: [`${src}/**/*.{ts,vue}`, 'scripts/**/*.ts', 'e2e/**/*.ts'],
-        tests: ['**/__tests__/**/*.ts', '**/*.test.ts', '**/*.spec.ts', '**/*.setup.ts', 'e2e/**/*.ts'],
+        source: [`${src}/**/*.{ts,tsx,vue}`, 'scripts/**/*.ts'],
+        typedSource: [`${src}/**/*.{ts,tsx,vue}`, 'scripts/**/*.ts', 'e2e/**/*.ts'],
+        tests: ['**/__tests__/**/*.{ts,tsx}', '**/*.{test,spec}.{ts,tsx}', '**/*.setup.ts', 'e2e/**/*.ts'],
         namingIgnores: [],
-        browser: [`${src}/**/*.{ts,vue}`],
+        browser: [`${src}/**/*.{ts,tsx,vue}`],
         // The tool configs at the root run in Node too: Vite's, Vitest's, ESLint's own.
         node: ['scripts/**/*.ts', '**/*.setup.ts', '*.config.{js,ts}'],
         nodeAndBrowser: ['e2e/**/*.ts'],
@@ -278,11 +278,11 @@ const PATHS: { [TPreset in SinglePackagePreset]: (layout: FamilyLayouts[TPreset]
      * only Rust, the generated schemas and Cargo's `target/`, so ESLint never walks it.
      */
     'tauri': ({ src, tests }): PresetPaths => ({
-        source: [`${src}/**/*.{ts,vue}`, 'scripts/**/*.ts'],
-        typedSource: [`${src}/**/*.{ts,vue}`, `${tests}/**/*.ts`, 'vitest.setup.ts', 'scripts/**/*.ts'],
-        tests: [`${tests}/**/*.ts`, 'vitest.setup.ts'],
-        namingIgnores: [`${tests}/**/*.ts`, 'vitest.setup.ts'],
-        browser: [`${src}/**/*.{ts,vue}`],
+        source: [`${src}/**/*.{ts,tsx,vue}`, 'scripts/**/*.ts'],
+        typedSource: [`${src}/**/*.{ts,tsx,vue}`, `${tests}/**/*.{ts,tsx}`, 'vitest.setup.ts', 'scripts/**/*.ts'],
+        tests: [`${tests}/**/*.{ts,tsx}`, 'vitest.setup.ts'],
+        namingIgnores: [`${tests}/**/*.{ts,tsx}`, 'vitest.setup.ts'],
+        browser: [`${src}/**/*.{ts,tsx,vue}`],
         // The tool configs at the root run in Node too: Vite's, Vitest's, ESLint's own.
         node: ['scripts/**/*.ts', 'vitest.setup.ts', '*.config.{js,ts}'],
         nodeAndBrowser: [],
@@ -409,7 +409,7 @@ const basePaths = (given: Partial<PresetPaths>, roles: RoleOverrides): PresetPat
 const fullstackPaths = (layout: FullstackLayout): PresetPaths => ({
     source: [...layout.source, 'e2e/**/*.ts', 'scripts/**/*.ts'],
     typedSource: [...layout.source, 'e2e/**/*.ts', 'scripts/**/*.ts'],
-    tests: ['**/__tests__/**/*.ts', '**/*.test.ts', '**/*.spec.ts', '**/*.setup.ts', 'e2e/**/*.ts'],
+    tests: ['**/__tests__/**/*.{ts,tsx}', '**/*.{test,spec}.{ts,tsx}', '**/*.setup.ts', 'e2e/**/*.ts'],
     /** Tests live inside each workspace's `src/`, so they are named like the code they test. */
     namingIgnores: [],
     browser: layout.frontend,
