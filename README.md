@@ -790,7 +790,7 @@ its source roots, its services, and exceptions it has approved, each with a stat
 | `declaration-order`        | all                      | the order of imports, types, constants and functions; Rust items and `use`s        |
 | `duplication`              | all                      | copy-paste ceilings and a clone-size cap (jscpd); no icon drawn twice              |
 | `html-standards`           | all with a UI            | `index.html`: shell, CSP, entry module, remote resources, reduced motion           |
-| `i18n`                     | all with a UI            | two-letter locale files; plurals, placeholders and arrays agree; options           |
+| `i18n`                     | all with a UI            | locale files agree; the setup's options; i18next-cli in `ci:check` for React       |
 | `licenses`                 | all                      | every production dependency's licence suits an `open` or `closed` app              |
 | `overrides`                | all                      | every npm override has a reason and a review date, and still changes something     |
 | `package-json`             | all                      | manifest fields, version scheme, ranges, one Node major, the toolchain rule below  |
@@ -1152,6 +1152,45 @@ when package.json depends on `react` (a full-stack app's, or its frontend worksp
 
 The `frontend: false` that `error-handling/fullstack` and `ws-standards` take is a different
 option: it says the repository holds no client for them to check.
+
+**`i18n` reads the library the framework uses.** A Vue app's is vue-i18n: the gate holds the
+locale file names, the plurals, placeholders and arrays, and `createI18n`'s options. A React app's
+is react-i18next, whose own CLI, [i18next-cli](https://github.com/i18next/i18next-cli), checks the
+keys and placeholders, so the gate holds the arrays and `i18next.init`'s options
+(`interpolation: { escapeValue: false }`, `fallbackLng`, `supportedLngs`), and makes sure the CLI
+runs. That takes an `i18next.config.ts` (or `.js`, `.mjs`, `.cjs`) at the root:
+
+```ts
+import { defineConfig } from 'i18next-cli';
+
+export default defineConfig({
+    locales: ['en', 'it'],
+    extract: {
+        input: ['src/**/*.{ts,tsx}'],
+        ignore: ['src/**/__tests__/**'],
+        output: 'src/i18n/locales/{{language}}.json',
+        defaultNS: false,
+        // As Prettier writes them, in the order the keys were written
+        indentation: 4,
+        sort: false,
+        // Keys the code builds rather than writes, such as an error code the API sends
+        preservePatterns: ['errors.*'],
+    },
+    lint: { checkTranslationPlaceholders: 'error' },
+});
+```
+
+and both checks in `ci:check`, directly or through a script:
+
+```json
+"i18n:check": "i18next-cli extract --ci --dry-run && i18next-cli lint",
+"ci:check": "npm run lint && npm run i18n:check && …"
+```
+
+`extract --ci --dry-run` fails on a key missing from a locale file, or one no code uses, and writes
+nothing. `lint` fails on text written into a component rather than through `t()`, and, with
+`checkTranslationPlaceholders: 'error'`, on a translation whose `{{placeholders}}` differ from the
+first locale's. On its default, `'warn'`, that one prints and passes.
 
 ## Response schemas
 

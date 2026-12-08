@@ -89,6 +89,11 @@ Run each step, then `npm run ci:check` at the end.
   framework `eslint.config.js` gives `larry()`. `larry check` gives it to the gates that read the
   frontend, and refuses it on a family without one. `larry init` writes it for an app that depends
   on `react`, and has `duplication` read `.tsx` instead of `.vue`.
+- The `i18n` gate reads a React app's react-i18next setup: `i18next.init` sets
+  `interpolation: { escapeValue: false }`, `fallbackLng` and `supportedLngs`, and `ci:check` runs
+  i18next-cli's `extract --ci --dry-run` and `lint`, with `checkTranslationPlaceholders: 'error'`
+  in its `i18next.config.ts`. The README's `frontend` section shows the config. Before, the gate
+  read vue-i18n's `createI18n` only, and failed every React app.
 
 ### Changed
 
