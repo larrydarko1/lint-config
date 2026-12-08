@@ -163,6 +163,8 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Fixed
 
+- The `html-standards` gate's reason for `<div id="app">` names React's `createRoot` beside Vue's
+  `.mount`, and no longer says a missing one fails without an error: React throws.
 - The `i18n` gate accepts a three-letter locale file, such as `fil.json`. Filipino has no two-letter
   code, so the browser's language part is `fil`, and the gate refused the one name that is selected.
 - The `pipeline` gate finds `larry check` however many scripts deep `ci:check` or CI reaches it
