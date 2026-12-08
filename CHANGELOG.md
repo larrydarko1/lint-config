@@ -78,6 +78,9 @@ Run each step, then `npm run ci:check` at the end.
   component be PascalCase. Only a React SPA has been linted with it so far. `larry/notify-usage`
   takes the folder as `{ folder: 'hooks' }`, and the store and toast library bans name the React
   libraries too (Redux, Zustand, react-toastify, …). Vue stays the default.
+- `larry/no-unsanitized-html` checks React's `dangerouslySetInnerHTML`, in JSX and in a
+  `createElement` props object: the `__html` it is given must be markup the project wrote or a
+  sanitizer's output, as for `innerHTML`.
 
 ### Changed
 

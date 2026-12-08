@@ -254,7 +254,8 @@ standards functions with a frontend accept the same options: `security.vHtmlAllo
 
 **HTML sinks fail in the code that runs in a page.** `larry/no-unsanitized-html` checks every value
 handed to `innerHTML`, `outerHTML`, `srcdoc`, `insertAdjacentHTML`, `document.write`,
-`createContextualFragment` or `setHTMLUnsafe`. A literal passes, and so does a call to `escapeHtml`
+`createContextualFragment` or `setHTMLUnsafe`, and the `__html` given to React's
+`dangerouslySetInnerHTML`. A literal passes, and so does a call to `escapeHtml`
 or `DOMPurify.sanitize`. A template literal, a `+`, a `?:` or a `||` passes when every piece of it
 does, and a `const` passes when what it holds does: after `const icon = '<svg>…</svg>'`,
 `el.innerHTML = icon` passes. Anything else fails, so a value from outside never reaches the HTML

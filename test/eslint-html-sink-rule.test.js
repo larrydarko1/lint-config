@@ -103,3 +103,53 @@ tester.run('no-unsanitized-html', htmlSinkRules['no-unsanitized-html'], {
         },
     ],
 });
+
+const jsxTester = new RuleTester({
+    languageOptions: { parser: ts.parser, sourceType: 'module', parserOptions: { ecmaFeatures: { jsx: true } } },
+});
+
+/** The problem for `text` reaching React's `dangerouslySetInnerHTML`. */
+const react = (text) => ({ messageId: 'react', data: { text } });
+
+jsxTester.run('no-unsanitized-html, React', htmlSinkRules['no-unsanitized-html'], {
+    valid: [
+        '<div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(note.body) }} />;',
+        "<span dangerouslySetInnerHTML={{ __html: '<svg/>' }} />;",
+        '<p dangerouslySetInnerHTML={{ __html: `<b>${escapeHtml(note.title)}</b>` }} />;',
+        // The markup or the whole object in a const, as an icon set keeps it.
+        "const ICON = '<svg/>';\nconst Icon = () => <i dangerouslySetInnerHTML={{ __html: ICON }} />;",
+        "const markup = { __html: '<svg/>' };\nconst Icon = () => <i dangerouslySetInnerHTML={markup} />;",
+        "createElement('div', { dangerouslySetInnerHTML: { __html: escapeHtml(text) } });",
+        // React escapes a child and an ordinary prop itself.
+        '<p title={note.title}>{note.body}</p>;',
+        // Reading the prop back out is not setting it.
+        'const { dangerouslySetInnerHTML } = props;',
+        {
+            code: '<div dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }} />;',
+            options: [{ sanitizers: ['renderMarkdown'] }],
+        },
+    ],
+    invalid: [
+        { code: '<div dangerouslySetInnerHTML={{ __html: note.body }} />;', errors: [react('note.body')] },
+        { code: '<div dangerouslySetInnerHTML={{ __html }} />;', errors: [react('__html')] },
+        {
+            code: '<p dangerouslySetInnerHTML={{ __html: `<b>${note.title}</b>` }} />;',
+            errors: [react('note.title')],
+        },
+        { code: '<div dangerouslySetInnerHTML={props.html} />;', errors: [react('props.html')] },
+        {
+            code: 'const markup = { __html: location.hash };\nconst Raw = () => <div dangerouslySetInnerHTML={markup} />;',
+            errors: [react('location.hash')],
+        },
+        // A spread may carry the `__html` the rule cannot see.
+        {
+            code: '<div dangerouslySetInnerHTML={{ ...defaults, __html: escapeHtml(text) }} />;',
+            errors: [react('{ ...defaults, __html: escapeHtml(text) }')],
+        },
+        {
+            code: "createElement('div', { dangerouslySetInnerHTML: { __html: text } });",
+            errors: [react('text')],
+        },
+        { code: "createElement('div', { 'dangerouslySetInnerHTML': { __html: text } });", errors: [react('text')] },
+    ],
+});
