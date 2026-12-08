@@ -662,7 +662,14 @@ config rather than linting a React app as Vue.
 `notify` from `@/hooks/ui/useNotifications`, catch reports, `notify.error` translated at the call,
 and the store and toast library bans, which name the React libraries too. It drops the Vue,
 vue-i18n and Vue accessibility rules, and lets a property holding a component be PascalCase (a
-route's `Component`, a mocked module's `App`). A React SPA has been linted with it. React in the
+route's `Component`, a mocked module's `App`). It adds React's own rules on the browser code, every
+one an error: [`eslint-plugin-react-hooks`](https://www.npmjs.com/package/eslint-plugin-react-hooks)
+for the rules of hooks, effect dependencies and the React Compiler's checks (no ref read during
+render, no impure render), and [`@eslint-react`](https://eslint-react.xyz)'s strict type-checked set
+for the rest (keys, unused props, `rel` on `target="_blank"`, ref names), with its copies of the
+hooks rules off so each problem is reported once. Its `dom-no-dangerously-set-innerhtml` is off
+because `larry/no-unsanitized-html` decides, and `no-unstable-context-value` because its fix is the
+hand-written `useMemo` the compiler replaces. A React SPA has been linted with it. React in the
 electron, fullstack and tauri families gets the same rules, but no real project of theirs has been
 linted with it yet.
 

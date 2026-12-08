@@ -80,6 +80,10 @@ Run each step, then `npm run ci:check` at the end.
   component be PascalCase. Only a React SPA has been linted with it so far. `larry/notify-usage`
   takes the folder as `{ folder: 'hooks' }`, and the store and toast library bans name the React
   libraries too (Redux, Zustand, react-toastify, …). Vue stays the default.
+- A React app's browser code gets React's own ESLint rules, every one an error: the React team's
+  `eslint-plugin-react-hooks` (the rules of hooks, effect dependencies, and the React Compiler's
+  purity and ref checks) and `@eslint-react`'s strict type-checked set (keys, unused props, `rel`
+  on `target="_blank"`, ref names). Each hooks rule is reported once, by the React team's plugin.
 - `larry/no-unsanitized-html` checks React's `dangerouslySetInnerHTML`, in JSX and in a
   `createElement` props object: the `__html` it is given must be markup the project wrote or a
   sanitizer's output, as for `innerHTML`.

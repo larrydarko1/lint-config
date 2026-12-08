@@ -6,7 +6,7 @@
  */
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ESLint, Linter } from 'eslint';
@@ -72,6 +72,82 @@ test('a React app gets no Vue or vue-i18n rule, in its code or its tests', async
             assert.deepEqual(vueRules, [], `${preset} ${file}`);
         }
     }
+});
+
+test('a React app gets the hooks and React rules in its browser code, every one an error', async () => {
+    for (const [preset, standards, component] of REACT_APPS) {
+        const { rules } = await resolveReact(reactConfig(preset, standards), component);
+        const react = Object.entries(rules).filter(([rule]) => /^(?:react-hooks|@eslint-react)\//.test(rule));
+        for (const rule of [
+            'react-hooks/rules-of-hooks',
+            'react-hooks/exhaustive-deps',
+            'react-hooks/refs',
+            '@eslint-react/no-missing-key',
+            '@eslint-react/no-array-index-key',
+            '@eslint-react/no-unused-props',
+            '@eslint-react/dom-no-unsafe-target-blank',
+        ]) {
+            assert.equal(rules[rule]?.[0], 2, `${preset} ${rule}`);
+        }
+        assert.deepEqual(
+            react.filter(([, [severity]]) => severity === 1),
+            [],
+            `${preset}: a warning fails nothing`,
+        );
+        // Each in the other plugin, or in larry/no-unsanitized-html.
+        for (const rule of ['rules-of-hooks', 'exhaustive-deps', 'purity', 'dom-no-dangerously-set-innerhtml']) {
+            assert.equal(rules[`@eslint-react/${rule}`]?.[0], 0, `${preset} @eslint-react/${rule}`);
+        }
+    }
+    const vue = await resolve(larry({ preset: 'spa', rootDir: ROOT, standards: spaStandards() }), 'src/App.vue');
+    assert.deepEqual(
+        Object.keys(vue.rules).filter((rule) => /^(?:react-hooks|@eslint-react)\//.test(rule)),
+        [],
+    );
+});
+
+test('a hook called conditionally is reported once, by the React team’s plugin', async () => {
+    const root = rootWith("export default { frontend: 'react' };\n");
+    mkdirSync(path.join(root, 'src'));
+    writeFileSync(
+        path.join(root, 'tsconfig.json'),
+        JSON.stringify({ compilerOptions: { jsx: 'preserve', strict: true }, include: ['src'] }),
+    );
+    writeFileSync(
+        path.join(root, 'src/Feed.tsx'),
+        [
+            "import { useEffect, useId } from 'react';",
+            '',
+            'export function Feed({ items, open }: { items: string[]; open: boolean }): unknown {',
+            '    if (open) useId();',
+            '    useEffect(() => {',
+            '        document.title = items.join();',
+            '    }, []);',
+            '    return (',
+            '        <ul>',
+            '            {items.map((item) => (',
+            '                <li>{item}</li>',
+            '            ))}',
+            '        </ul>',
+            '    );',
+            '}',
+            '',
+        ].join('\n'),
+    );
+    const eslint = new ESLint({
+        overrideConfigFile: true,
+        baseConfig: larry({ preset: 'spa', rootDir: root, standards: spaStandards() }),
+        cwd: root,
+    });
+    const [result] = await eslint.lintFiles(['src/Feed.tsx']);
+    const react = result.messages
+        .filter(({ ruleId }) => /^(?:react-hooks|@eslint-react)\//.test(ruleId ?? ''))
+        .map(({ line, ruleId }) => `${line} ${ruleId}`);
+    assert.deepEqual(react, [
+        '4 react-hooks/rules-of-hooks',
+        '7 react-hooks/exhaustive-deps',
+        '11 @eslint-react/no-missing-key',
+    ]);
 });
 
 test('a Vue app is the default, and keeps its notification module among its composables', async () => {

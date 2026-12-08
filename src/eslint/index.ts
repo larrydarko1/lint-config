@@ -9,11 +9,11 @@ import type { ESLint, Linter } from 'eslint';
 import prettier from 'eslint-config-prettier';
 import { createTypeScriptImportResolver } from 'eslint-import-resolver-typescript';
 import importX from 'eslint-plugin-import-x';
-import vuePlugin from 'eslint-plugin-vue';
 import globals from 'globals';
 import ts from 'typescript-eslint';
 
 import { buildStandards, standardsName, type AnyFamilyStandards } from './family.ts';
+import { frameworkPlugins } from './framework-plugins.ts';
 import { resolveFrontend } from './frontend.ts';
 import { assertLayoutExists, assertPathsExist, assertWorkspacesCovered } from './layout-guard.ts';
 import {
@@ -158,16 +158,8 @@ export function larry(options: LarryOptions): Linter.Config[] {
         ...typedOnly(ts.configs.strict),
         ...typedOnly(ts.configs.stylistic),
 
-        // ── Vue ──────────────────────────────────────────────────────────────
-        ...(useVue ? (vuePlugin.configs['flat/recommended'] as Linter.Config[]) : []),
-        ...(useVue
-            ? [
-                  {
-                      files: ['**/*.vue'],
-                      languageOptions: { parserOptions: { parser: ts.parser as Linter.Parser } },
-                  } satisfies Linter.Config,
-              ]
-            : []),
+        // ── The framework's own plugins ──────────────────────────────────────
+        ...frameworkPlugins(frontend, useVue, paths.browser),
 
         // ── Which globals exist where ────────────────────────────────────────
         // ESLint refuses an empty `files`: an API has no browser code, and a base project may have no Node code.
