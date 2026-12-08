@@ -359,9 +359,11 @@ with `allowTypeImports`, so `import type` passes: it is erased before anything r
 bans (crypto, a store library) and the relative-path ban refuse a type import too.
 
 The backend gates take their paths as options rather than assuming the workspace folders. Two of
-them also check a frontend in the same repository: pass `frontend: false` to
-`error-handling/fullstack` and `ws-standards`, and each skips its frontend half (the interceptor
-that translates codes, the one socket client), which lives in the client's repository.
+them also check the frontend in a full-stack repository: `error-handling/fullstack` the interceptor
+that translates codes, through vue-i18n or i18next, and `ws-standards` the one socket client and
+its listeners' teardown (`onScopeDispose` in Vue, the cleanup a `useEffect` returns in React). An
+api project skips both halves, since its clients live in their own repositories, and names no
+`client` for `ws-standards`.
 
 **The Tauri family is an SPA in a webview, plus one boundary.** ESLint sees only the webview. It
 never walks `src-tauri/`, where the Rust side is linted by Clippy. So `tauriStandards()` applies the
@@ -1166,9 +1168,6 @@ other family it is a type error in the editor, and `larry check` refuses it, as 
 framework other than `'vue'` or `'react'`. `larry init` writes `frontend: 'react'`
 when package.json depends on `react` (a full-stack app's, or its frontend workspace's), and points
 `duplication` at `.tsx` rather than `.vue`.
-
-The `frontend: false` that `error-handling/fullstack` and `ws-standards` take is a different
-option: it says the repository holds no client for them to check.
 
 **`i18n` reads the library the framework uses.** A Vue app's is vue-i18n: the gate holds the
 locale file names, the plurals, placeholders and arrays, and `createI18n`'s options. A React app's

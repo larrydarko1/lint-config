@@ -119,10 +119,13 @@ export const GATES = {
     'error-handling/fullstack': gate(
         BACKEND,
         async () => (await import('./error-handling/fullstack.ts')).checkFullstackErrorHandling,
+        { facts: { frontend: true } },
     ),
     'metrics': gate(BACKEND, async () => (await import('./metrics.ts')).checkMetrics),
     'security-drift': gate(BACKEND, async () => (await import('./security-drift.ts')).checkSecurityDrift),
-    'ws-standards': gate(BACKEND, async () => (await import('./ws-standards.ts')).checkWsStandards),
+    'ws-standards': gate(BACKEND, async () => (await import('./ws-standards.ts')).checkWsStandards, {
+        facts: { frontend: true },
+    }),
 };
 
 /** The gates a project of `family` runs, in the order they are listed above. */

@@ -63,6 +63,9 @@ Run each step, then `npm run ci:check` at the end.
     RegExp goes through `RegExp.escape(…)`, which needs `es2025` in the tsconfig's `lib`, or the
     project's own `escapeRegex(…)`. Where the text is meant to be a pattern (a search box that takes
     a regex), the line gets `// eslint-disable-next-line larry/no-unescaped-regexp -- <reason>`.
+15. In an api project's `larry.config.ts`, delete `frontend: false` from `error-handling/fullstack`
+    and `ws-standards`: the family says its frontend is in another repository. `npx larry check`
+    names each line.
 
 ### Added
 
@@ -87,6 +90,10 @@ Run each step, then `npm run ci:check` at the end.
 - `larry/no-inline-svg` and `larry/icon-component` read JSX, and `duplication` compares the icons in
   `components/icons/*.tsx`, so a React app keeps its icons in one place as a Vue app does. Before,
   they read Vue templates only, and a React icon pasted inline passed.
+- A React full-stack app's frontend is held to the same backend contract as a Vue one:
+  `error-handling/fullstack` reads the interceptor's i18next calls (`i18next.exists(…)`, the
+  `i18next.t('errors.INTERNAL')` fallback), and `ws-standards` accepts a socket listener removed in
+  the cleanup its `useEffect` returns. Before, both looked for Vue's calls only.
 - `larry/no-unsanitized-html` checks React's `dangerouslySetInnerHTML`, in JSX and in a
   `createElement` props object: the `__html` it is given must be markup the project wrote or a
   sanitizer's output, as for `innerHTML`.
@@ -168,6 +175,9 @@ Run each step, then `npm run ci:check` at the end.
 - `electron-security`'s `sanitizers`, now ESLint's `security.sanitizers`, and `security-drift`'s
   `frontendDirs`, which only told it where the frontend's sinks were. `larry check` says where each
   went.
+- **Breaking:** the `frontend` option of `error-handling/fullstack` and `ws-standards`. The family
+  says whether the frontend is in the repository: a fullstack project's is checked, an api
+  project's is not. A second switch for the same fact could disagree with the first.
 
 ### Fixed
 

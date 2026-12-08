@@ -203,8 +203,6 @@ test('each option name gets one problem: a rename keeps its own, and root, skip 
     assert.deepEqual(unknownOptionProblems('html-standards', { indexHtml: 'index.html', frontend: 'react' }), [
         '"html-standards".frontend can\'t be set: the config\'s top-level `frontend` names the framework for every gate.',
     ]);
-    // A gate's own `frontend`, which says whether the repository holds a client, is not the fact.
-    assert.deepEqual(unknownOptionProblems('ws-standards', { frontend: false }), []);
     assert.deepEqual(unknownOptionProblems('secrets', { allowlist: [] }), []);
 });
 
@@ -215,6 +213,12 @@ test('an option that moved out of larry.config.ts says where it went', () => {
     assert.deepEqual(unknownOptionProblems('security-drift', { frontendDirs: ['frontend/src'] }), [
         '"security-drift".frontendDirs moved to ESLint, which checks the frontend’s HTML sinks now, on the paths fullstackStandards() already has: delete the line.',
     ]);
+    // The gates' own `frontend: false` said there was no client here; the family says so now.
+    for (const gate of ['error-handling/fullstack', 'ws-standards']) {
+        assert.deepEqual(unknownOptionProblems(gate, { frontend: false }), [
+            `"${gate}".frontend moved to the family, which says whether the frontend is in the repository: a fullstack project’s is, an api project’s is not. Delete the line.`,
+        ]);
+    }
 });
 
 test("refactoring's files to leave unread are set from the config, and `skip` is their old name", (t) => {

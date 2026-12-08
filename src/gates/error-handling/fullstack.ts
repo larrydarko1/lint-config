@@ -9,12 +9,15 @@
  *   5.  Credential failures carry `securityEvent: true`.
  *   6.  `params` (sent to the client) carry no request input; `message` (logged) may.
  *   7.  Non-HTTP services do not use AppError.
- *   8.  Exactly one frontend interceptor translates codes, with a fallback (unless `frontend: false`).
+ *   8.  Exactly one frontend interceptor translates codes, with a fallback, through vue-i18n or
+ *       i18next (not in an api project, whose clients live elsewhere).
  *   9.  A swallowed failure states its reason (../lib/swallowed-errors.ts).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
+import type { Frontend } from '../../eslint/frontend.ts';
+import { interceptorProblems } from '../lib/error-interceptor.ts';
 import { repoReader, walkFiles } from '../lib/files.ts';
 import { recordAt } from '../lib/json.ts';
 import { REPO_ROOT } from '../lib/repo-root.ts';
@@ -32,10 +35,10 @@ export type FullstackErrorHandlingOptions = {
     /** Further directories barred from AppError but not scanned for swallows — a shared package. */
     appErrorBanDirs?: string[];
     /**
-     * Whether the frontend is in this repository. Defaults to true. An API on its own passes
-     * `false`: its clients translate the codes in their own repositories, so check 8 is skipped.
+     * The project's framework, from larry.config.ts, which decides the i18n calls check 8 looks
+     * for. Null in an api project: its clients translate the codes in their own repositories.
      */
-    frontend?: boolean;
+    frontend: Frontend | null;
     /** Defaults to `frontend/src`. */
     frontendDir?: string;
     /** Defaults to `api/src/lib/app-error.ts`. */
@@ -92,7 +95,7 @@ const DEFAULT_ALLOWED_STATUS = [400, 401, 403, 404, 409, 413, 422, 429, 500];
  * @param [input.apiDir='api/src'] The HTTP service's sources.
  * @param [input.serviceDirs=['worker/src']] Services outside the request cycle.
  * @param [input.appErrorBanDirs=[]] Further directories barred from AppError only.
- * @param [input.frontend=true] Whether the frontend is in this repository.
+ * @param input.frontend The app's framework, or null when the frontend is not in this repository.
  * @param [input.allowedStatus] The status policy table.
  * @param [input.parseLevel400=[]] Codes that legitimately answer 400.
  * @param [input.handlerBranches=['AppError','ZodError','MulterError']] The typed
@@ -101,15 +104,13 @@ const DEFAULT_ALLOWED_STATUS = [400, 401, 403, 404, 409, 413, 422, 429, 500];
  * @param [input.notSecurityEvents=[]] Codes matching a pattern that are routine.
  * @param [input.directCodeEmitters=[]] Files allowed to emit a code without AppError.
  */
-export function inspectFullstackErrorHandling(
-    input: FullstackErrorHandlingOptions = {},
-): FullstackErrorHandlingInspection {
+export function inspectFullstackErrorHandling(input: FullstackErrorHandlingOptions): FullstackErrorHandlingInspection {
     const {
         root = REPO_ROOT,
         apiDir = 'api/src',
         serviceDirs = ['worker/src'],
         appErrorBanDirs = [],
-        frontend = true,
+        frontend,
         frontendDir = 'frontend/src',
         appError = 'api/src/lib/app-error.ts',
         handler = 'api/src/middleware/error-handler.ts',
@@ -481,23 +482,8 @@ export function inspectFullstackErrorHandling(
     }
 
     // ── 8. The frontend end of the contract ──────────────────────────────────
-    if (frontend) {
-        const src = code(client);
-        // Two checks, not one regex, so the key may be built in a variable first.
-        if (!src.includes('errors.${') || !src.includes('i18n.global.te(')) {
-            fail(
-                client,
-                'the interceptor does not localise `data.error`',
-                'Translate the code once, in the interceptor, so every call site that reads `data.error` gets localised text with no per-site change.',
-            );
-        }
-        if (!src.includes("i18n.global.t('errors.INTERNAL')")) {
-            fail(
-                client,
-                'no fallback for an unknown code',
-                "A SCREAMING_SNAKE code with no translation must fall back to errors.INTERNAL — a raw code must never reach the user's eyes.",
-            );
-        }
+    if (frontend !== null) {
+        for (const { file, what, why } of interceptorProblems(frontend, client, code(client))) fail(file, what, why);
         for (const rel of walkFiles(root, frontendDir, { match: /\.(tsx?|vue)$/, exclude: /__tests__/ })) {
             if (/\bAppError\b/.test(code(rel))) {
                 fail(
@@ -530,7 +516,7 @@ export function inspectFullstackErrorHandling(
     };
 }
 
-export function checkFullstackErrorHandling(options: FullstackErrorHandlingOptions = {}): void {
+export function checkFullstackErrorHandling(options: FullstackErrorHandlingOptions): void {
     const report = createGateReport({ name: 'Error handling' });
     const { problems, counts } = inspectFullstackErrorHandling(options);
 

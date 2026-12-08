@@ -41,6 +41,12 @@ export const MOVED_OPTIONS: readonly MovedOption[] = [
         from: 'frontendDirs',
         to: 'ESLint, which checks the frontend’s HTML sinks now, on the paths fullstackStandards() already has: delete the line',
     },
+    // `frontend: false` said the repository held no client; the family says so now.
+    ...(['error-handling/fullstack', 'ws-standards'] as const).map((gate) => ({
+        gate,
+        from: 'frontend',
+        to: 'the family, which says whether the frontend is in the repository: a fullstack project’s is, an api project’s is not. Delete the line',
+    })),
 ];
 
 /**

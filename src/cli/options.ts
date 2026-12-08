@@ -168,7 +168,6 @@ const OPTION_NAMES = everyOption({
         'codes',
         'directCodeEmitters',
         'entry',
-        'frontend',
         'frontendDir',
         'handler',
         'handlerBranches',
@@ -215,7 +214,6 @@ const OPTION_NAMES = everyOption({
         'connectionKey',
         'emitHelpers',
         'events',
-        'frontend',
         'gateway',
         'gatewayDir',
         'messageKeyPrefix',
@@ -258,11 +256,11 @@ export function unknownOptionProblems(
             if (name === 'nodeMajor') {
                 return `"${gate}".nodeMajor can't be set: the family fixes the Node major, or a base config's top-level \`nodeMajor\`.`;
             }
+            const moved = MOVED_OPTIONS.find((option) => option.gate === gate && option.from === name);
+            if (moved !== undefined) return `"${gate}".${name} moved to ${moved.to}.`;
             if (name === 'frontend') {
                 return `"${gate}".frontend can't be set: the config's top-level \`frontend\` names the framework for every gate.`;
             }
-            const moved = MOVED_OPTIONS.find((option) => option.gate === gate && option.from === name);
-            if (moved !== undefined) return `"${gate}".${name} moved to ${moved.to}.`;
             return `"${gate}" has no option \`${name}\`: it was removed, or is misspelt. ${takes}.`;
         });
 }
