@@ -38,6 +38,15 @@ Run each step, then `npm run ci:check` at the end.
    `engines.node` it names to the `">="` floor it gives, and run the `npm install` it gives for each
    `@types/node`. Last, `npx larry check pipeline docker` names each CI `node-version` and
    `FROM node:` still on the old major: move them to the new one.
+8. In an Electron project whose `larry.config.ts` gives `electron-security` a `sanitizers` list,
+   move the list to `eslint.config.js` as `electronStandards({ security: { sanitizers } })`. In a
+   full-stack project, delete `security-drift`'s `frontendDirs`. `npx larry check` names either one.
+9. Run `npx eslint .` and fix each `larry/no-unsanitized-html` problem. Text goes in `textContent`,
+   or through `escapeHtml(…)` when it sits inside markup. A function of the project's own whose
+   output is safe goes in `security.sanitizers` with its `why`. Markup the project writes itself can
+   stay in a literal or a `const` holding one; where the rule cannot see that it is (a lookup in an
+   object of SVG strings), the line gets
+   `// eslint-disable-next-line larry/no-unsanitized-html -- <reason>`.
 
 ### Added
 
@@ -45,6 +54,8 @@ Run each step, then `npm run ci:check` at the end.
   `larry.config.ts` saying why it is there and when to look again. The gate fails an override
   whose deletion would change nothing npm installs, because the package that needed it moved on.
   Before, a stale override stayed until someone happened to check, still forcing its version.
+- `security.sanitizers` in every standards function with a frontend: the functions whose output may
+  reach an HTML sink, each with the reason it is safe.
 
 ### Changed
 
@@ -68,6 +79,20 @@ Run each step, then `npm run ci:check` at the end.
   floor, `">=26"`. Before, CI and Docker were held to `engines.node`, but nothing held
   `engines.node` itself, so a project could stay on an old Node with every check green. `larry init`
   writes CI with the project's major, and says so when `engines.node` declares another.
+- **Breaking:** HTML sinks fail ESLint in every app's browser code, through a new rule,
+  `larry/no-unsanitized-html`. A value handed to `innerHTML`, `outerHTML`, `srcdoc`,
+  `insertAdjacentHTML`, `document.write`, `createContextualFragment` or `setHTMLUnsafe` must be a
+  literal, a sanitizer's output, or a `const` holding one, and `import()` takes only a literal path.
+  Before, the SPA and Tauri families and base's `browser` paths had no check, and the Electron
+  renderer and the full-stack frontend each had a gate of its own that read the text: the full-stack
+  one failed every `innerHTML` assignment, a literal included, the Electron one checked nothing but
+  `innerHTML`, and neither knew `srcdoc`, `createContextualFragment`, `setHTMLUnsafe` or `import()`.
+
+### Removed
+
+- `electron-security`'s `sanitizers`, now ESLint's `security.sanitizers`, and `security-drift`'s
+  `frontendDirs`, which only told it where the frontend's sinks were. `larry check` says where each
+  went.
 
 ### Fixed
 

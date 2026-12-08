@@ -10,6 +10,7 @@ import { ESLint, Linter } from 'eslint';
 import ts from 'typescript-eslint';
 
 import { larry } from '../src/eslint/index.ts';
+import { htmlSinkRules } from '../src/eslint/rules/html-sinks.ts';
 import * as api from '../src/eslint/api/index.ts';
 import * as electron from '../src/eslint/electron/index.ts';
 import * as fullstack from '../src/eslint/fullstack/index.ts';
@@ -77,12 +78,70 @@ test('the shared rules reach each family’s own frontend', async () => {
         'a11y/alt-text',
         'vue/no-v-html',
         'vue/no-unused-properties',
+        'larry/no-unsanitized-html',
     ];
     for (const rule of rules) {
         assert.equal(await severityOf(electronConfig(), 'src/renderer/App.vue', rule), 2, `electron ${rule}`);
         assert.equal(await severityOf(fullstackConfig(), 'frontend/src/App.vue', rule), 2, `fullstack ${rule}`);
         assert.equal(await severityOf(spaConfig(), 'src/App.vue', rule), 2, `spa ${rule}`);
         assert.equal(await severityOf(tauriConfig(), 'src/App.vue', rule), 2, `tauri ${rule}`);
+    }
+});
+
+test('the HTML sinks are banned in the code that runs in a page, not in its tests or in Node', async () => {
+    const cases = [
+        [electronConfig, 'src/renderer/utils/render.ts', 2],
+        [electronConfig, 'src/renderer/utils/render.test.ts', 'absent'],
+        [electronConfig, 'src/main/index.ts', 'absent'],
+        [spaConfig, 'src/utils/render.ts', 2],
+        [spaConfig, 'src/utils/__tests__/render.test.ts', 'absent'],
+        [spaConfig, 'e2e/home.spec.ts', 'absent'],
+        [tauriConfig, 'src/lib/render.ts', 2],
+        [tauriConfig, 'src/lib/render.test.ts', 'absent'],
+        [fullstackConfig, 'frontend/src/utils/render.ts', 2],
+        [fullstackConfig, 'frontend/src/utils/__tests__/render.test.ts', 'absent'],
+        [fullstackConfig, 'api/src/app.ts', 'absent'],
+        [apiConfig, 'src/app.ts', 'absent'],
+        [libraryConfig, 'src/index.ts', 'absent'],
+    ];
+    for (const [config, file, expected] of cases) {
+        assert.equal(await severityOf(config(), file, 'larry/no-unsanitized-html'), expected, file);
+    }
+});
+
+/** What the HTML-sink rule, as a family resolves it for its browser code, says about `code`. */
+const sinkProblems = async (config, code) => {
+    const eslint = new ESLint({ overrideConfigFile: true, baseConfig: config, cwd: ROOT });
+    const { rules } = await eslint.calculateConfigForFile(`${ROOT}/src/utils/render.ts`);
+    const rule = 'larry/no-unsanitized-html';
+    return new Linter({ configType: 'flat' })
+        .verify(code, [
+            {
+                languageOptions: { parser: ts.parser, sourceType: 'module' },
+                plugins: { larry: { rules: htmlSinkRules } },
+                rules: { [rule]: rules[rule] },
+            },
+        ])
+        .map(({ message }) => message);
+};
+
+test('a sanitizer the project names reaches the rule, called plainly or as a method', async () => {
+    const config = spaConfig({
+        security: { sanitizers: [{ name: 'renderInline', why: 'Escapes before it marks up.' }] },
+    });
+    assert.equal((await sinkProblems(spaConfig(), 'el.innerHTML = renderInline(cell);')).length, 1);
+    assert.deepEqual(await sinkProblems(spaConfig(), 'el.innerHTML = escapeHtml(cell);'), []);
+    assert.deepEqual(await sinkProblems(config, 'el.innerHTML = renderInline(cell);'), []);
+    assert.deepEqual(await sinkProblems(config, 'el.innerHTML = this.renderInline(cell);'), []);
+    assert.equal((await sinkProblems(config, 'el.innerHTML = renderInline(a) + b;')).length, 1);
+});
+
+test('a sanitizer named without a why stops the config from loading', () => {
+    for (const why of [' ', undefined]) {
+        assert.throws(
+            () => spaConfig({ security: { sanitizers: [{ name: 'renderInline', why }] } }),
+            /security\.sanitizers: `renderInline` has no `why`/,
+        );
     }
 });
 

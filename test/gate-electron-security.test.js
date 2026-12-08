@@ -2,7 +2,7 @@
  * The Electron security gate against a temp repository shaped like the three
  * desktop apps: a main process with one window, its navigation and permission
  * handlers, a custom scheme and an IPC shell handler, and a renderer with
- * innerHTML widgets, a v-html binding and a RegExp built from a name.
+ * innerHTML widgets (ESLint's to check), a v-html binding and a RegExp built from a name.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -177,7 +177,7 @@ test('a repository that satisfies every rule passes', (t) => {
 });
 
 test('the counts are what the tree holds', (t) => {
-    assert.deepEqual(run(tree(t)).counts, { windows: 1, schemes: 1, innerHtml: 3, vHtml: 1, regexps: 1 });
+    assert.deepEqual(run(tree(t)).counts, { windows: 1, schemes: 1, vHtml: 1, regexps: 1 });
 });
 
 test('a missing main directory is one problem, not a crash', (t) => {
@@ -536,95 +536,15 @@ test('a literal file URL is not waved through', (t) => {
     assert.ok(has(list, /calls shell\.openExternal/));
 });
 
-// ── 11. HTML sinks ───────────────────────────────────────────────────────────
+// ── HTML sinks ───────────────────────────────────────────────────────────────
 
-for (const [code, name] of [
-    ["document.write('<p>' + x);", 'document.write'],
-    ["document.writeln('<p>');", 'document.writeln'],
-    ["el.outerHTML = '<p></p>';", 'outerHTML ='],
-    ["el.insertAdjacentHTML('beforeend', '<p></p>');", 'insertAdjacentHTML'],
-]) {
-    test(`${name} is banned`, (t) => {
-        assert.ok(has(whats(tree(t, { 'src/renderer/sink.ts': `${code}\n` })), `uses \`${name}\``));
-    });
-}
-
-test('READING outerHTML is not a sink', (t) => {
-    assert.deepEqual(whats(tree(t, { 'src/renderer/read.ts': 'export const html = (el) => el.outerHTML;\n' })), []);
-});
-
-test('comparing innerHTML is not an assignment', (t) => {
-    assert.deepEqual(
-        whats(tree(t, { 'src/renderer/read.ts': "export const empty = (el) => el.innerHTML === '';\n" })),
-        [],
-    );
-});
-
-test('an unescaped interpolation into innerHTML fails', (t) => {
-    const root = tree(t, widgets('${this.escapeHtml(this.fileName)}', '${this.fileName}'));
-    assert.ok(has(whats(root), 'assigns `this.fileName` to innerHTML without escaping'));
-});
-
-test('THE PLAIN CASE: assigning a property to innerHTML fails', (t) => {
-    // The copies only looked inside template literals, so this — the bug in its simplest form — passed.
+test('an unescaped innerHTML is left to ESLint', (t) => {
+    // larry/no-unsanitized-html reads the syntax tree; a second check by text here would only disagree with it.
     const root = tree(t, widgets('btn.innerHTML = playSvg;', 'btn.innerHTML = note.title;'));
-    assert.ok(has(whats(root), 'assigns `note.title` to innerHTML without escaping'));
+    assert.deepEqual(whats(root), []);
 });
 
-test('a concatenation with one unescaped piece fails on that piece', (t) => {
-    const root = tree(t, widgets('btn.innerHTML = playSvg;', "btn.innerHTML = '<b>' + this.escapeHtml(a) + name;"));
-    assert.ok(has(whats(root), 'assigns `name` to innerHTML without escaping'));
-});
-
-test('a let can be reassigned, so it is not trusted', (t) => {
-    const root = tree(t, widgets("const playSvg = '<svg>", "let playSvg = '<svg>"));
-    assert.ok(has(whats(root), 'assigns `playSvg` to innerHTML without escaping'));
-});
-
-test('a const bound to input is followed and fails', (t) => {
-    const root = tree(
-        t,
-        widgets('const playSvg = \'<svg><polygon points="5 3 19 12 5 21"/></svg>\';', 'const playSvg = location.hash;'),
-    );
-    assert.ok(has(whats(root), 'assigns `location.hash` to innerHTML without escaping'));
-});
-
-test('THE SIBLING TRAP: one constant reached through two branches is safe twice', (t) => {
-    // volIcon feeds both muteSvg and volSvg; a shared cycle guard once reported the second.
-    assert.deepEqual(whats(tree(t)), []);
-});
-
-test('a sanitizer the project names passes; the same call without it fails', (t) => {
-    const root = tree(t, widgets('btn.innerHTML = playSvg;', 'btn.innerHTML = this.renderInline(cell);'));
-    assert.ok(has(whats(root), 'assigns `this.renderInline(cell)` to innerHTML without escaping'));
-    assert.deepEqual(whats(root, { sanitizers: [{ name: 'renderInline', why: 'Escapes first.' }] }), []);
-});
-
-test('a sanitizer only vouches for its own output, not for what is appended to it', (t) => {
-    const root = tree(t, widgets('btn.innerHTML = playSvg;', 'btn.innerHTML = DOMPurify.sanitize(a) + b;'));
-    assert.ok(has(whats(root), 'assigns `b` to innerHTML without escaping'));
-});
-
-test('a sanitizer call is only safe as the WHOLE value, not as the start of one', (t) => {
-    const root = tree(t, widgets('btn.innerHTML = playSvg;', "btn.innerHTML = this.escapeHtml(a).replace('x', raw);"));
-    assert.ok(has(whats(root), /assigns `this\.escapeHtml\(a\)\.replace/));
-});
-
-test('a sanitizer with no why fails', (t) => {
-    assert.ok(
-        has(
-            whats(tree(t), { sanitizers: [{ name: 'renderInline', why: ' ' }] }),
-            'sanitizer `renderInline` has no `why`',
-        ),
-    );
-});
-
-test('innerHTML += is an assignment too', (t) => {
-    const root = tree(t, widgets('btn.innerHTML = playSvg;', 'btn.innerHTML += userText;'));
-    assert.ok(has(whats(root), 'assigns `userText` to innerHTML without escaping'));
-});
-
-// ── 12. v-html ───────────────────────────────────────────────────────────────
+// ── 11. v-html ───────────────────────────────────────────────────────────────
 
 test('an unlisted v-html binding fails', (t) => {
     assert.ok(has(whats(tree(t), { vHtml: [] }), /binds `shape\.icon` with v-html, and no entry vouches for it/));
@@ -673,7 +593,7 @@ test('an entry with no why fails', (t) => {
     assert.ok(has(list, 'the v-html entry for `shape.icon` has no `why`'));
 });
 
-// ── 13. RegExp ───────────────────────────────────────────────────────────────
+// ── 12. RegExp ───────────────────────────────────────────────────────────────
 
 test('an unescaped interpolation into a RegExp fails', (t) => {
     const root = tree(
@@ -734,12 +654,12 @@ test('the main process is read for RegExps too', (t) => {
 
 test('test files are not read', (t) => {
     const root = tree(t, {
-        'src/renderer/__tests__/find.test.ts': 'const a = (n) => new RegExp(n);\nel.innerHTML = n;\n',
+        'src/renderer/__tests__/find.test.ts': 'const a = (n) => new RegExp(n);\n',
     });
     assert.deepEqual(whats(root), []);
 });
 
-// ── 14. TLS ──────────────────────────────────────────────────────────────────
+// ── 13. TLS ──────────────────────────────────────────────────────────────────
 
 for (const code of [
     "app.commandLine.appendSwitch('ignore-certificate-errors');",
@@ -782,5 +702,5 @@ test('checkElectronSecurity prints the summary and sets no failing exit code on 
         process.exitCode = exitCode;
     }
     assert.match(lines.join('\n'), /1 window with the process-model invariants/);
-    assert.match(lines.join('\n'), /3 innerHTML assignments escaped, 1 v-html binding vouched for/);
+    assert.match(lines.join('\n'), /bounded, 1 v-html binding vouched for/);
 });

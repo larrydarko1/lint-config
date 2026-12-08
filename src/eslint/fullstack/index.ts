@@ -43,7 +43,7 @@ export {
 } from '../api/ws.ts';
 
 export type FullstackStandardsOptions = {
-    /** See rules/security.ts — `vHtmlAllowed`. */
+    /** See rules/security.ts — `vHtmlAllowed` and `sanitizers`. */
     security?: SecurityOptions;
     /**
      * `consoleAllowed`: files where `console` is the point — the app shell reporting a
@@ -90,7 +90,10 @@ export function fullstackStandards(options: FullstackStandardsOptions = {}): Ful
         const api = apiWorkspaceLayout(layout);
 
         return [
-            ...securityStandards({ code: [...layout.backend, ...sharedCode, ...frontend], vue }, security),
+            ...securityStandards(
+                { code: [...layout.backend, ...sharedCode, ...frontend], vue, browser: frontend, browserTests: TESTS },
+                security,
+            ),
             ...typescriptStandards({
                 source: [...source, 'e2e/**/*.ts'],
                 code: [...source, 'e2e/**/*.ts'],

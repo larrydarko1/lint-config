@@ -181,6 +181,15 @@ test('each option name gets one problem: a rename keeps its own, and root, skip 
     assert.deepEqual(unknownOptionProblems('secrets', { allowlist: [] }), []);
 });
 
+test('an option that moved out of larry.config.ts says where it went', () => {
+    assert.deepEqual(unknownOptionProblems('electron-security', { sanitizers: [] }), [
+        '"electron-security".sanitizers moved to ESLint, which checks the renderer’s HTML sinks now: pass the same list to electronStandards() as `security.sanitizers` in eslint.config.js.',
+    ]);
+    assert.deepEqual(unknownOptionProblems('security-drift', { frontendDirs: ['frontend/src'] }), [
+        '"security-drift".frontendDirs moved to ESLint, which checks the frontend’s HTML sinks now, on the paths fullstackStandards() already has: delete the line.',
+    ]);
+});
+
 test("refactoring's files to leave unread are set from the config, and `skip` is their old name", (t) => {
     const files = { 'scripts/generated.yml': '# TODO: regenerate\n' };
     const withRefactoring = (options) => configFile({ ...LIBRARY, gates: { ...LIBRARY.gates, refactoring: options } });

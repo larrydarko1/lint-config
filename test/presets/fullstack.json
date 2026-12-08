@@ -459,6 +459,9 @@
     "larry/no-native-dialog": [
         { "files": ["frontend/src/App.vue","frontend/src/composables/useClock.ts"], "entry": "error" }
     ],
+    "larry/no-unsanitized-html": [
+        { "files": ["frontend/src/App.vue","frontend/src/composables/useClock.ts"], "entry": ["error",{"sanitizers":[]}] }
+    ],
     "larry/notification-center": [
         { "files": ["frontend/src/App.vue"], "entry": "error" }
     ],

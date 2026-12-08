@@ -9,12 +9,14 @@
  * - `no-tauri-outside-bridge` — on a Tauri webview outside its bridge, see tauri.ts.
  * - `no-sync-io` / `no-floating-disposable` — on an editor extension's source, see vs-extension.ts.
  * - `curly-inline` — on everything, after Prettier, see curly-inline.ts.
+ * - `no-unsanitized-html` — on the code that runs in a page, outside its tests, see html-sinks.ts.
  */
 
 import { AST_NODE_TYPES, type TSESLint, type TSESTree } from '@typescript-eslint/utils';
 
 import { curlyRules } from './curly-inline.ts';
 import { dialogRules } from './dialogs.ts';
+import { htmlSinkRules } from './html-sinks.ts';
 import { iconRules } from './icons.ts';
 import { notificationRules } from './notifications.ts';
 import { tauriRules } from './tauri.ts';
@@ -301,6 +303,7 @@ export const larryPlugin = {
         ...tauriRules,
         ...vsExtensionRules,
         ...curlyRules,
+        ...htmlSinkRules,
     },
 };
 

@@ -205,12 +205,6 @@ export async function startTotp(userId: string): Promise<void> {
 }
 `;
 
-const APP_VUE = `<template><p>{{ message }}</p></template>
-<script setup lang="ts">
-const message = 'hello';
-</script>
-`;
-
 const HELPERS = `export function escapeHtml(value: string): string {
     return value
         .replace(/&/g, '&amp;')
@@ -300,7 +294,6 @@ const FILES = {
     'api/src/services/auth/auth-verification.ts': RESET,
     'api/src/services/auth/login-throttle.ts': THROTTLE,
     'packages/shared/src/config/env.ts': ENV,
-    'frontend/src/App.vue': APP_VUE,
     'docker/nginx.conf': NGINX,
     'k8s/traefik/tls-option.yaml': TLS_OPTION,
     'k8s/traefik/ingress.yaml': INGRESS,
@@ -313,7 +306,6 @@ const OPTIONS = {
     config: 'api/src/lib/config.ts',
     envModule: 'packages/shared/src/config/env.ts',
     backendDirs: ['api/src'],
-    frontendDirs: ['frontend/src'],
     auth: {
         cookieFile: 'api/src/routes/identity/auth.ts',
         tokensFile: 'api/src/services/auth/auth-tokens.ts',
@@ -340,7 +332,6 @@ test('a repo that satisfies every rule reports nothing', (t) => {
 test('the counts say how much was looked at', (t) => {
     const root = tree(t, good());
     const { counts } = run(root);
-    assert.equal(counts.frontend, 1);
     assert.equal(counts.locations, 2);
     assert.equal(counts.throttleCalls, 4);
     assert.ok(counts.backend > 5);
@@ -960,45 +951,7 @@ test('the raw token named inside the hash call is not read as storing it', (t) =
     assert.deepEqual(whats(root), []);
 });
 
-// ─── 18. Raw-HTML sinks ──────────────────────────────────────────────────────
-
-test('an innerHTML assignment in shipped frontend code is reported', (t) => {
-    const root = tree(t, good({ 'frontend/src/Widget.vue': '<script setup>el.innerHTML = props.body;</script>' }));
-    assert.deepEqual(whats(root), ['uses .innerHTML =']);
-});
-
-test('reading innerHTML is not assigning to it', (t) => {
-    const root = tree(t, good({ 'frontend/src/Widget.vue': '<script setup>const html = el.innerHTML;</script>' }));
-    assert.deepEqual(whats(root), []);
-});
-
-test('a comment warning about innerHTML is not a use of it', (t) => {
-    const root = tree(
-        t,
-        good({
-            'frontend/src/Widget.vue':
-                '<script setup>\n// never do el.innerHTML = body\nel.textContent = props.body;\n</script>',
-        }),
-    );
-    assert.deepEqual(whats(root), []);
-});
-
-test('document.write is reported', (t) => {
-    const root = tree(t, good({ 'frontend/src/legacy.ts': 'document.write("<b>hi</b>");' }));
-    assert.deepEqual(whats(root), ['uses document.write(']);
-});
-
-test('a sink in a frontend test file is not scanned', (t) => {
-    const root = tree(t, good({ 'frontend/src/__tests__/widget.test.ts': 'el.innerHTML = "<b>x</b>";' }));
-    assert.deepEqual(whats(root), []);
-});
-
-test('v-html is left to ESLint, which owns it', (t) => {
-    const root = tree(t, good({ 'frontend/src/Widget.vue': '<template><div v-html="body" /></template>' }));
-    assert.deepEqual(whats(root), []);
-});
-
-// ─── 19. Regexes built from input ────────────────────────────────────────────
+// ─── 18. Regexes built from input ────────────────────────────────────────────
 
 test('a regex built from a bare value is reported', (t) => {
     const root = tree(t, good({ 'api/src/lib/search.ts': 'const re = new RegExp(term, "i");' }));
@@ -1043,7 +996,7 @@ test('a regex in a commented-out line is not scanned', (t) => {
     assert.deepEqual(whats(root), []);
 });
 
-// ─── 20. escapeHtml ──────────────────────────────────────────────────────────
+// ─── 19. escapeHtml ──────────────────────────────────────────────────────────
 
 test('an escapeHtml missing one entity is reported', (t) => {
     const root = tree(t, good({ 'api/src/lib/helpers.ts': HELPERS.replace(".replace(/'/g, '&#x27;')", '') }));
@@ -1057,7 +1010,7 @@ test('escapeHtml is not checked when the repo renders no HTML', (t) => {
     assert.deepEqual(whats(root, { auth: { ...OPTIONS.auth, escapeHtmlFile: undefined } }), []);
 });
 
-// ─── 21. Password reset ──────────────────────────────────────────────────────
+// ─── 20. Password reset ──────────────────────────────────────────────────────
 
 test('a reset token stored unhashed is reported', (t) => {
     const root = tree(
@@ -1093,7 +1046,7 @@ test('a reset that does not revoke the sessions is reported', (t) => {
     assert.match(whats(root)[0], /does not revoke the sessions/);
 });
 
-// ─── 22. The reverse proxy ───────────────────────────────────────────────────
+// ─── 21. The reverse proxy ───────────────────────────────────────────────────
 
 test('a location block missing one header is named', (t) => {
     const root = tree(
@@ -1139,7 +1092,7 @@ test('a nested block inside a location does not truncate the header scan', (t) =
     assert.deepEqual(whats(root), []);
 });
 
-// ─── 23. The TLS floor ───────────────────────────────────────────────────────
+// ─── 22. The TLS floor ───────────────────────────────────────────────────────
 
 test('an unpinned TLS floor is reported', (t) => {
     const root = tree(
@@ -1162,7 +1115,7 @@ test('an IngressRoute that never references the TLSOption is reported', (t) => {
     assert.match(whats(root)[0], /does not reference the `app-tls` TLSOption/);
 });
 
-// ─── 24. Unauthenticated mounts ──────────────────────────────────────────────
+// ─── 23. Unauthenticated mounts ──────────────────────────────────────────────
 
 test('a mount outside the open-by-design list is reported', (t) => {
     const root = tree(
@@ -1190,7 +1143,7 @@ test('the mount rule is skipped where auth is applied inside each router', (t) =
     assert.deepEqual(whats(root), []);
 });
 
-// ─── 25. Unauthenticated file routes ─────────────────────────────────────────
+// ─── 24. Unauthenticated file routes ─────────────────────────────────────────
 
 const FILE_ROUTE = { file: 'api/src/routes/asset/logos.ts', why: 'Logos load through <img>, which carries no token.' };
 

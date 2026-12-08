@@ -21,7 +21,7 @@ export { functionContractsPlugin } from '../rules/function-contracts.ts';
 export type BaseStandardsOptions = {
     /** Modules a tool loads by their default export: a runner's config, an entry point a host requires. */
     defaultExportAllowed?: string[];
-    /** See rules/security.ts — `vHtmlAllowed`, for a project that sets `vue: true`. */
+    /** See rules/security.ts — `vHtmlAllowed`, for a project that sets `vue: true`, and `sanitizers`. */
     security?: SecurityOptions;
     /** See rules/refactoring.ts — `markerFiles`. */
     refactoring?: RefactoringOptions;
@@ -34,7 +34,7 @@ export function baseStandards(options: BaseStandardsOptions = {}): FamilyStandar
         const code = [...paths.source, ...paths.tests];
 
         return [
-            ...securityStandards({ code, vue: paths.vue }, security),
+            ...securityStandards({ code, vue: paths.vue, browser: paths.browser, browserTests: paths.tests }, security),
             ...typescriptStandards({
                 source: paths.source,
                 // `explicit-module-boundary-types` needs types to read, so only what a tsconfig covers.
