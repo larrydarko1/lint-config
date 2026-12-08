@@ -9,7 +9,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { CONFIG_FILES } from '../config.ts';
-import { APP_FAMILIES, FRONTENDS, isAppFamily, isFrontend } from '../eslint/frontend.ts';
+import { frameworkOf } from '../eslint/frontend.ts';
 import { FAMILIES, isFamily, type PresetName } from '../eslint/presets.ts';
 import { isRecord } from '../gates/lib/json.ts';
 import { FAMILY_NODE_MAJOR, NEWEST_LTS, NODE_MAJORS, PREVIOUS_LTS, isNodeMajor } from '../gates/lib/node-major.ts';
@@ -93,17 +93,8 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
             `a base project names the Node major it is written for: nodeMajor: ${NODE_MAJORS.join(' or ')}${nodeMajor === undefined ? '' : `, not ${JSON.stringify(nodeMajor)}`}. ${NEWEST_LTS}, the newest LTS, unless it is a package: then ${PREVIOUS_LTS}, so its consumers get a year to move.`,
         );
     }
-    const app = isAppFamily(family);
-    const framework = !app ? null : frontend === undefined ? 'vue' : isFrontend(frontend) ? frontend : undefined;
-    if (!app && frontend !== undefined) {
-        problems.push(
-            `frontend is for a family that ships one: ${APP_FAMILIES.join(', ')}. A ${family} project has none: remove the line.`,
-        );
-    } else if (framework === undefined) {
-        problems.push(
-            `frontend is ${FRONTENDS.map((name) => `'${name}'`).join(' or ')}, not ${JSON.stringify(frontend)}: the framework eslint.config.js gives larry().`,
-        );
-    }
+    const stated = frameworkOf(family, frontend);
+    if ('problem' in stated) problems.push(stated.problem);
     const options = new Map<GateName, Record<string, unknown>>();
     const skipped = new Map<GateName, string>();
 
@@ -127,8 +118,8 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
         }
     }
 
-    if (problems.length > 0 || !isVersioning(scheme) || typeof major !== 'number' || framework === undefined) {
+    if (problems.length > 0 || !isVersioning(scheme) || typeof major !== 'number' || 'problem' in stated) {
         throw new Error(`${file}:\n${problems.map((p) => `  • ${p}`).join('\n')}`);
     }
-    return { family, versioning: scheme, nodeMajor: major, frontend: framework, options, skipped };
+    return { family, versioning: scheme, nodeMajor: major, frontend: stated.frontend, options, skipped };
 }

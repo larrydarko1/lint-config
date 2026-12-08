@@ -77,7 +77,6 @@ export function scaffoldFiles(scaffold: Scaffold): Record<string, string> {
                 ? ['    // Workspaces other than frontend, api, worker and packages/shared are named in `workspaces`.']
                 : []),
             ...(scaffold.basePaths === undefined ? [] : pathsOption(scaffold.basePaths)),
-            ...(frontend === 'react' ? ["    frontend: 'react',"] : []),
             `    standards: ${standardsName(family)}(),`,
             '});',
         ),

@@ -49,7 +49,7 @@ type BaseChoices<TFamily extends PresetName> = TFamily extends 'base'
 /** Only a family that ships a frontend has a framework to name. */
 type AppChoices<TFamily extends PresetName> = TFamily extends AppFamily
     ? {
-          /** The framework the frontend is built with, `vue` when left out: the one eslint.config.js gives `larry()`. */
+          /** The framework the frontend is built with, `vue` when left out. ESLint's `larry()` reads it from here too, so write it as a string. */
           frontend?: Frontend;
       }
     : {

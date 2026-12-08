@@ -429,11 +429,11 @@ test('a full-stack project scans its workspaces', (t) => {
     assert.match(read(root, 'larry.config.ts'), /'code-style': \{ scan: \['web', 'api'\] \}/);
 });
 
-test('an app that depends on React names it in both configs, and duplication reads its .tsx', (t) => {
+test('an app that depends on React names it in larry.config.ts, where ESLint reads it, and duplication reads its .tsx', (t) => {
     const react = { name: 'app', type: 'module', dependencies: { 'react': '^19.2.0', 'react-dom': '^19.2.0' } };
     const spa = repo(t, { 'package.json': JSON.stringify(react), 'src/main.tsx': 'export {};\n' });
     assert.equal(larry(spa, 'init', 'spa', '--distribution', 'closed').code, 0);
-    assert.match(read(spa, 'eslint.config.js'), /^ {4}frontend: 'react',$/m);
+    assert.doesNotMatch(read(spa, 'eslint.config.js'), /frontend/);
     assert.match(read(spa, 'larry.config.ts'), /^ {4}frontend: 'react',$/m);
     assert.match(read(spa, 'larry.config.ts'), /ceilings: \{ typescript: 2, tsx: 2 \}/);
     assert.deepEqual(JSON.parse(read(spa, '.jscpd.json')).format, ['typescript', 'tsx']);

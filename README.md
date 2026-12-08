@@ -644,7 +644,6 @@ quietly find no tsconfig.
 | `workspaces`       | the four     | full-stack only: which workspace plays which role                                                   |
 | `layout`           | the family's | every family but full-stack and base: where each role lives                                         |
 | `paths`            | the preset's | override `source`, `tests`, `browser`, `node`, `ignores`, …; for `base`, **required**               |
-| `frontend`         | `'vue'`      | the app's framework, `'vue'` or `'react'`; only for `electron`, `fullstack`, `spa`, `tauri`         |
 | `vue`              | `true`       | load the Vue plugin and parse `.vue` files; `false` for React and for the families with no frontend |
 | `importExtensions` | `false`      | enforce import specifiers; `{ nodeRun }` for folders Node runs directly                             |
 | `testProject`      | none         | a dedicated tsconfig for tests, such as `./tsconfig.test.json`                                      |
@@ -652,6 +651,12 @@ quietly find no tsconfig.
 | `rules`            | `{}`         | extra rules on typed source                                                                         |
 | `standards`        | `[]`         | the family's standards blocks                                                                       |
 | `overrides`        | `[]`         | the project's own blocks, appended last before Prettier                                             |
+
+**The framework comes from `larry.config.ts`**, where `larry check` reads it too (see
+[Frontend](#frontend)), so a project names it once. ESLint builds its config without running
+that file, so `larry()` parses it and reads `frontend` as written: a string in the object
+`defineConfig` is given. A value it cannot read that way, from a variable or a spread, fails the
+config rather than linting a React app as Vue.
 
 **`frontend: 'react'`** keeps every rule that isn't Vue's own: the HTML sinks, native dialogs,
 `notify` from `@/hooks/ui/useNotifications`, catch reports, `notify.error` translated at the call,
@@ -1134,8 +1139,9 @@ to `package-json`, so the gate run from a script of its own takes it as an optio
 
 ### Frontend
 
-**An app names the framework its frontend is built with**, the same value its `eslint.config.js`
-gives `larry()`. Vue is the default, so a Vue app leaves the line out:
+**An app names the framework its frontend is built with**, here and nowhere else: ESLint's
+`larry()` reads it from this file too, so write it as a string. Vue is the default, so a Vue app
+leaves the line out:
 
 ```ts
 export default defineConfig({
@@ -1147,7 +1153,7 @@ export default defineConfig({
 
 Only the families that ship a frontend take it: `electron`, `fullstack`, `spa` and `tauri`. On any
 other family it is a type error in the editor, and `larry check` refuses it, as it refuses a
-framework other than `'vue'` or `'react'`. `larry init` writes `frontend: 'react'` in both configs
+framework other than `'vue'` or `'react'`. `larry init` writes `frontend: 'react'`
 when package.json depends on `react` (a full-stack app's, or its frontend workspace's), and points
 `duplication` at `.tsx` rather than `.vue`.
 

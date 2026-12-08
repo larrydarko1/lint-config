@@ -152,10 +152,7 @@ test('a base config names its versioning and Node major, and no other family may
 test('an app names its frontend, the framework must be one larry knows, and a family without a frontend names none', (t) => {
     const unknown = larry(repo(t, configFile({ family: 'spa', frontend: 'svelte', gates: {} })), 'check');
     assert.equal(unknown.code, 2);
-    assert.match(
-        unknown.err,
-        /frontend is 'vue' or 'react', not "svelte": the framework eslint\.config\.js gives larry\(\)\./,
-    );
+    assert.match(unknown.err, /frontend is 'vue' or 'react', not "svelte"\./);
 
     const library = larry(repo(t, configFile({ ...LIBRARY, frontend: 'react' })), 'check');
     assert.equal(library.code, 2);

@@ -1,10 +1,14 @@
 /**
- * `larry({ frontend })`: the framework an app's frontend is built with. What is worth
- * testing is that a React app keeps every rule that is not Vue's own, gets none that are,
- * and that a value the family cannot take fails the config instead of linting as Vue.
+ * `frontend` in larry.config.ts, as `larry()` reads it: the framework an app's frontend is
+ * built with. What is worth testing is that a React app keeps every rule that is not Vue's
+ * own, gets none that are, and that a value the family cannot take, or one ESLint cannot
+ * read without running the file, fails the config instead of linting as Vue.
  */
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { ESLint, Linter } from 'eslint';
 import ts from 'typescript-eslint';
 
@@ -18,9 +22,22 @@ import { NAMING_CONVENTION, REACT_NAMING_CONVENTION } from '../src/eslint/rules/
 
 const ROOT = '/tmp/lint-config-frontend-test';
 
-const resolve = async (config, file) => {
-    const eslint = new ESLint({ overrideConfigFile: true, baseConfig: config, cwd: ROOT });
-    return eslint.calculateConfigForFile(`${ROOT}/${file}`);
+const roots = [];
+after(() => roots.forEach((root) => rmSync(root, { recursive: true, force: true })));
+
+/** A project root whose larry.config.ts holds `config`, the file's whole text. */
+const rootWith = (config) => {
+    const root = mkdtempSync(path.join(tmpdir(), 'lint-config-frontend-'));
+    roots.push(root);
+    writeFileSync(path.join(root, 'larry.config.ts'), config);
+    return root;
+};
+
+const REACT_ROOT = rootWith("export default { frontend: 'react' };\n");
+
+const resolve = async (config, file, root = ROOT) => {
+    const eslint = new ESLint({ overrideConfigFile: true, baseConfig: config, cwd: root });
+    return eslint.calculateConfigForFile(`${root}/${file}`);
 };
 
 /** Each app family as a React app, with a component and a component test where the family keeps them. */
@@ -31,11 +48,12 @@ const REACT_APPS = [
     ['tauri', tauriStandards, 'src/components/Card.tsx', 'tests/components/Card.test.tsx'],
 ];
 
-const reactConfig = (preset, standards) => larry({ preset, rootDir: ROOT, frontend: 'react', standards: standards() });
+const reactConfig = (preset, standards) => larry({ preset, rootDir: REACT_ROOT, standards: standards() });
+const resolveReact = (config, file) => resolve(config, file, REACT_ROOT);
 
 test('a React app keeps the app rules, with the notification module among its hooks', async () => {
     for (const [preset, standards, component] of REACT_APPS) {
-        const { rules } = await resolve(reactConfig(preset, standards), component);
+        const { rules } = await resolveReact(reactConfig(preset, standards), component);
         for (const rule of ['larry/no-native-dialog', 'larry/catch-reports', 'larry/notify-translated']) {
             assert.equal(rules[rule]?.[0], 2, `${preset} ${rule}`);
         }
@@ -46,7 +64,7 @@ test('a React app keeps the app rules, with the notification module among its ho
 test('a React app gets no Vue or vue-i18n rule, in its code or its tests', async () => {
     for (const [preset, standards, component, componentTest] of REACT_APPS) {
         for (const file of [component, componentTest]) {
-            const { rules } = await resolve(reactConfig(preset, standards), file);
+            const { rules } = await resolveReact(reactConfig(preset, standards), file);
             // Prettier's config switches the Vue formatting rules off by name; only a rule that is on counts.
             const vueRules = Object.entries(rules)
                 .filter(([rule, [severity]]) => severity > 0 && /^(?:vue|@intlify\/vue-i18n|a11y)\//.test(rule))
@@ -66,11 +84,49 @@ test('a Vue app is the default, and keeps its notification module among its comp
 
 test('a frontend is refused where the family has none, or the framework is unknown', () => {
     assert.throws(
-        () => larry({ preset: 'api', rootDir: ROOT, frontend: 'react', standards: apiStandards() }),
-        /the 'api' preset has no frontend/,
+        () => larry({ preset: 'api', rootDir: REACT_ROOT, standards: apiStandards() }),
+        /^Error: larry\.config\.ts: frontend is for a family that ships one: .* A api project has none/,
     );
-    assert.throws(() => larry({ preset: 'spa', rootDir: ROOT, frontend: 'svelte' }), /'vue' or 'react', not "svelte"/);
-    assert.throws(() => larry({ preset: 'spa', rootDir: ROOT, frontend: 'react', vue: true }), /a React app has none/);
+    const svelte = rootWith("export default { frontend: 'svelte' };\n");
+    assert.throws(() => larry({ preset: 'spa', rootDir: svelte }), /'vue' or 'react', not "svelte"/);
+    assert.throws(() => larry({ preset: 'spa', rootDir: REACT_ROOT, vue: true }), /a React app has none/);
+});
+
+test('the framework is read through defineConfig, satisfies and a const, as a config is written', async () => {
+    const root = rootWith(
+        [
+            "import { defineConfig } from '@larrydarko/lint-config/config';",
+            '',
+            "const config = defineConfig({ family: 'spa', 'frontend': 'react', gates: {} });",
+            '',
+            'export default (config satisfies object);',
+        ].join('\n'),
+    );
+    const { rules } = await resolve(
+        larry({ preset: 'spa', rootDir: root, standards: spaStandards() }),
+        'src/x.ts',
+        root,
+    );
+    assert.deepEqual(rules['larry/notify-usage'], [2, { folder: 'hooks' }]);
+});
+
+test('a framework ESLint cannot read without running the config fails, rather than linting as Vue', () => {
+    const unreadable = [
+        "const framework = 'react';\nexport default { frontend: framework };\n",
+        "const frontend = 'react';\nexport default { frontend };\n",
+        "const shared = { frontend: 'react' };\nexport default { ...shared };\n",
+    ];
+    for (const config of unreadable) {
+        assert.throws(
+            () => larry({ preset: 'spa', rootDir: rootWith(config) }),
+            /larry\.config\.ts: write `frontend` as a string in the object itself/,
+            config,
+        );
+    }
+    assert.throws(
+        () => larry({ preset: 'spa', rootDir: rootWith('export default makeConfig;\n') }),
+        /must default-export defineConfig\(\{ … \}\) with the object written inside/,
+    );
 });
 
 /** A route's lazy component and a mocked module's component: React's API names both. */
@@ -96,9 +152,9 @@ const namingProblems = (entry) =>
 test('a React app may name a property that holds a component in PascalCase, and a Vue app may not', async () => {
     assert.deepEqual(namingProblems(REACT_NAMING_CONVENTION), []);
     assert.equal(namingProblems(NAMING_CONVENTION).length, 2);
-    const naming = async (config) =>
-        (await resolve(config, 'src/router.tsx')).rules['@typescript-eslint/naming-convention'].slice(1);
-    assert.deepEqual(await naming(reactConfig('spa', spaStandards)), REACT_NAMING_CONVENTION.slice(1));
+    const naming = async (config, root) =>
+        (await resolve(config, 'src/router.tsx', root)).rules['@typescript-eslint/naming-convention'].slice(1);
+    assert.deepEqual(await naming(reactConfig('spa', spaStandards), REACT_ROOT), REACT_NAMING_CONVENTION.slice(1));
     assert.deepEqual(
         await naming(larry({ preset: 'spa', rootDir: ROOT, standards: spaStandards() })),
         NAMING_CONVENTION.slice(1),

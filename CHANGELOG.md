@@ -72,8 +72,10 @@ Run each step, then `npm run ci:check` at the end.
   Before, a stale override stayed until someone happened to check, still forcing its version.
 - `security.sanitizers` in every standards function with a frontend: the functions whose output may
   reach an HTML sink, each with the reason it is safe.
-- `larry({ frontend: 'react' })`, for an app built with React in the `electron`, `fullstack`, `spa`
-  or `tauri` family. It keeps every rule that isn't Vue's own, expects `notify` from
+- `frontend: 'react'` in `larry.config.ts`, for an app built with React in the `electron`,
+  `fullstack`, `spa` or `tauri` family. ESLint's `larry()` reads it from there, written as a string,
+  and `larry check` gives it to the gates that read the frontend, so a project names its framework
+  once. ESLint keeps every rule that isn't Vue's own, expects `notify` from
   `@/hooks/ui/useNotifications`, drops the Vue and vue-i18n rules, and lets a property holding a
   component be PascalCase. Only a React SPA has been linted with it so far. `larry/notify-usage`
   takes the folder as `{ folder: 'hooks' }`, and the store and toast library bans name the React
@@ -85,10 +87,9 @@ Run each step, then `npm run ci:check` at the end.
   (a `.test.tsx` is a suite), `duplication`'s exported types, and the frontend checks of
   `error-handling`, `ws-standards` and `api-standards`. Before, they read `.ts` and `.vue` only,
   so a React component passed them unread.
-- `frontend` in `larry.config.ts`, for an app family: `'vue'`, the default, or `'react'`, the
-  framework `eslint.config.js` gives `larry()`. `larry check` gives it to the gates that read the
-  frontend, and refuses it on a family without one. `larry init` writes it for an app that depends
-  on `react`, and has `duplication` read `.tsx` instead of `.vue`.
+- `larry check` and `larry()` refuse a `frontend` on a family without one, or other than `'vue'`
+  (the default) or `'react'`. `larry init` writes it for an app that depends on `react`, and has
+  `duplication` read `.tsx` instead of `.vue`.
 - The `i18n` gate reads a React app's react-i18next setup: `i18next.init` sets
   `interpolation: { escapeValue: false }`, `fallbackLng` and `supportedLngs`, and `ci:check` runs
   i18next-cli's `extract --ci --dry-run` and `lint`, with `checkTranslationPlaceholders: 'error'`
