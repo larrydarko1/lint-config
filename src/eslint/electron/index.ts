@@ -53,7 +53,7 @@ export function electronStandards(options: ElectronStandardsOptions = {}): Famil
         const testFiles = [...tests, '**/*.test.ts', '**/*.spec.ts'];
 
         return [
-            ...securityStandards({ code: source, vue, browser: renderer, browserTests: testFiles }, security),
+            ...securityStandards({ code: source, vue, browser: renderer, tests: testFiles }, security),
             ...loggingStandards(source),
             ...errorHandlingStandards([`${layout.main}/**/*.ts`, `${layout.preload}/**/*.ts`]),
             ...typescriptStandards({ source, code: [...source, ...tests], defaultExportAllowed: [] }),

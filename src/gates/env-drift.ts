@@ -239,7 +239,7 @@ export function inspectEnvDrift(input: EnvDriftInput): EnvDriftInspection {
             continue;
         }
         for (const group of groups) {
-            if (new RegExp(String.raw`^ {4}${group}\b`, 'm').test(body)) continue;
+            if (new RegExp(String.raw`^ {4}${RegExp.escape(group)}\b`, 'm').test(body)) continue;
             fail(
                 rel,
                 `does not export config.${group}`,

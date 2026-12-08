@@ -22,7 +22,7 @@ export type RouteLabel = {
  */
 export function routeLabelProblems(source: string, { file, fn: name, lookup = 'routeOf' }: RouteLabel): GateFailure[] {
     const { problems, fail } = collectFailures();
-    const fn = new RegExp(String.raw`function ${name}\([\s\S]*?\n\}`).exec(source)?.[0];
+    const fn = new RegExp(String.raw`function ${RegExp.escape(name)}\([\s\S]*?\n\}`).exec(source)?.[0];
 
     if (fn === undefined) {
         fail(

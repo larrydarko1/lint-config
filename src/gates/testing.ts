@@ -5,7 +5,8 @@
  *      where `otherRunners` names the runner that finds them.
  *   2. A `.spec` file belongs to the E2E runner.
  *   3. E2E lives where `e2e` says, or nowhere; a Playwright config only once a spec exists.
- *   4. Coverage thresholds only rise; every exclude has a reason.
+ *   4. Coverage thresholds only rise; every exclude has a reason; a reporter writes the
+ *      summary rule 5 reads.
  *   5. No file at 0% (needs `coverage/coverage-summary.json`; skipped and said so without it).
  *   6. Suite hygiene: no `.only`/`.skip`, no commented-out cases, no duplicate titles.
  *   7. No transport patching, and (with `apiClient`) no suite replacing an
@@ -15,11 +16,14 @@
  *  10. The E2E run fails on a server error (opt-in: `serverErrors`): the fixtures
  *      record every 5xx with the API's log, the teardown reads the log for every
  *      error, the config wires both, and every spec takes `test` from the fixtures.
+ *  11. A request no MSW handler answers fails its test: the file that makes the server
+ *      starts it with `'error'`, collects `request:unhandled`, and throws from `afterEach`.
  * Not checked: test quality, assertion presence, what to write next.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { inspectCoverageConfig, type CoverageThresholds } from './lib/coverage-config.ts';
 import {
     e2eSummary,
     inspectE2eLayout,
@@ -29,10 +33,12 @@ import {
 } from './lib/e2e.ts';
 import { repoFiles } from './lib/files.ts';
 import { recordAt, toRecord } from './lib/json.ts';
+import { inspectMockServers, replacedClient } from './lib/mock-server.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, plural, type GateFailure } from './lib/report.ts';
-import { callSites, splitTopLevel } from './lib/source.ts';
 import { stripComments } from './lib/strip-comments.ts';
+
+export { replacedClient } from './lib/mock-server.ts';
 
 export type TestingOptions = {
     root?: string;
@@ -76,13 +82,6 @@ type TestLayout =
           areas?: string[];
       };
 
-type CoverageThresholds = {
-    statements: number;
-    branches: number;
-    functions: number;
-    lines: number;
-};
-
 type DomEnvironment = {
     /** The environment the standard names, e.g. `jsdom`. */
     name: string;
@@ -107,6 +106,8 @@ type TestingInspection = {
     /** Files in it with no covered statement at all. */
     uncovered: number;
     haveCoverage: boolean;
+    /** Files that make an MSW server. */
+    mockServers: number;
 };
 
 type HygieneRule = {
@@ -143,37 +144,6 @@ const PATCHED_TRANSPORT =
     /vi\.mock\(\s*['"](?:axios|node-fetch|cross-fetch)['"]|(?:global|globalThis)\.fetch\s*=|stubGlobal\(\s*['"]fetch['"]/;
 
 const VM_ACCESS = /\.vm\.[a-zA-Z_][a-zA-Z0-9_]*/;
-
-/**
- * Where a suite replaces one of `client.exports`: a `vi.mock`/`vi.doMock` of the
- * module with no factory (which replaces every export) or with one that hands
- * back a property of that name, or a `vi.spyOn` on it. Replacing the module's
- * other exports, around the real request path, is fine.
- */
-export function replacedClient(
-    source: string,
-    client: { module: string; exports: string[] },
-): { line: number; name: string }[] {
-    const module = client.module.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-    const lineOf = (index: number): number => source.slice(0, index).split('\n').length;
-    const found: { line: number; name: string }[] = [];
-    const mocks = [...callSites(source, 'vi.mock('), ...callSites(source, 'vi.doMock(')];
-    for (const site of mocks) {
-        const [target = '', factory = ''] = splitTopLevel(site.args, ',').map((arg) => arg.trim());
-        if (!new RegExp(`^['"\`]${module}['"\`]$`).test(target)) continue;
-        for (const name of client.exports) {
-            // No factory automocks every export; otherwise `name: …`, or the shorthand `{ name }` / `{ …, name }`.
-            const own = new RegExp(`(?:^|[^\\w$.])${name}\\s*(?::|,|\\})`);
-            if (factory === '' || own.test(factory)) found.push({ line: lineOf(site.index), name });
-        }
-    }
-    for (const site of callSites(source, 'vi.spyOn(')) {
-        const [, method = ''] = splitTopLevel(site.args, ',').map((arg) => arg.trim());
-        const name = client.exports.find((candidate) => new RegExp(`^['"\`]${candidate}['"\`]$`).test(method));
-        if (name !== undefined) found.push({ line: lineOf(site.index), name });
-    }
-    return found.sort((a, b) => a.line - b.line);
-}
 
 /** Duplicate case titles within one `describe`. `it.each` titles are skipped (they expand at run time). */
 export function duplicateTitles(source: string): { title: string; count: number }[] {
@@ -297,58 +267,7 @@ export function inspectTesting(input: TestingInput): TestingInspection {
     inspectE2eLayout(e2e, { files, specs }, { read, exists, fail });
 
     // ── 4. The coverage config, ratcheted ───────────────────────────────────
-    const configSrc = read(config);
-    const thresholdBlock = /thresholds:\s*\{([^}]*)\}/.exec(configSrc);
-    if (thresholdBlock === null) {
-        fail(
-            config,
-            'no `thresholds` block found in the coverage config',
-            'Either it was removed — in which case coverage no longer fails anything — or it was reshaped and this gate can no longer read it. Both need a human.',
-        );
-    } else {
-        for (const [metric, floor] of Object.entries(thresholds)) {
-            const found = new RegExp(`${metric}:\\s*(\\d+)`).exec(thresholdBlock[1] ?? '');
-            if (found === null) {
-                fail(
-                    config,
-                    `no \`${metric}\` threshold`,
-                    'All four metrics carry a floor; branches is the honest one.',
-                );
-            } else if (Number(found[1]) < floor) {
-                fail(
-                    config,
-                    `\`${metric}\` threshold lowered to ${found[1]} (floor is ${floor})`,
-                    'Coverage ratchets one way. Lowering the number does not fix the gap, it deletes the record of it — write the test, then raise `thresholds` in this gate to match.',
-                );
-            }
-        }
-    }
-
-    const excludeBlock = /exclude:\s*\[([\s\S]*?)\]/.exec(configSrc);
-    const allowed = Object.keys(excludes);
-    if (excludeBlock === null) {
-        fail(config, 'no coverage `exclude` list found', 'This gate can no longer tell whether the list has grown.');
-    } else {
-        const listed = [...(excludeBlock[1] ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1] ?? '');
-        for (const entry of listed) {
-            if (!allowed.includes(entry)) {
-                fail(
-                    config,
-                    `new coverage exclude \`${entry}\``,
-                    'A file at 0% is the signal to write the missing test, not to add another exclude. If this one genuinely has no testable runtime, add it to `excludes` in this gate with the reason — one sentence, written once, instead of a list nobody reviews.',
-                );
-            }
-        }
-        for (const entry of allowed) {
-            if (!listed.includes(entry)) {
-                fail(
-                    config,
-                    `\`${entry}\` is no longer excluded from coverage`,
-                    'Good news, probably — remove it from `excludes` in this gate so the two lists stay in step.',
-                );
-            }
-        }
-    }
+    inspectCoverageConfig({ config, thresholds, excludes }, { read, fail });
 
     // ── 5. Nothing at 0% (needs a coverage report) ──────────────────────────
     let measured = 0;
@@ -440,10 +359,8 @@ export function inspectTesting(input: TestingInput): TestingInspection {
         const { name, config: envConfig, project } = domEnvironment;
         const envSrc = read(envConfig);
         // Works for a named project's block and for a single-project config alike.
-        const found =
-            project === undefined
-                ? /environment:\s*'([\w-]+)'/.exec(envSrc)
-                : new RegExp(`name:\\s*'${project}',[\\s\\S]{0,200}?environment:\\s*'([\\w-]+)'`).exec(envSrc);
+        const projectBlock = project === undefined ? '' : `name:\\s*'${RegExp.escape(project)}',[\\s\\S]{0,200}?`;
+        const found = new RegExp(`${projectBlock}environment:\\s*'([\\w-]+)'`).exec(envSrc);
         const where = project === undefined ? 'tests' : `${project} tests`;
         if (found === null) {
             fail(
@@ -474,6 +391,9 @@ export function inspectTesting(input: TestingInput): TestingInspection {
     // ── 10. A server error fails the E2E run ────────────────────────────────
     if (serverErrors !== undefined) inspectServerErrors(serverErrors, e2e, specs, { read, exists, fail });
 
+    // ── 11. A request no handler answers fails its test ─────────────────────
+    const mockServers = inspectMockServers(files, { read, fail });
+
     return {
         problems,
         suites: placed.length,
@@ -482,6 +402,7 @@ export function inspectTesting(input: TestingInput): TestingInspection {
         measured,
         uncovered,
         haveCoverage,
+        mockServers,
     };
 }
 
@@ -489,7 +410,7 @@ export function checkTesting(options: TestingOptions): void {
     const { root = REPO_ROOT, ...rest } = options;
 
     const report = createGateReport({ name: 'Testing' });
-    const { problems, suites, otherSuites, specs, measured, uncovered, haveCoverage } = inspectTesting({
+    const { problems, suites, otherSuites, specs, measured, uncovered, haveCoverage, mockServers } = inspectTesting({
         root,
         ...rest,
     });
@@ -512,7 +433,11 @@ export function checkTesting(options: TestingOptions): void {
                 apiClient === undefined
                     ? ''
                     : `, no suite replacing the API client's ${apiClient.exports.map((name) => `\`${name}\``).join('/')}`
-            }${serverErrors === undefined ? '' : ', every spec held to the server-error tripwire'}.${
+            }${serverErrors === undefined ? '' : ', every spec held to the server-error tripwire'}${
+                mockServers === 0
+                    ? ''
+                    : `, ${plural(mockServers, 'MSW server')} failing the test on a request no handler answers`
+            }.${
                 haveCoverage
                     ? `\n  Coverage report: ${plural(measured, 'file')} measured, ${uncovered} at 0%.`
                     : '\n  Coverage report: not present — the 0%-file check was SKIPPED. Run the coverage script first to include it.'

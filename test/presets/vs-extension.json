@@ -369,6 +369,9 @@
     "larry/no-sync-io": [
         { "files": ["src/extension.ts","src/lib/runner.ts","src/vscode/commands.ts"], "entry": "error" }
     ],
+    "larry/no-unescaped-regexp": [
+        { "files": ["src/extension.ts","src/lib/runner.ts","src/vscode/commands.ts","scripts/build.ts"], "entry": "error" }
+    ],
     "max-depth": [
         { "files": ["src/extension.ts","src/lib/runner.ts","src/vscode/commands.ts"], "entry": ["error",3] },
         { "files": ["tests/lib/runner.test.ts","e2e/activation.spec.ts","scripts/build.ts"], "entry": ["error",4] }

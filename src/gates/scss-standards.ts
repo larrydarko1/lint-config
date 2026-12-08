@@ -148,7 +148,7 @@ export function inspectScssStandards({
 
     // ── 2. The entry @uses every emitting module ────────────────────────────
     for (const { module, why } of emitters) {
-        if (!new RegExp(String.raw`@use\s+['"][^'"]*${module}['"]`).test(entrySrc)) {
+        if (!new RegExp(String.raw`@use\s+['"][^'"]*${RegExp.escape(module)}['"]`).test(entrySrc)) {
             fail(entryPath, `does not \`@use\` ${module}`, why);
         }
     }
@@ -257,7 +257,7 @@ export function inspectScssStandards({
                 'Only _variables.scss is safe to prepend to every SFC, because it only declares. Inject the folder and Sass loads index.scss, which emits every global rule once per component.',
             );
         }
-        if (!new RegExp(String.raw`@use\s+['"]${escapeRe(injectedSpecifier)}['"]\s+as\s+\*`).test(configSrc)) {
+        if (!new RegExp(String.raw`@use\s+['"]${RegExp.escape(injectedSpecifier)}['"]\s+as\s+\*`).test(configSrc)) {
             fail(
                 viteConfig,
                 `additionalData does not inject \`@use '${injectedSpecifier}' as *\``,
@@ -279,7 +279,7 @@ export function inspectScssStandards({
     const sfcs = styleFiles.filter((rel) => rel.endsWith('.vue'));
 
     const stray = sfcs.filter((rel) =>
-        new RegExp(String.raw`@use\s+['"]${escapeRe(injectedSpecifier)}`).test(read(rel)),
+        new RegExp(String.raw`@use\s+['"]${RegExp.escape(injectedSpecifier)}`).test(read(rel)),
     );
     if (stray.length > 0) {
         for (const rel of stray) {
@@ -506,8 +506,4 @@ function describe(themes: ThemeSource, name: string): string {
         return themes.selector === 'data-theme' ? `\`[data-theme='${name}']\`` : `\`#app.${name}\``;
     }
     return `\`$${name}\``;
-}
-
-function escapeRe(literal: string): string {
-    return literal.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 }

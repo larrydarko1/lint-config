@@ -345,6 +345,32 @@ test('an extension builds into out/, ships an allowlist, and names its entry to 
     assert.ok(!fs.existsSync(path.join(root, '.stylelintrc.mjs')), 'an extension has no styles of its own');
 });
 
+test('package.json is written in the order the package-json gate holds it to, whatever order it came in', (t) => {
+    // A scaffolder's template: `private` second, which the gate's order puts after `engines`.
+    const template = {
+        name: 'app',
+        private: true,
+        version: '0.0.0',
+        type: 'module',
+        customField: true,
+        scripts: { dev: 'vite' },
+        devDependencies: { vite: '^8.0.0' },
+    };
+    const root = repo(t, { 'package.json': JSON.stringify(template, null, 2) });
+    const result = larry(root, 'init', 'spa', '--distribution=closed');
+    assert.equal(result.code, 0, result.err);
+    assert.deepEqual(Object.keys(JSON.parse(read(root, 'package.json'))), [
+        'name',
+        'version',
+        'type',
+        'scripts',
+        'devDependencies',
+        'engines',
+        'private',
+        'customField',
+    ]);
+});
+
 test("CI installs the project's Node major: the family's, or the one a base project's engines.node names", (t) => {
     const nodeOf = (root) => /node-version: (\d+)/.exec(read(root, '.github/workflows/ci.yml'))?.[1];
     const enginesOf = (root) => JSON.parse(read(root, 'package.json')).engines;

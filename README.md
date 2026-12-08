@@ -75,11 +75,13 @@ it is above. Stopping at a question writes nothing and exits 130.
 `larry.config.ts`, a CI workflow that `pipeline` accepts, `.jscpd.json`, `.prettierignore`, a
 `.gitignore` and a `CHANGELOG.md` whose intro names the project's version scheme, with only
 `[Unreleased]`. It adds the `prepare`, `lint`, `format:check`, `check` and `ci:check` scripts, and
-`engines.node` at the project's Node major (see [Node major](#node-major)). `ci:check` and the
-workflow also run `typecheck` and `test` when the project has those scripts. A file or script that
-already exists is left as it is, so running init again only fills in what is missing, and it is safe
-in a project that is partly set up. It never sets `"type": "module"`, because that changes how every
-`.js` file loads; it says so instead.
+`engines.node` at the project's Node major (see [Node major](#node-major)), and writes
+`package.json` with its fields in the order the `package-json` gate holds them to, which a
+scaffolder's template may not be in. `ci:check` and the workflow also run `typecheck` and `test`
+when the project has those scripts. A file or script that already exists is left as it is, so
+running init again only fills in what is missing, and it is safe in a project that is partly set up.
+It never sets `"type": "module"`, because that changes how every `.js` file loads; it says so
+instead.
 
 `--distribution` is the `licenses` gate's one required option (see [CI gates](#ci-gates)).
 `larry.config.ts` starts with `code-style`, `duplication` and `licenses` filled in from the folders
@@ -267,6 +269,24 @@ The rule checks `import()` too, since the page runs the module it loads: its pat
 rule covers the Electron renderer, `src/` in the SPA and Tauri families, the full-stack frontend and
 base's `browser` paths. Tests are left out, since they never ship, and so is Node code, where
 `import()` of a computed path is how a tool loads a plugin.
+
+**A RegExp is built from a pattern the project wrote, or from escaped text.**
+`larry/no-unescaped-regexp` checks the pattern handed to every `new RegExp(…)` and `RegExp(…)`,
+wherever the crypto and `eval` bans apply. A literal passes, and so does another RegExp's `.source`.
+A template literal, `String.raw`, a `+`, a `?:`, a `||` or a `??` passes when every piece of it does,
+and a `const` passes when what it holds does. An interpolation that fills a quantifier's braces
+passes as a count: ``new RegExp(`^[0-9a-f]{${length}}$`)``. A number there only says how many; the
+rule reads the syntax, not the types, so it takes the number on trust. Text from anywhere else goes
+through `RegExp.escape(…)` (ES2025: Node 24 and current browsers, with `es2025` in the tsconfig's
+`lib`), the project's own `escapeRegex(…)`, trusted by its name, the escape written out
+(`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')`), or a function in the same file whose every `return`
+is one of these. A list passes as `names.map(RegExp.escape).join('|')`. Anything else fails: a `(`
+throws, a `.` or `*` widens the match, and `(a+)+$` backtracks until the process hangs. The rule
+doesn't follow a value through a `for` loop or a callback's parameter, so escape it where it is used.
+A pattern meant to come from outside, such as a search box that takes a regex, gets
+`// eslint-disable-next-line larry/no-unescaped-regexp -- <reason>`. Tests are left out, since they
+never ship. A `$regex` handed to Mongo stays in the `security-drift` gate, which follows the value
+one hop back.
 
 **The SPA family is the full-stack frontend on its own.** It applies the shared standards to
 `src/`, with each area's `no-restricted-syntax` and `no-restricted-imports`: the app's source,
@@ -939,6 +959,35 @@ suite fails. `e2e` names the E2E suite's folder and config, and its runner: Play
 or `runner: 'vscode-test'` for an editor extension, whose specs run inside a real editor through
 the VS Code test CLI and its `.vscode-test.mjs`.
 
+`thresholds` holds the coverage floors as they stand: the config's may rise, never fall below them.
+Each path the config excludes from coverage needs an entry in `excludes`, with the reason. After a
+coverage run, a file with no covered statement fails. That check reads the summary the
+`json-summary` reporter writes, and Vitest's default reporters leave it out, so the coverage
+`reporter` list must name it: `reporter: ['text-summary', 'html', 'json-summary']`. With no coverage
+report on disk the check is skipped, and the gate says so.
+
+A file that makes an MSW server (`setupServer` from `msw/node`) must make a request no handler
+answers fail its test, all in that file: it starts the server with `onUnhandledFrame: 'error'`
+(`onUnhandledRequest` before MSW 3), pushes each `request:unhandled` event into a list, and throws
+from an `afterEach` when the list holds anything. With MSW's default, `warn`, the request goes out
+to the real network. With `'error'` alone it fails, but an app that catches the failure, with a
+toast or an error state, carries on, and the test passes without its request ever being answered.
+
+```ts
+const unanswered: string[] = [];
+
+server.events.on('request:unhandled', ({ request }) => {
+    unanswered.push(`${request.method} ${request.url}`);
+});
+
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
+afterEach(() => {
+    server.resetHandlers();
+    const found = unanswered.splice(0);
+    if (found.length > 0) throw new Error(`No handler answered: ${found.join(', ')}`);
+});
+```
+
 `refactoring` refuses Claude Code's config (`CLAUDE.md`, `CLAUDE.local.md`, `.claude/`) in
 anything git would commit. With `claudeCode: true` it also holds the gitignored copies to one
 layout where they exist. Those files never reach CI, so this part runs only on the machine that has
@@ -1056,7 +1105,9 @@ every `FROM node:` to it, so one number decides all four.
 
 `engines.node` is a floor, `">=26"`, so a newer Node still installs the project; `"^26"` fails, and
 so does a floor on another major. `@types/node` is held to the same major, because newer types
-offer APIs the runtime lacks, and code that uses one compiles and then fails when it runs.
+offer APIs the runtime lacks, and code that uses one compiles and then fails when it runs. In a
+monorepo only the root declares `engines` and `packageManager`: one `npm install` there installs
+every workspace, so a workspace's own copy could only drift, and it fails.
 
 Node promotes a new LTS each October, and a release of this package raises the majors with it.
 Electron's and VS Code's move when they bundle a newer Node. Until a project moves, `package-json`
@@ -1463,6 +1514,10 @@ means:
   pin is the only way to give every project the same version. The `package-json` gate fails an exact pin
   unless the field is listed in `exactFields` with the reason. This package lists `dependencies`,
   so there a `^` fails instead.
+- **TypeScript stays in the project too, on `~`.** The project's code is compiled with it, so it
+  may list it. A new TypeScript minor brings new type errors, and the typescript-eslint pinned here
+  supports it only in a later release: the `package-json` gate takes `typescript` on `~` in every
+  project, with no `tildeAllowed` entry, and fails a `^`.
 - **A tool upgrade is a release of this package.** Newer tools find new problems. When you update,
   run the linters and gates and read what changed. New findings are usually real, not a
   regression.

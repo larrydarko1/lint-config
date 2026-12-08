@@ -13,6 +13,7 @@ const CONFIG = [
     '    test: {',
     "        environment: 'jsdom',",
     '        coverage: {',
+    "            reporter: ['text-summary', 'html', 'json-summary'],",
     '            thresholds: { statements: 80, branches: 80, functions: 80, lines: 80 },',
     "            exclude: ['**/*.d.ts'],",
     '        },',
@@ -245,6 +246,50 @@ test('an exclude that is no longer in the config fails too, so the lists stay in
 test('a missing exclude list fails', (t) => {
     const root = repo(t, good({ 'vitest.config.ts': CONFIG.replace('exclude:', 'skip:') }));
     assert.deepEqual(whats(run(root)), ['no coverage `exclude` list found']);
+});
+
+test('a thresholds block left in a comment enforces nothing, so it fails as missing', (t) => {
+    const config = CONFIG.replace('            thresholds:', '            // thresholds:');
+    assert.deepEqual(whats(run(repo(t, good({ 'vitest.config.ts': config })))), [
+        'no `thresholds` block found in the coverage config',
+    ]);
+});
+
+test('an exclude left in a comment excludes nothing, so it is not a new one', (t) => {
+    const config = CONFIG.replace("'**/*.d.ts'", "'**/*.d.ts' /* , 'src/hard.ts' */");
+    assert.deepEqual(run(repo(t, good({ 'vitest.config.ts': config }))).problems, []);
+});
+
+test('a coverage config with no reporter list fails: the default writes no summary', (t) => {
+    const root = repo(t, good({ 'vitest.config.ts': CONFIG.replace(/^ *reporter: .*\n/m, '') }));
+    assert.deepEqual(whats(run(root)), ['no coverage `reporter` list']);
+});
+
+test("a reporter list without 'json-summary' fails", (t) => {
+    const root = repo(t, good({ 'vitest.config.ts': CONFIG.replace(", 'json-summary'", '') }));
+    assert.deepEqual(whats(run(root)), ["the coverage `reporter` list has no `'json-summary'`"]);
+});
+
+test("'json-summary' alone, or with its options, passes", (t) => {
+    for (const reporter of ["'json-summary'", "[['json-summary', { file: 'summary.json' }], 'html']"]) {
+        const config = CONFIG.replace("['text-summary', 'html', 'json-summary']", reporter);
+        assert.deepEqual(run(repo(t, good({ 'vitest.config.ts': config }))).problems, [], reporter);
+    }
+});
+
+test("a 'json-summary' left in a comment writes nothing", (t) => {
+    const config = CONFIG.replace(", 'json-summary'],", "], // 'json-summary'");
+    assert.deepEqual(whats(run(repo(t, good({ 'vitest.config.ts': config })))), [
+        "the coverage `reporter` list has no `'json-summary'`",
+    ]);
+});
+
+test("the test run's `reporters` are not the coverage reporter list", (t) => {
+    const config = CONFIG.replace(/^ *reporter: .*\n/m, '').replace(
+        "environment: 'jsdom',",
+        "environment: 'jsdom',\n        reporters: ['default', 'json-summary'],",
+    );
+    assert.deepEqual(whats(run(repo(t, good({ 'vitest.config.ts': config })))), ['no coverage `reporter` list']);
 });
 
 // ── 5. Nothing at 0% ────────────────────────────────────────────────────────
@@ -499,6 +544,7 @@ test('a named project is read out of a multi-project config', (t) => {
         "            { test: { name: 'frontend', environment: 'happy-dom' } },",
         '        ],',
         '        coverage: {',
+        "            reporter: ['text-summary', 'html', 'json-summary'],",
         '            thresholds: { statements: 80, branches: 80, functions: 80, lines: 80 },',
         "            exclude: ['**/*.d.ts'],",
         '        },',
@@ -690,4 +736,102 @@ test('the tripwire stated without an E2E suite fails', (t) => {
 test('a missing fixtures module and teardown are each reported', (t) => {
     const root = repo(t, good({ 'e2e/playwright.config.ts': PLAYWRIGHT_CONFIG, 'e2e/tests/login.spec.ts': SPEC }));
     assert.deepEqual(whats(runTripwire(root)), ['missing', 'missing']);
+});
+
+// ── 11. A request no handler answers fails its test ─────────────────────────
+/** The mock server as a project writes it: started with 'error', its unanswered requests thrown on. */
+const MOCK_SERVER = [
+    "import { setupServer } from 'msw/node';",
+    "import { afterAll, afterEach, beforeAll } from 'vitest';",
+    '',
+    'export const server = setupServer();',
+    'const unanswered = [];',
+    'const problems = [];',
+    '',
+    'export function useMockServer() {',
+    "    beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));",
+    '    afterEach(() => {',
+    '        server.resetHandlers();',
+    '        const found = unanswered.splice(0);',
+    "        if (found.length > 0) throw new Error(`No test answered ${found.join(', ')}`);",
+    '    });',
+    '    afterAll(() => server.close());',
+    '}',
+    '',
+    "server.events.on('request:unhandled', ({ request }) => {",
+    '    unanswered.push(`${request.method} ${request.url}`);',
+    '});',
+    '',
+].join('\n');
+
+/** MOCK_SERVER with one piece of it changed, as `tests/support/server.ts`. */
+const withServer = (from, to) => {
+    assert.ok(MOCK_SERVER.includes(from), from);
+    return good({ 'tests/support/server.ts': MOCK_SERVER.replace(from, to) });
+};
+
+test('an MSW server that fails the test on a request no handler answers passes, and is counted', (t) => {
+    const result = run(repo(t, good({ 'tests/support/server.ts': MOCK_SERVER })));
+    assert.deepEqual(result.problems, []);
+    assert.equal(result.mockServers, 1);
+});
+
+test("MSW 2's name for the option passes too: TypeScript holds the name to the installed version", (t) => {
+    assert.deepEqual(run(repo(t, withServer('onUnhandledFrame', 'onUnhandledRequest'))).problems, []);
+});
+
+test("a server started without 'error' fails, at the line that makes it", (t) => {
+    const fails = ["tests/support/server.ts:4 starts its MSW server without `onUnhandledFrame: 'error'`"];
+    assert.deepEqual(where(run(repo(t, withServer("{ onUnhandledFrame: 'error' }", '')))), fails);
+    assert.deepEqual(where(run(repo(t, withServer("'error'", "'warn'")))), fails);
+});
+
+test('a server that collects no request:unhandled events fails, though an afterEach throws', (t) => {
+    const root = repo(t, withServer("server.events.on('request:unhandled'", "server.events.on('request:start'"));
+    assert.deepEqual(where(run(root)), [
+        'tests/support/server.ts:4 collects no `request:unhandled` events from its MSW server',
+    ]);
+});
+
+test('a listener left in a comment collects nothing', (t) => {
+    const root = repo(t, withServer("server.events.on('request:unhandled'", "// server.events.on('request:unhandled'"));
+    assert.deepEqual(whats(run(root)), ['collects no `request:unhandled` events from its MSW server']);
+});
+
+test('the list the listener keeps fails when the afterEach that throws reads another', (t) => {
+    const root = repo(t, withServer('const found = unanswered.splice(0);', 'const found = problems.splice(0);'));
+    assert.deepEqual(where(run(root)), [
+        'tests/support/server.ts:18 no `afterEach` throws on `unanswered`, where its `request:unhandled` listener keeps each request',
+    ]);
+});
+
+test('an afterEach that reads the list but never throws fails', (t) => {
+    const root = repo(t, withServer('if (found.length > 0) throw new Error', 'if (found.length > 0) console.warn'));
+    assert.deepEqual(whats(run(root)), [
+        'no `afterEach` throws on `unanswered`, where its `request:unhandled` listener keeps each request',
+    ]);
+});
+
+test('a listener that keeps no list fails', (t) => {
+    const root = repo(t, withServer('unanswered.push(', 'console.warn('));
+    assert.deepEqual(whats(run(root)), ['its `request:unhandled` listener keeps no list for `afterEach` to throw on']);
+});
+
+test('a server made in a setup file or a .tsx suite is checked too', (t) => {
+    const bare = "import { setupServer } from 'msw/node';\nconst server = setupServer();\n";
+    const root = repo(t, good({ 'vitest.setup.ts': bare, 'tests/renderer/view.test.tsx': bare }));
+    assert.deepEqual(
+        where(run(root)).filter((line) => line.includes('without')),
+        [
+            "tests/renderer/view.test.tsx:2 starts its MSW server without `onUnhandledFrame: 'error'`",
+            "vitest.setup.ts:2 starts its MSW server without `onUnhandledFrame: 'error'`",
+        ],
+    );
+});
+
+test("a function of the project's own called setupServer is not an MSW server", (t) => {
+    const own = 'function setupServer() {\n    return app.listen(0);\n}\nconst server = setupServer();\n';
+    const result = run(repo(t, good({ 'tests/main/server.ts': own })));
+    assert.deepEqual(result.problems, []);
+    assert.equal(result.mockServers, 0);
 });

@@ -93,7 +93,7 @@ export function apiStandards(options: ApiStandardsOptions = {}): FamilyStandards
         const source = [`${layout.src}/**/*.ts`];
 
         return [
-            ...securityStandards({ code: source, vue: [], browser: [], browserTests: [] }),
+            ...securityStandards({ code: source, vue: [], browser: [], tests: TESTS }),
             ...typescriptStandards({ source, code: [...source, ...E2E], defaultExportAllowed: [] }),
             ...envStandards([
                 layout.config,

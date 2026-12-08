@@ -451,7 +451,7 @@ export function inspectTauriCommands(input: TauriCommandsInput): TauriCommandsIn
             counts.codes = produced.length;
             const tsRel = errorCodes.file;
             const ts = exists(tsRel) ? stripComments(read(tsRel)) : '';
-            const list = new RegExp(String.raw`\b${errorCodes.name}\s*=\s*\[([^\]]*)\]`).exec(ts)?.[1];
+            const list = new RegExp(String.raw`\b${RegExp.escape(errorCodes.name)}\s*=\s*\[([^\]]*)\]`).exec(ts)?.[1];
             if (list === undefined) {
                 fail(
                     tsRel,
@@ -526,7 +526,7 @@ const lineAt = (text: string, index: number): number => text.slice(0, index).spl
  */
 function tsCalls(code: string, fn: string): { index: number; name: string | null }[] {
     const out: { index: number; name: string | null }[] = [];
-    for (const m of code.matchAll(new RegExp(String.raw`(?<![\w$])${fn}\s*`, 'g'))) {
+    for (const m of code.matchAll(new RegExp(String.raw`(?<![\w$])${RegExp.escape(fn)}\s*`, 'g'))) {
         let j = m.index + m[0].length;
         if (code[j] === '<') {
             // An arrow's `=>` inside the type argument closes nothing.

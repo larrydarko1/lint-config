@@ -126,7 +126,7 @@ export function inspectContrast(input: ContrastInput): ContrastInspection {
 
     // ── 3. No text dimmed with opacity ──────────────────────────────────────
     const files = scan === undefined ? [] : walkFiles(root, scan, { match: /\.(?:s?css|vue)$/ });
-    const colour = new RegExp(String.raw`(?:^|[\s;])color:\s*(${textAliases.map(escape).join('|')})\s*;`);
+    const colour = new RegExp(String.raw`(?:^|[\s;])color:\s*(${textAliases.map(RegExp.escape).join('|')})\s*;`);
     for (const file of files) {
         const source = styleSource(file, fs.readFileSync(path.join(root, file), 'utf8'));
         for (const { selector, body, index } of styleRules(source)) {
@@ -251,5 +251,3 @@ function styleSource(file: string, source: string): string {
     }
     return kept;
 }
-
-const escape = (text: string): string => text.replace(/[$.*+?^()[\]{}|\\]/g, '\\$&');

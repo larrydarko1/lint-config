@@ -10,6 +10,7 @@
  * - `no-sync-io` / `no-floating-disposable` — on an editor extension's source, see vs-extension.ts.
  * - `curly-inline` — on everything, after Prettier, see curly-inline.ts.
  * - `no-unsanitized-html` — on the code that runs in a page, outside its tests, see html-sinks.ts.
+ * - `no-unescaped-regexp` — on every family's code, outside its tests, see regexps.ts.
  */
 
 import { AST_NODE_TYPES, type TSESLint, type TSESTree } from '@typescript-eslint/utils';
@@ -19,6 +20,7 @@ import { dialogRules } from './dialogs.ts';
 import { htmlSinkRules } from './html-sinks.ts';
 import { iconRules } from './icons.ts';
 import { notificationRules } from './notifications.ts';
+import { regexpRules } from './regexps.ts';
 import { tauriRules } from './tauri.ts';
 import { vsExtensionRules } from './vs-extension.ts';
 
@@ -304,6 +306,7 @@ export const larryPlugin = {
         ...vsExtensionRules,
         ...curlyRules,
         ...htmlSinkRules,
+        ...regexpRules,
     },
 };
 

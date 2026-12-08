@@ -15,25 +15,17 @@
  *   9.  A privileged scheme does not bypass CSP.
  *  10.  shell.openExternal is scheme-guarded, inside its own function.
  *  11.  Every `v-html` binding is accounted for, per binding.
- *  12.  No RegExp built from unescaped input.
- *  13.  No TLS or certificate overrides.
+ *  12.  No TLS or certificate overrides.
  * - Spans are bracket-counted (source.ts). The rule 8 boundary check is recognised by
  * name; its correctness is a unit test's question.
- * - The renderer's HTML sinks are ESLint's (`larry/no-unsanitized-html`), which reads the syntax tree.
+ * - The renderer's HTML sinks and every RegExp built from input are ESLint's
+ *   (`larry/no-unsanitized-html`, `larry/no-unescaped-regexp`), which read the syntax tree.
  */
 
 import { repoReader, walkFiles } from './lib/files.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, plural, type GateFailure } from './lib/report.ts';
-import {
-    callSites,
-    declaredBody,
-    functionParts,
-    propertyValue,
-    skipString,
-    splitTopLevel,
-    type FunctionParts,
-} from './lib/source.ts';
+import { callSites, functionParts, propertyValue, splitTopLevel, type FunctionParts } from './lib/source.ts';
 import { stripComments } from './lib/strip-comments.ts';
 
 export type ElectronSecurityOptions = Omit<ElectronSecurityInput, 'root'> & {
@@ -65,7 +57,7 @@ type ElectronSecurityInput = {
 
 type ElectronSecurityInspection = {
     problems: GateFailure[];
-    counts: { windows: number; schemes: number; vHtml: number; regexps: number };
+    counts: { windows: number; schemes: number; vHtml: number };
 };
 
 const REQUIRED_PREFS = [
@@ -124,9 +116,6 @@ const BANNED_PREFS = [
     },
 ];
 
-/** The metacharacter escape that makes a string safe to embed in a RegExp. */
-const REGEX_ESCAPE = /\.replace(?:All)?\(\s*\/\[\.\*\+\?\^\$\{\}\(\)\|\[\\\]\\\\\]\/g/;
-
 /** A visible http(s) test: `startsWith('https:`, `protocol === 'https:'`, or `/^https?:/`. */
 const SCHEME_GUARD = /startsWith\(\s*['"`]https?:|protocol\s*[!=]==?\s*['"`]https?:|\/\^https/;
 
@@ -155,10 +144,10 @@ export function inspectElectronSecurity({
 
     if (!exists(mainDir)) {
         fail(mainDir, 'does not exist', 'This gate reads the main process from here. Point `mainDir` at it.');
-        return { problems, counts: { windows: 0, schemes: 0, vHtml: 0, regexps: 0 } };
+        return { problems, counts: { windows: 0, schemes: 0, vHtml: 0 } };
     }
 
-    // Test files never ship, and a test is where `new RegExp(input)` belongs.
+    // Test files never ship: a window or a TLS override made for a test is not the app's.
     const exclude = /(?:^|\/)__tests__\/|\.(?:test|spec)\.[cm]?ts$/;
     const mainFiles = walkFiles(root, mainDir, { match: /\.[cm]?ts$/, exclude });
     const preloadFiles = walkFiles(root, preloadDir, { match: /\.[cm]?ts$/, exclude });
@@ -262,7 +251,7 @@ export function inspectElectronSecurity({
     }
     for (const site of navigations) {
         const handler = handlerAfterName(site.args);
-        const event = handler?.params[0] ?? '';
+        const event = RegExp.escape(handler?.params[0] ?? '');
         if (event === '' || !new RegExp(String.raw`\b${event}\.preventDefault\(\)`).test(handler?.body ?? '')) {
             fail(
                 where(site),
@@ -284,8 +273,8 @@ export function inspectElectronSecurity({
         [
             'setPermissionRequestHandler',
             'Handles a live permission request. Over file:// Electron denies everything by default and a dev server on http://localhost does not, so the two builds disagree until the policy is written down — and once one permission is granted, this handler is the entire policy.',
-            (fn: FunctionParts): boolean =>
-                fn.params[2] !== undefined && new RegExp(String.raw`\b${fn.params[2]}\(\s*false\s*\)`).test(fn.body),
+            ({ params: [, , grant], body }: FunctionParts): boolean =>
+                grant !== undefined && new RegExp(String.raw`\b${RegExp.escape(grant)}\(\s*false\s*\)`).test(body),
         ],
         [
             'setPermissionCheckHandler',
@@ -363,10 +352,6 @@ export function inspectElectronSecurity({
         }
     }
 
-    let regexCount = 0;
-    const sourceFiles = [...mainFiles, ...preloadFiles, ...rendererFiles];
-    const code = new Map(sourceFiles.map((rel) => [rel, strip(rel)]));
-
     // ── 11. v-html bindings ──────────────────────────────────────────────────
     /** file → bindings found */
     const bindings = new Map<string, string[]>();
@@ -407,26 +392,9 @@ export function inspectElectronSecurity({
         }
     }
 
-    // ── 12. RegExp built from input ──────────────────────────────────────────
-    for (const rel of sourceFiles) {
-        const text = code.get(rel) ?? '';
-        for (const site of callSites(text, 'new RegExp(')) {
-            regexCount++;
-            const source = splitTopLevel(site.args, ',')[0] ?? '';
-            const bad = unescapedRegex(source, text, site.index, new Set());
-            if (bad !== null) {
-                fail(
-                    `${rel}:${lineAt(text, site.index)}`,
-                    `builds a RegExp from \`${bad.slice(0, 30)}\` with no metacharacter escape`,
-                    "A name containing `(` throws at runtime; one containing `(a+)+` is a ReDoS that hangs the process. Escape it where it is declared: `.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')`.",
-                );
-            }
-        }
-    }
-
-    // ── 13. TLS / certificate overrides ──────────────────────────────────────
+    // ── 12. TLS / certificate overrides ──────────────────────────────────────
     for (const rel of [...mainFiles, ...preloadFiles]) {
-        const text = code.get(rel) ?? '';
+        const text = strip(rel);
         for (const pattern of TLS_OVERRIDES) {
             for (const m of text.matchAll(new RegExp(pattern.source, 'g'))) {
                 fail(
@@ -444,7 +412,6 @@ export function inspectElectronSecurity({
             windows: windows.length,
             schemes: schemes.length,
             vHtml: vHtmlCount,
-            regexps: regexCount,
         },
     };
 }
@@ -459,8 +426,7 @@ export function checkElectronSecurity({ root = REPO_ROOT, ...rest }: ElectronSec
         summary:
             `Electron security OK — ${plural(counts.windows, 'window')} with the process-model invariants and a preload, ` +
             `navigation contained, both permission handlers denying by default, ${plural(counts.schemes, 'custom scheme')} bounded, ` +
-            `${plural(counts.vHtml, 'v-html binding')} vouched for, ` +
-            `${plural(counts.regexps, 'RegExp')} built from literals or escaped input.`,
+            `${plural(counts.vHtml, 'v-html binding')} vouched for.`,
         notMachineChecked:
             'Whether a v-html reason is still true, whether a permission allowlist grants the right permission, whether a guard before openExternal covers the path the call actually takes, whether a boundary check is correct (its unit tests own that), and anything only observable at runtime — a window a library opens, or a navigation Chromium starts itself.',
     });
@@ -494,76 +460,6 @@ function enclosingFunctionStart(code: string, index: number): number {
     return 0;
 }
 
-/**
- * The interpolated expressions of a template literal, `${a} and ${b(c)}` → `['a', 'b(c)']`.
- * @param template The literal including its backticks.
- */
-function interpolations(template: string): string[] {
-    const found: string[] = [];
-    for (let j = 1; j < template.length - 1; j++) {
-        if (template[j] === '\\') {
-            j++;
-            continue;
-        }
-        if (template[j] !== '$' || template[j + 1] !== '{') continue;
-        let depth = 0;
-        const start = j + 2;
-        for (j += 1; j < template.length; j++) {
-            if (template[j] === '{') depth++;
-            else if (template[j] === '}' && --depth === 0) break;
-        }
-        found.push(template.slice(start, j).trim());
-    }
-    return found;
-}
-
-/**
- * The right-hand side of the nearest `const|let|var name =` before `index`.
- *
- * @param constOnly A `let` can be reassigned after the line this reads.
- */
-function boundValue(code: string, name: string, index: number, constOnly: boolean): string | null {
-    const re = new RegExp(
-        String.raw`(?:^|[^\w$.])(${constOnly ? 'const' : 'const|let|var'})\s+${name}\s*(?::[^=]+)?=(?!=)`,
-        'g',
-    );
-    let last = -1;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(code)) !== null && m.index < index) last = m.index + m[0].length;
-    if (last === -1) {
-        // Declared after the use is still a declaration when it is a module-level const.
-        re.lastIndex = 0;
-        m = re.exec(code);
-        if (m === null) return null;
-        last = m.index + m[0].length;
-    }
-    const tail = code.slice(last);
-    const end = statementEnd(tail);
-    return tail.slice(0, end).trim();
-}
-
-/**
- * Where the statement starting at the beginning of `text` ends: the first `;`
- * at depth zero, or an unmatched closing bracket.
- */
-function statementEnd(text: string): number {
-    let depth = 0;
-    for (let j = 0; j < text.length; j++) {
-        const ch = text[j];
-        if (ch === "'" || ch === '"' || ch === '`') {
-            j = skipString(text, j);
-        } else if (ch === '(' || ch === '{' || ch === '[') {
-            depth++;
-        } else if (ch === ')' || ch === '}' || ch === ']') {
-            if (depth === 0) return j;
-            depth--;
-        } else if (ch === ';' && depth === 0) {
-            return j;
-        }
-    }
-    return text.length;
-}
-
 /** The offset of the `(` matching the `)` at `close`, scanning back; `-1` when it has none. */
 function openingParen(text: string, close: number): number {
     let parens = 0;
@@ -572,58 +468,6 @@ function openingParen(text: string, close: number): number {
         if (parens === 0) return k;
     }
     return -1;
-}
-
-function unwrap(expr: string): string {
-    let e = expr.trim();
-    while (e.startsWith('(') && e.endsWith(')') && splitTopLevel(e.slice(1, -1), ',').length <= 1) {
-        const inner = e.slice(1, -1);
-        let depth = 0;
-        let balanced = true;
-        for (const ch of inner) {
-            if (ch === '(') depth++;
-            else if (ch === ')' && --depth < 0) balanced = false;
-        }
-        if (!balanced) break;
-        e = inner.trim();
-    }
-    return e;
-}
-
-const isStringLiteral = (e: string): boolean => /^(['"])(?:\\.|(?!\1).)*\1$/s.test(e);
-const isTemplate = (e: string): boolean => e.startsWith('`') && skipString(e, 0) === e.length - 1;
-const isIdentifier = (e: string): boolean => /^[A-Za-z_$][\w$]*$/.test(e);
-
-/**
- * The first piece of a RegExp source that is not a literal or escaped value, or
- * `null`. Escaped: the variable's declaration runs the escape, directly or via a local function.
- */
-function unescapedRegex(expr: string, code: string, index: number, seen: Set<string>): string | null {
-    const e = unwrap(expr);
-    if (e === '' || isStringLiteral(e) || /^\/.+\/[a-z]*$/s.test(e) || e.endsWith('.source')) return null;
-    const sum = splitTopLevel(e, '+');
-    if (sum.length > 1) {
-        for (const part of sum) {
-            const bad = unescapedRegex(part, code, index, seen);
-            if (bad !== null) return bad;
-        }
-        return null;
-    }
-    if (isTemplate(e)) {
-        for (const inner of interpolations(e)) {
-            const bad = unescapedRegex(inner, code, index, seen);
-            if (bad !== null) return bad;
-        }
-        return null;
-    }
-    if (REGEX_ESCAPE.test(e)) return null;
-    const helper = /^([A-Za-z_$][\w$]*)\s*\(/.exec(e)?.[1];
-    if (helper !== undefined && REGEX_ESCAPE.test(declaredBody(code, helper))) return null;
-    if (isIdentifier(e) && !seen.has(e)) {
-        const value = boundValue(code, e, index, false);
-        if (value !== null) return unescapedRegex(value, code, index, new Set([...seen, e]));
-    }
-    return e;
 }
 
 /**

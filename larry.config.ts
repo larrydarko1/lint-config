@@ -11,23 +11,23 @@ export default defineConfig({
             // Over the softcap when this package first checked itself, plus the lines the brace rule added. Lower a number, never raise it.
             baseline: {
                 'src/eslint/presets.ts': 401,
-                'src/gates/api-standards.ts': 1609,
-                'src/gates/db-drift.ts': 757,
+                'src/gates/api-standards.ts': 1604,
+                'src/gates/db-drift.ts': 752,
                 'src/gates/declaration-order.ts': 531,
-                'src/gates/docker.ts': 575,
-                'src/gates/electron-security.ts': 712,
+                'src/gates/docker.ts': 574,
+                'src/gates/electron-security.ts': 451,
                 'src/gates/error-handling/fullstack.ts': 560,
                 'src/gates/extension-manifest.ts': 403,
                 'src/gates/ipc-standards.ts': 485,
                 'src/gates/lib/rust.ts': 439,
                 'src/gates/metrics.ts': 702,
                 'src/gates/pipeline.ts': 667,
-                'src/gates/scss-standards.ts': 469,
-                'src/gates/security-drift.ts': 935,
+                'src/gates/scss-standards.ts': 466,
+                'src/gates/security-drift.ts': 893,
                 'src/gates/tauri-commands.ts': 520,
                 'src/gates/tauri-security.ts': 439,
-                'src/gates/testing.ts': 484,
-                'src/gates/tsconfigs.ts': 520,
+                'src/gates/testing.ts': 410,
+                'src/gates/tsconfigs.ts': 519,
                 'src/gates/ws-standards.ts': 634,
             },
         },
@@ -58,10 +58,6 @@ export default defineConfig({
             exactFields: {
                 dependencies:
                     "This package's lockfile never reaches the projects that install it, so an exact pin is the only way to give them all the same tools. See The toolchain in the README.",
-            },
-            tildeAllowed: {
-                typescript:
-                    "typescript-eslint supports TypeScript below 6.1, so a minor bump would install one it doesn't.",
             },
         },
         'refactoring': { claudeCode: true },

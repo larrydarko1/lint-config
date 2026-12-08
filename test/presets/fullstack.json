@@ -459,6 +459,9 @@
     "larry/no-native-dialog": [
         { "files": ["frontend/src/App.vue","frontend/src/composables/useClock.ts"], "entry": "error" }
     ],
+    "larry/no-unescaped-regexp": [
+        { "files": ["frontend/src/App.vue","frontend/src/composables/useClock.ts","api/src/routes/users.ts","api/src/lib/config.ts","worker/src/index.ts","packages/shared/src/index.ts"], "entry": "error" }
+    ],
     "larry/no-unsanitized-html": [
         { "files": ["frontend/src/App.vue","frontend/src/composables/useClock.ts"], "entry": ["error",{"sanitizers":[]}] }
     ],

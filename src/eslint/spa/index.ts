@@ -56,7 +56,7 @@ export function spaStandards(options: SpaStandardsOptions = {}): FamilyStandards
         const vue = [`${layout.src}/**/*.vue`];
 
         return [
-            ...securityStandards({ code: source, vue, browser: source, browserTests: TESTS }, security),
+            ...securityStandards({ code: source, vue, browser: source, tests: TESTS }, security),
             ...typescriptStandards({ source, code: [...source, ...E2E], defaultExportAllowed: [] }),
             ...envStandards([...TESTS, 'scripts/**/*.ts', '*.config.{js,ts}']),
             ...(i18n === false

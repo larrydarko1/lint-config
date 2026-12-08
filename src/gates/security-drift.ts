@@ -3,8 +3,8 @@
  * green. Rules are numbered in the body. Groups a repo does not have (reset flow,
  * reverse proxy, TLS config, …) are omitted, and the shim says why.
  * Comments are blanked before any rule asks what the code does, and definitions
- * are blanked where a rule asks whether something is called. `v-html` and the
- * frontend's HTML sinks are ESLint's.
+ * are blanked where a rule asks whether something is called. `v-html`, the
+ * frontend's HTML sinks and a `new RegExp` built from input are ESLint's.
  */
 import fs from 'node:fs';
 
@@ -74,7 +74,7 @@ type SecurityDriftInput = {
     envModule: string;
     /** Every shipped backend tree — JWT calls, throttle call sites. Tests are skipped. */
     backendDirs: string[];
-    /** Trees scanned for regexes built from input. Defaults to `backendDirs`. */
+    /** Trees scanned for a `$regex` built from input. Defaults to `backendDirs`. */
     regexDirs?: string[];
     auth: AuthSurface;
     /** The reverse-proxy config, when the repo ships one. */
@@ -433,7 +433,7 @@ export function inspectSecurityDrift(input: SecurityDriftInput): SecurityDriftIn
     const cookieSource = code(auth.cookieFile);
     // The function's own braces, so `clearRefreshCookie` below cannot satisfy it.
     const cookieHeader = auth.cookieFn ?? 'function setRefreshCookie';
-    const cookieFn = braceBlock(cookieSource, new RegExp(cookieHeader.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    const cookieFn = braceBlock(cookieSource, new RegExp(RegExp.escape(cookieHeader)));
     const cookiePath = auth.cookiePath ?? '/api/auth';
     const flags = [
         { what: 'httpOnly', re: /httpOnly:\s*true/, why: 'script on the page can read a cookie without it' },
@@ -445,7 +445,7 @@ export function inspectSecurityDrift(input: SecurityDriftInput): SecurityDriftIn
         },
         {
             what: `path: '${cookiePath}'`,
-            re: new RegExp(String.raw`path:\s*(?:['"]${cookiePath}['"]|\w*COOKIE_PATH)`),
+            re: new RegExp(String.raw`path:\s*(?:['"]${RegExp.escape(cookiePath)}['"]|\w*COOKIE_PATH)`),
             why: 'an unscoped path attaches the refresh token to every request the app makes',
         },
     ].filter((flag) => !flag.re.test(cookieFn));
@@ -461,9 +461,9 @@ export function inspectSecurityDrift(input: SecurityDriftInput): SecurityDriftIn
     // ── 12. The NoSQL / prototype-pollution sanitizer ────────────────────────
     const sanitizerSource = code(auth.sanitizer.file);
     const sanitizerFn = fnBody(sanitizerSource, `export function ${auth.sanitizer.fn}`);
-    const stripper = auth.sanitizer.strip ?? 'strip';
+    const stripper = RegExp.escape(auth.sanitizer.strip ?? 'strip');
     const uncovered = ['body', 'query'].filter(
-        (target) => !new RegExp(String.raw`${stripper}\w*\(\s*req\.${target}\b`).test(sanitizerFn),
+        (target) => !new RegExp(String.raw`${stripper}\w*\(\s*req\.${RegExp.escape(target)}\b`).test(sanitizerFn),
     );
 
     if (uncovered.length > 0) {
@@ -569,8 +569,8 @@ export function inspectSecurityDrift(input: SecurityDriftInput): SecurityDriftIn
 
     // ── 15. Throttle counters are keyed by a DERIVED identifier ──────────────
     // Follows the binding, not the name: a credential may reach the key only through a hash or blind index.
-    const credentialWord = new RegExp(String.raw`\b(?:${credentials.join('|')})\b`, 'i');
-    const derivationCall = new RegExp(String.raw`\b(?:${derivations.join('|')})\s*\(`);
+    const credentialWord = new RegExp(String.raw`\b(?:${credentials.map(RegExp.escape).join('|')})\b`, 'i');
+    const derivationCall = new RegExp(String.raw`\b(?:${derivations.map(RegExp.escape).join('|')})\s*\(`);
 
     // The defining module takes the key as a parameter.
     const throttleCallers = backend.filter((rel) => rel !== auth.throttleFile);
@@ -679,35 +679,15 @@ export function inspectSecurityDrift(input: SecurityDriftInput): SecurityDriftIn
         );
     }
 
-    // ── 18. No regex built from unescaped user input ────────────────────────
+    // ── 18. No $regex built from unescaped user input ───────────────────────
     for (const rel of sources(regexDirs, /\.ts$/)) {
         const source = code(rel);
 
-        for (const args of callArgs(source, 'new RegExp(')) {
-            const pattern = args.trim();
-            if (/^(['"]).*\1\s*(?:,|$)/s.test(pattern) || pattern.includes('escapeRegex(')) continue;
-            // A template literal is allowed only when every interpolation sits in
-            // a `{…}` quantifier slot, where the value can only be a number.
-            const slots = [...pattern.matchAll(/\$\{[^}]*\}/g)];
-            const quantifiedOnly =
-                pattern.startsWith('`') &&
-                slots.length > 0 &&
-                slots.every((slot) => pattern[slot.index - 1] === '{' && pattern[slot.index + slot[0].length] === '}');
-            if (!quantifiedOnly) {
-                fail(
-                    rel,
-                    `builds \`new RegExp(${pattern.slice(0, 40)}…)\` from a value, not a literal`,
-                    'A user-supplied pattern is two attacks at once: `(a+)+$` makes the engine backtrack forever, and a stray `.` or `*` silently widens whatever the regex was matching. Wrap it in escapeRegex().',
-                );
-            }
-        }
-
         for (const match of source.matchAll(/\$regex:\s*([^,}\n]+)/g)) {
             const value = (match[1] ?? '').trim();
-            if (/^['"`]/.test(value) || value.includes('escapeRegex(')) continue;
-            const bound =
-                /^[A-Za-z_$][\w$]*$/.test(value) &&
-                new RegExp(String.raw`\b${value}\s*=\s*[^;\n]*(?:escapeRegex\(|new RegExp\()`).test(source);
+            if (/^['"`]/.test(value) || value.includes('escapeRegex(') || value.includes('RegExp.escape(')) continue;
+            const binding = String.raw`\b${RegExp.escape(value)}\s*=\s*[^;\n]*(?:escapeRegex\(|RegExp\.escape\(|new RegExp\()`;
+            const bound = /^[A-Za-z_$][\w$]*$/.test(value) && new RegExp(binding).test(source);
             if (!bound) {
                 fail(
                     rel,
@@ -753,9 +733,8 @@ export function inspectSecurityDrift(input: SecurityDriftInput): SecurityDriftIn
             );
         }
 
-        const ttl = evalProduct(
-            new RegExp(String.raw`${auth.passwordReset.ttlKey}:\s*([\d*\s]+?)\s*,`).exec(configSource)?.[1],
-        );
+        const ttlEntry = new RegExp(String.raw`${RegExp.escape(auth.passwordReset.ttlKey)}:\s*([\d*\s]+?)\s*,`);
+        const ttl = evalProduct(ttlEntry.exec(configSource)?.[1]);
         if (ttl <= 0 || ttl > 60 * 60 * 1000) {
             fail(
                 config,
@@ -911,7 +890,7 @@ export function checkSecurityDrift({ root = REPO_ROOT, ...rest }: SecurityDriftO
             `Security invariants hold across ${plural(counts.backend, 'backend file')}: ` +
             'headers and CSP locked, the proxy trusted by hop count, Argon2 at the OWASP floor and matching its dummy hash, ' +
             `the throttle failing open on ${plural(counts.throttleCalls, 'derived key', 'derived keys')}, rotation atomic and ceilinged, ` +
-            'and no regex built from user input.',
+            'and no `$regex` built from user input.',
         notMachineChecked:
             'Whether the values are the RIGHT values for this deployment, whether a route that should require auth does, whether the secrets in production are the ones you think, and everything only observable at runtime — the contract tests own that half.',
     });
@@ -965,7 +944,7 @@ function bindingBefore(source: string, name: string, before: number): string | n
     if (!/^[A-Za-z_$][\w$]*$/.test(name)) return null;
 
     const re = new RegExp(
-        String.raw`\b(?:const|let|var)\s+${name}\s*=\s*([^;\n]*(?:\n(?!\s*(?:const|let|var|return)\b)[^;\n]*)*)`,
+        String.raw`\b(?:const|let|var)\s+${RegExp.escape(name)}\s*=\s*([^;\n]*(?:\n(?!\s*(?:const|let|var|return)\b)[^;\n]*)*)`,
         'g',
     );
     let found: string | null = null;
@@ -993,11 +972,12 @@ function uncheckedSegments(source: string, route: FileRoute, code: (rel: string)
     let schema = source;
     if (route.params !== undefined) {
         const { file, schema: name } = route.params;
-        if (!new RegExp(String.raw`\bparams:\s*${name}\b`).test(source)) return [`params: ${name}`];
-        schema = braceBlock(code(file), new RegExp(String.raw`export const ${name}\s*=\s*z\.object\(\s*\{`));
+        const escaped = RegExp.escape(name);
+        if (!new RegExp(String.raw`\bparams:\s*${escaped}\b`).test(source)) return [`params: ${name}`];
+        schema = braceBlock(code(file), new RegExp(String.raw`export const ${escaped}\s*=\s*z\.object\(\s*\{`));
     }
     if (segments.length === 0) return schema.includes('z.string().regex(') ? [] : ['every segment'];
     return segments
-        .filter((name) => !new RegExp(String.raw`\b${name}:\s*z\.string\(\)\.regex\(`).test(schema))
+        .filter((name) => !new RegExp(String.raw`\b${RegExp.escape(name)}:\s*z\.string\(\)\.regex\(`).test(schema))
         .map((name) => `:${name}`);
 }

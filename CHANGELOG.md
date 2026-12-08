@@ -33,20 +33,36 @@ Run each step, then `npm run ci:check` at the end.
    lets you delete it. Delete each override it calls stale, then `npm install`.
 6. Where a tsconfig's `types` lists `"*"`, replace it with the packages that project uses:
    `["node"]`, `["vite/client"]`, or `[]` for none. `npx larry check tsconfigs` names each one.
-7. In a base project's `larry.config.ts`, add `nodeMajor` beside `versioning`: `26`, or `24` for a
+7. Delete `engines` and `packageManager` from each workspace's package.json: the root's cover
+   every workspace. `npx larry check package-json` names each one.
+8. In a base project's `larry.config.ts`, add `nodeMajor` beside `versioning`: `26`, or `24` for a
    package whose consumers need a year to move. Then run `npx larry check package-json`: set each
    `engines.node` it names to the `">="` floor it gives, and run the `npm install` it gives for each
    `@types/node`. Last, `npx larry check pipeline docker` names each CI `node-version` and
    `FROM node:` still on the old major: move them to the new one.
-8. In an Electron project whose `larry.config.ts` gives `electron-security` a `sanitizers` list,
+9. In an Electron project whose `larry.config.ts` gives `electron-security` a `sanitizers` list,
    move the list to `eslint.config.js` as `electronStandards({ security: { sanitizers } })`. In a
    full-stack project, delete `security-drift`'s `frontendDirs`. `npx larry check` names either one.
-9. Run `npx eslint .` and fix each `larry/no-unsanitized-html` problem. Text goes in `textContent`,
-   or through `escapeHtml(…)` when it sits inside markup. A function of the project's own whose
-   output is safe goes in `security.sanitizers` with its `why`. Markup the project writes itself can
-   stay in a literal or a `const` holding one; where the rule cannot see that it is (a lookup in an
-   object of SVG strings), the line gets
-   `// eslint-disable-next-line larry/no-unsanitized-html -- <reason>`.
+10. Run `npx eslint .` and fix each `larry/no-unsanitized-html` problem. Text goes in `textContent`,
+    or through `escapeHtml(…)` when it sits inside markup. A function of the project's own whose
+    output is safe goes in `security.sanitizers` with its `why`. Markup the project writes itself
+    can stay in a literal or a `const` holding one; where the rule cannot see that it is (a lookup
+    in an object of SVG strings), the line gets
+    `// eslint-disable-next-line larry/no-unsanitized-html -- <reason>`.
+11. In `larry.config.ts`, delete `typescript` from the `package-json` gate's `tildeAllowed`, with
+    any comment explaining it, and `tildeAllowed` itself if nothing is left. The gate gives the
+    reason now. `npx larry check package-json` names it.
+12. In each file `npx larry check testing` names for its MSW server, start the server with
+    `server.listen({ onUnhandledFrame: 'error' })` (`onUnhandledRequest` before MSW 3). Push each
+    `request:unhandled` event's method and URL into a list, from
+    `server.events.on('request:unhandled', …)`, and in an `afterEach` empty the list and throw when
+    it held anything. The README's `testing` section shows the three together.
+13. In the coverage config `npx larry check testing` names, add `'json-summary'` to the coverage
+    `reporter` list, or add the list: `reporter: ['text-summary', 'html', 'json-summary']`.
+14. Run `npx eslint .` and fix each `larry/no-unescaped-regexp` problem. Text that goes into a
+    RegExp goes through `RegExp.escape(…)`, which needs `es2025` in the tsconfig's `lib`, or the
+    project's own `escapeRegex(…)`. Where the text is meant to be a pattern (a search box that takes
+    a regex), the line gets `// eslint-disable-next-line larry/no-unescaped-regexp -- <reason>`.
 
 ### Added
 
@@ -79,6 +95,10 @@ Run each step, then `npm run ci:check` at the end.
   floor, `">=26"`. Before, CI and Docker were held to `engines.node`, but nothing held
   `engines.node` itself, so a project could stay on an old Node with every check green. `larry init`
   writes CI with the project's major, and says so when `engines.node` declares another.
+- **Breaking:** the `package-json` gate fails a workspace's package.json that declares `engines` or
+  `packageManager`. One `npm install` at the root installs every workspace, so the root's cover it,
+  and CI and the Docker images are held to the root's. Before, a workspace could keep a copy of its
+  own: its `engines.node` was held to the Node major, and the rest of it to nothing.
 - **Breaking:** HTML sinks fail ESLint in every app's browser code, through a new rule,
   `larry/no-unsanitized-html`. A value handed to `innerHTML`, `outerHTML`, `srcdoc`,
   `insertAdjacentHTML`, `document.write`, `createContextualFragment` or `setHTMLUnsafe` must be a
@@ -87,6 +107,29 @@ Run each step, then `npm run ci:check` at the end.
   renderer and the full-stack frontend each had a gate of its own that read the text: the full-stack
   one failed every `innerHTML` assignment, a literal included, the Electron one checked nothing but
   `innerHTML`, and neither knew `srcdoc`, `createContextualFragment`, `setHTMLUnsafe` or `import()`.
+- **Breaking:** the `package-json` gate gives TypeScript its `~` range itself, in every project:
+  `~6.0.2` passes with no `tildeAllowed` entry, and a `^` fails. The typescript-eslint this package
+  installs supports a new TypeScript minor only in a later release, so a `^` would install a
+  compiler it was never tested with. A `tildeAllowed` that still lists `typescript` fails, since it
+  can only repeat the gate's reason.
+- **Breaking:** the `testing` gate fails a file that makes an MSW server unless a request no handler
+  answers fails its test: the server starts with `onUnhandledFrame: 'error'`, a `request:unhandled`
+  listener keeps each such request in a list, and an `afterEach` throws when the list holds
+  anything. Before, nothing checked how the server was started. With MSW's default, `warn`, the
+  request went out to the real network, and with `'error'` alone an app that caught the failure
+  carried on, so the test passed.
+- **Breaking:** the `testing` gate fails a coverage config whose `reporter` list has no
+  `'json-summary'`, or that has no list. The gate's 0%-file check reads the summary that reporter
+  writes, and Vitest's default reporters leave it out. Before, the check was skipped on every run in
+  such a project, with a line saying so.
+- **Breaking:** a RegExp built from text that isn't escaped fails ESLint in every family's code,
+  through a new rule, `larry/no-unescaped-regexp`. The pattern handed to `new RegExp(…)` must be a
+  literal, a number in a quantifier's braces, text escaped by `RegExp.escape(…)`, `escapeRegex(…)`
+  or the escape written out, or a `const` holding one of these. Before, only the Electron app and
+  the API had a check, each in a gate that read the text. Both failed `RegExp.escape(…)`; the
+  Electron one also failed an imported `escapeRegex(…)`, and the API one failed a pattern held in a
+  `const` but passed anything with `escapeRegex(` somewhere in its arguments. A `$regex` handed to
+  Mongo stays in the `security-drift` gate, which now accepts `RegExp.escape(…)` as well.
 
 ### Removed
 
@@ -99,6 +142,22 @@ Run each step, then `npm run ci:check` at the end.
 - A TypeScript `node:test` suite no longer fails `no-floating-promises` on every `describe`, `it`,
   `suite` and `test` call. Each returns a promise, but the runner awaits it, a subtest's included,
   so there was nothing to fix. A promise of your own left un-awaited in a suite still fails.
+- The `package-json` gate no longer calls a range like `<27`, `>=24` or `latest` "pinned exactly".
+  It fails as a range that is not `^`, and says what that spelling loses: a floor, a ceiling, or the
+  reason a `~` range needs. An exact pin keeps its own message.
+- The `html-standards` gate no longer calls a `<meta name="description">` under 50 characters
+  missing, nor an `og:image` or `canonical` whose URL is relative. It says the tag is there and what
+  is wrong with its value.
+- `larry init` writes `package.json` with its fields in the order the `package-json` gate holds
+  them to. On a template that puts `private` second, as Vite's does, it slotted `engines` in above
+  `private`, and the gate failed on field order straight after init.
+- The `testing` gate reads the coverage config without its comments. A `thresholds` block left in a
+  comment counted as the config's own, so with the real one gone coverage failed nothing and the
+  gate still passed, and an exclude left in a comment was reported as a new one.
+- A name a gate reads from `larry.config.ts` or from your code is matched as written. Most names
+  went into the gate's pattern unescaped, so a `$`, `.` or bracket in one changed what the gate
+  looked for: an IPC bridge object named `$api` was reported untyped, a WebSocket `headerPhrase`
+  with brackets in it reported the header missing, and a `[` could crash the gate.
 
 ## [0.4.1] - 2026-11-28
 

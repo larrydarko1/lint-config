@@ -151,12 +151,13 @@ export function inspectServerErrors(wiring: ServerErrorWiring, e2e: E2eLayout, s
                 'Without the log, a failure says that a request failed but not why. With it, the failure carries what the API logged for that request id: the error, its message and the line it came from.',
             );
         }
-        const name = recorderName(source);
+        const name = RegExp.escape(recorderName(source));
         for (const [method, what] of [
             ['watch', 'never watches a browser context'],
             ['drain', 'never drains the recorder'],
         ] as const) {
-            if (created.length > 0 && !new RegExp(`\\b${name}\\s*\\.\\s*${method}\\s*\\(`).test(source)) {
+            const called = new RegExp(`\\b${name}\\s*\\.\\s*${RegExp.escape(method)}\\s*\\(`);
+            if (created.length > 0 && !called.test(source)) {
                 fail(
                     fixtures,
                     `${what} for server errors`,
@@ -178,7 +179,7 @@ export function inspectServerErrors(wiring: ServerErrorWiring, e2e: E2eLayout, s
 
     const config = stripComments(read(e2e.config));
     const teardownName = path.basename(teardown).replace(/\.[cm]?[jt]s$/, '');
-    if (!new RegExp(`globalTeardown\\s*:\\s*['"][^'"]*${teardownName}`).test(config)) {
+    if (!new RegExp(`globalTeardown\\s*:\\s*['"][^'"]*${RegExp.escape(teardownName)}`).test(config)) {
         fail(
             e2e.config,
             `does not run \`${teardown}\` as its globalTeardown`,

@@ -104,7 +104,7 @@ export function inspectIpcStandards({
               .map((f) => `${servicesDir}/${f}`)
         : [];
     const mainFiles = [mainIndex, ...serviceFiles];
-    const typeNames = receiverTypes.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+    const typeNames = receiverTypes.map(RegExp.escape).join('|');
     const receiverPattern = new RegExp(`([A-Za-z_$][\\w$]*)\\s*\\??\\s*:\\s*(?:Electron\\.)?(?:${typeNames})\\b`, 'g');
     const code = new Map(mainFiles.map((rel) => [rel, stripComments(read(rel))]));
 
@@ -306,6 +306,7 @@ export function inspectIpcStandards({
     }
 
     // ── 5/6. One typed bridge, no passthrough ─────────────────────────────────
+    const escapedType = RegExp.escape(contractType);
     const exposes = callSites(preloadCode, 'contextBridge.exposeInMainWorld(');
     for (const site of exposes) {
         if (/^\s*ipcRenderer\s*$/.test(splitTopLevel(site.args, ',')[1] ?? '')) {
@@ -330,12 +331,11 @@ export function inspectIpcStandards({
         );
     } else {
         const exposed = (splitTopLevel(exposes[0]?.args ?? '', ',')[1] ?? '').trim();
-        const typedAs = new RegExp(String.raw`:\s*${contractType}\s*=|satisfies\s+${contractType}\b`);
+        const typedAs = new RegExp(String.raw`:\s*${escapedType}\s*=|satisfies\s+${escapedType}\b`);
+        const declared = String.raw`(?:const|let|var)\s+${RegExp.escape(exposed)}\s*`;
         const typed = /^[A-Za-z_$][\w$]*$/.test(exposed)
-            ? new RegExp(String.raw`(?:const|let|var)\s+${exposed}\s*:\s*${contractType}\s*=`).test(preloadCode) ||
-              new RegExp(String.raw`(?:const|let|var)\s+${exposed}\s*=[\s\S]*?satisfies\s+${contractType}\b`).test(
-                  preloadCode,
-              )
+            ? new RegExp(String.raw`${declared}:\s*${escapedType}\s*=`).test(preloadCode) ||
+              new RegExp(String.raw`${declared}=[\s\S]*?satisfies\s+${escapedType}\b`).test(preloadCode)
             : typedAs.test(exposed);
         if (!typed) {
             fail(
@@ -351,7 +351,7 @@ export function inspectIpcStandards({
             'does not exist',
             `The bridge is typed against it. Without the contract file there is nothing for the preload and the renderer to agree on.`,
         );
-    } else if (!new RegExp(String.raw`\b(?:interface|type)\s+${contractType}\b`).test(read(contract))) {
+    } else if (!new RegExp(String.raw`\b(?:interface|type)\s+${escapedType}\b`).test(read(contract))) {
         fail(
             contract,
             `declares no \`${contractType}\``,
@@ -429,7 +429,7 @@ export function inspectIpcStandards({
     }
     // A missing or empty contract is rule 6's to report; there is nothing to walk.
     const declaresContract =
-        exists(contract) && new RegExp(String.raw`\b(?:interface|type)\s+${contractType}\b`).test(read(contract));
+        exists(contract) && new RegExp(String.raw`\b(?:interface|type)\s+${escapedType}\b`).test(read(contract));
     if (missing.length === 0 && declaresContract) {
         const reach = findUnusedBridgeMembers({ root, contract, contractType, renderer });
         bridgeMembers = reach.members;
@@ -486,10 +486,10 @@ function literal(arg: string): string | null {
  * @param file The whole (comment-stripped) file, to resolve helpers in.
  */
 function validates(param: string, body: string, file: string, depth = 0): boolean {
-    const named = new RegExp(String.raw`(?<![\w$.])${param.replace(/\$/g, '\\$')}(?![\w$])`);
+    const named = new RegExp(String.raw`(?<![\w$.])${RegExp.escape(param)}(?![\w$])`);
     if (
         new RegExp(
-            String.raw`\btypeof\s+${param.replace(/\$/g, '\\$')}(?![\w$])|(?<![\w$.])${param.replace(/\$/g, '\\$')}\s+instanceof\b`,
+            String.raw`\btypeof\s+${RegExp.escape(param)}(?![\w$])|(?<![\w$.])${RegExp.escape(param)}\s+instanceof\b`,
         ).test(body)
     ) {
         return true;

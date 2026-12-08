@@ -91,7 +91,7 @@ export async function moveGateScripts(tree: Tree): Promise<string[]> {
                 ? parsed
                 : whyItStays(parsed, { family, runs, gates, moved, scripts, taken, declared });
         if (typeof parsed === 'string' || reason !== undefined) {
-            const gate = new RegExp(`['"]${GATE_MODULE}([\\w/-]+)['"]`).exec(text)?.[1];
+            const gate = new RegExp(`['"]${RegExp.escape(GATE_MODULE)}([\\w/-]+)['"]`).exec(text)?.[1];
             stays.set(file, { reason: reason ?? '', gate });
             continue;
         }
@@ -379,5 +379,4 @@ const skeleton = (family: PresetName): string =>
     ].join('\n');
 
 /** Matches `npm run <script>` and not a longer name it begins. */
-const npmRuns = (script: string): RegExp =>
-    new RegExp(`\\bnpm run ${script.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w:.-])`);
+const npmRuns = (script: string): RegExp => new RegExp(`\\bnpm run ${RegExp.escape(script)}(?![\\w:.-])`);

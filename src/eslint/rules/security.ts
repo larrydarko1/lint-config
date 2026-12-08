@@ -42,13 +42,13 @@ export const bannedCryptoModules = [
 ];
 
 /**
- * @param layout.code Everything the crypto and `eval` bans cover.
+ * @param layout.code Everything the crypto, `eval` and unescaped-RegExp bans cover.
  * @param layout.vue The components `v-html` is banned in; none for a family with no frontend.
  * @param layout.browser The code that runs in a page, where the HTML sinks are banned; none for a family with no frontend.
- * @param layout.browserTests The tests among it, which never ship.
+ * @param layout.tests The tests, which never ship: the RegExp and HTML-sink rules leave them out.
  */
 export const securityStandards = (
-    layout: { code: string[]; vue: string[]; browser: string[]; browserTests: string[] },
+    layout: { code: string[]; vue: string[]; browser: string[]; tests: string[] },
     options: SecurityOptions = {},
 ): Linter.Config[] => {
     const { vHtmlAllowed = [], sanitizers = [] } = options;
@@ -69,11 +69,12 @@ export const securityStandards = (
                 'no-implied-eval': 'error',
             },
         },
+        { files: layout.code, ignores: layout.tests, rules: { 'larry/no-unescaped-regexp': 'error' } },
         ...(layout.browser.length > 0
             ? [
                   {
                       files: layout.browser,
-                      ignores: layout.browserTests,
+                      ignores: layout.tests,
                       rules: {
                           'larry/no-unsanitized-html': [
                               'error',

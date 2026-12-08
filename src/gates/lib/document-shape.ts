@@ -122,7 +122,7 @@ function typeFields(
     source: string,
     typeName: string,
 ): { open: boolean; fields: { name: string; optional: boolean }[] } | null {
-    const opener = new RegExp(String.raw`^\s*(?:export\s+)?type ${typeName}\s*=\s*\{`, 'm').exec(source);
+    const opener = new RegExp(String.raw`^\s*(?:export\s+)?type ${RegExp.escape(typeName)}\s*=\s*\{`, 'm').exec(source);
     if (opener === null) return null;
 
     let depth = 1;

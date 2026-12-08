@@ -146,7 +146,7 @@ export function inspectCodeStyle(input: CodeStyleInput): CodeStyleInspection {
         const stem = path.basename(rel, path.extname(rel));
         if (!/^use[A-Z]/.test(stem)) continue;
         const code = stripComments(read(rel));
-        if (!new RegExp(`export\\s+(?:async\\s+)?(?:function|const|let)\\s+${stem}`).test(code)) {
+        if (!new RegExp(`export\\s+(?:async\\s+)?(?:function|const|let)\\s+${RegExp.escape(stem)}`).test(code)) {
             fail(
                 rel,
                 `exports nothing named \`${stem}…\``,

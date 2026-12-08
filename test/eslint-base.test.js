@@ -98,6 +98,8 @@ test("baseStandards() follows the project's paths, and stays out of what it does
     assert.deepEqual((await calculate(config, 'lib/index.ts')).rules['max-depth'], [2, 3]);
     assert.deepEqual((await calculate(config, 'spec/index.ts')).rules['max-depth'], [2, 4]);
     assert.equal(await severityOf(config, 'spec/index.ts', 'no-eval'), 2);
+    assert.equal(await severityOf(config, 'lib/index.ts', 'larry/no-unescaped-regexp'), 2);
+    assert.equal(await severityOf(config, 'spec/index.ts', 'larry/no-unescaped-regexp'), 'absent');
     assert.equal(await severityOf(config, 'src/index.ts', 'no-restricted-exports'), 'absent');
 });
 

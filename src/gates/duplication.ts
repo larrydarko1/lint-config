@@ -156,7 +156,7 @@ export function exportedTypes(
     scan: string[],
     ignoreDirs: string[] = DEFAULT_IGNORE_DIRS,
 ): Map<string, TypeDeclaration[]> {
-    const excluded = new RegExp(`(^|/)(${ignoreDirs.join('|')})/`);
+    const excluded = new RegExp(`(^|/)(${ignoreDirs.map(RegExp.escape).join('|')})/`);
     const declarations = new Map<string, { root: string; where: string }[]>();
 
     for (const scanRoot of scan) {

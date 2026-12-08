@@ -117,5 +117,4 @@ export function inspectGateWiring(input: GateWiringInput): GateWiring {
 }
 
 /** Matches `npm run <script>` and not a longer name it begins: `npm run check` is not `npm run check:package`. */
-const npmRuns = (script: string): RegExp =>
-    new RegExp(`\\bnpm run ${script.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w:.-])`);
+const npmRuns = (script: string): RegExp => new RegExp(`\\bnpm run ${RegExp.escape(script)}(?![\\w:.-])`);

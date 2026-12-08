@@ -10,16 +10,16 @@
  * `const` bound to any of these. A sanitizer is known by its name: whether it escapes is for
  * its unit tests to say. `securityStandards()` turns it on for the code that runs in a page.
  */
-import { AST_NODE_TYPES, ASTUtils, TSESLint, type TSESTree } from '@typescript-eslint/utils';
+import { AST_NODE_TYPES, type TSESLint, type TSESTree } from '@typescript-eslint/utils';
 
 import { type Node, propertyName } from './notify-bindings.ts';
+import { dottedName, type Judge, unsafePart, unwrap } from './safe-values.ts';
 
 type MessageId = 'html' | 'import';
 type Options = {
     /** Calls beyond `escapeHtml` and `DOMPurify.sanitize` whose output is safe HTML, as written: `renderInline`, `marked.parseInline`. */
     sanitizers?: string[];
 };
-type Context = Readonly<TSESLint.RuleContext<MessageId, [Options]>>;
 
 /** Calls every project may hand to an HTML sink without naming them. */
 const BUILT_IN_SANITIZERS = ['escapeHtml', 'DOMPurify.sanitize'];
@@ -37,8 +37,6 @@ const HTML_METHODS = new Map([
 
 /** The last step to a document: `document`, `win.document`, `frame.contentDocument`, `el.ownerDocument`. */
 const DOCUMENT_NAMES = new Set(['document', 'contentDocument', 'ownerDocument']);
-
-const { DefinitionType } = TSESLint.Scope;
 
 const noUnsanitizedHtml: TSESLint.RuleModule<MessageId, [Options]> = {
     meta: {
@@ -58,13 +56,14 @@ const noUnsanitizedHtml: TSESLint.RuleModule<MessageId, [Options]> = {
         },
     },
     create(context): TSESLint.RuleListener {
-        const sanitizers = new Set([...BUILT_IN_SANITIZERS, ...(context.options[0].sanitizers ?? [])]);
-        const text = (node: Node): string => context.sourceCode.getText(node).replace(/\s+/g, ' ').slice(0, 60);
+        const { sourceCode } = context;
+        const judge = htmlJudge(new Set([...BUILT_IN_SANITIZERS, ...(context.options[0].sanitizers ?? [])]));
+        const text = (node: Node): string => sourceCode.getText(node).replace(/\s+/g, ' ').slice(0, 60);
 
         /** Reports the sink once, naming the first piece of its values that is not safe. */
         const check = (sink: Node, values: readonly Node[], name: string): void => {
             for (const value of values) {
-                const part = unsafePart(context, value, sanitizers, new Set());
+                const part = unsafePart(sourceCode, value, judge);
                 if (part === null) continue;
                 context.report({ node: sink, messageId: 'html', data: { text: text(part), sink: name } });
                 return;
@@ -82,7 +81,7 @@ const noUnsanitizedHtml: TSESLint.RuleModule<MessageId, [Options]> = {
                 if (parsed !== null) check(node, parsed.values, parsed.sink);
             },
             ImportExpression(node): void {
-                const part = unsafePart(context, node.source, NO_SANITIZERS, new Set());
+                const part = unsafePart(sourceCode, node.source, htmlJudge(NO_SANITIZERS));
                 if (part !== null) context.report({ node, messageId: 'import', data: { text: text(part) } });
             },
         };
@@ -110,70 +109,20 @@ function isDocument(node: Node): boolean {
     return object.type === AST_NODE_TYPES.MemberExpression && DOCUMENT_NAMES.has(propertyName(object) ?? '');
 }
 
-/**
- * The first piece of `value` not known to be safe, or null when every piece is.
- *
- * @param seen The consts followed to get here, so two bound to each other still end.
- */
-function unsafePart(
-    context: Context,
-    value: Node,
-    sanitizers: ReadonlySet<string>,
-    seen: ReadonlySet<Node>,
-): Node | null {
-    const node = unwrap(value);
-    const first = (parts: readonly Node[]): Node | null => {
-        for (const part of parts) {
-            const bad = unsafePart(context, part, sanitizers, seen);
-            if (bad !== null) return bad;
+/** Markup is safe from a sanitizer, called or as a tag, or from a template whose every piece is. */
+function htmlJudge(sanitizers: ReadonlySet<string>): Judge {
+    return (node, walk): Node | null => {
+        switch (node.type) {
+            case AST_NODE_TYPES.TemplateLiteral:
+                return walk(node.expressions);
+            case AST_NODE_TYPES.CallExpression:
+                return isSanitizer(node.callee, sanitizers) ? null : node;
+            case AST_NODE_TYPES.TaggedTemplateExpression:
+                return isSanitizer(node.tag, sanitizers) ? null : node;
+            default:
+                return node;
         }
-        return null;
     };
-
-    switch (node.type) {
-        case AST_NODE_TYPES.Literal:
-        case AST_NODE_TYPES.UnaryExpression:
-        case AST_NODE_TYPES.UpdateExpression:
-            return null;
-        case AST_NODE_TYPES.TemplateLiteral:
-            return first(node.expressions);
-        case AST_NODE_TYPES.BinaryExpression:
-            // Only `+` can make a string; every other operator makes a number or a boolean.
-            return node.operator === '+' ? first([node.left, node.right]) : null;
-        case AST_NODE_TYPES.LogicalExpression:
-            return first([node.left, node.right]);
-        case AST_NODE_TYPES.ConditionalExpression:
-            return first([node.consequent, node.alternate]);
-        case AST_NODE_TYPES.SequenceExpression:
-            return first(node.expressions.slice(-1));
-        case AST_NODE_TYPES.AwaitExpression:
-            return first([node.argument]);
-        case AST_NODE_TYPES.CallExpression:
-            return isSanitizer(node.callee, sanitizers) ? null : node;
-        case AST_NODE_TYPES.TaggedTemplateExpression:
-            return isSanitizer(node.tag, sanitizers) ? null : node;
-        case AST_NODE_TYPES.Identifier:
-            return constPart(context, node, sanitizers, seen);
-        default:
-            return node;
-    }
-}
-
-/** What a `const` holds, judged like the sink's own value; the name itself when it is bound any other way. */
-function constPart(
-    context: Context,
-    name: TSESTree.Identifier,
-    sanitizers: ReadonlySet<string>,
-    seen: ReadonlySet<Node>,
-): Node | null {
-    const variable = ASTUtils.findVariable(context.sourceCode.getScope(name), name);
-    const def = variable?.defs.find((candidate) => candidate.type === DefinitionType.Variable);
-    if (def?.type !== DefinitionType.Variable || def.parent.kind !== 'const') return name;
-    const declarator = def.node;
-    if (declarator.id.type !== AST_NODE_TYPES.Identifier || declarator.init === null || seen.has(declarator)) {
-        return name;
-    }
-    return unsafePart(context, declarator.init, sanitizers, new Set([...seen, declarator]));
 }
 
 /** Whether `callee` names a sanitizer, as written or as a method on `this`. */
@@ -181,29 +130,4 @@ function isSanitizer(callee: Node, sanitizers: ReadonlySet<string>): boolean {
     const name = dottedName(unwrap(callee));
     if (name === null) return false;
     return sanitizers.has(name) || (name.startsWith('this.') && sanitizers.has(name.slice('this.'.length)));
-}
-
-/** `escapeHtml`, `DOMPurify.sanitize`, `this.renderInline`; null when a step is computed or called. */
-function dottedName(node: Node): string | null {
-    if (node.type === AST_NODE_TYPES.Identifier) return node.name;
-    if (node.type === AST_NODE_TYPES.ThisExpression) return 'this';
-    if (node.type !== AST_NODE_TYPES.MemberExpression || node.computed) return null;
-    if (node.property.type !== AST_NODE_TYPES.Identifier) return null;
-    const object = dottedName(unwrap(node.object));
-    return object === null ? null : `${object}.${node.property.name}`;
-}
-
-/** The value under any type assertion, non-null mark or optional chain. */
-function unwrap(node: Node): Node {
-    let inner = node;
-    while (
-        inner.type === AST_NODE_TYPES.TSAsExpression ||
-        inner.type === AST_NODE_TYPES.TSNonNullExpression ||
-        inner.type === AST_NODE_TYPES.TSSatisfiesExpression ||
-        inner.type === AST_NODE_TYPES.TSTypeAssertion ||
-        inner.type === AST_NODE_TYPES.ChainExpression
-    ) {
-        inner = inner.expression;
-    }
-    return inner;
 }

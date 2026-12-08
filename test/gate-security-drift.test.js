@@ -951,27 +951,7 @@ test('the raw token named inside the hash call is not read as storing it', (t) =
     assert.deepEqual(whats(root), []);
 });
 
-// ─── 18. Regexes built from input ────────────────────────────────────────────
-
-test('a regex built from a bare value is reported', (t) => {
-    const root = tree(t, good({ 'api/src/lib/search.ts': 'const re = new RegExp(term, "i");' }));
-    assert.match(whats(root)[0], /builds `new RegExp\(term, "i"…\)`/);
-});
-
-test('a regex built through escapeRegex passes', (t) => {
-    const root = tree(t, good({ 'api/src/lib/search.ts': 'const re = new RegExp(escapeRegex(term), "i");' }));
-    assert.deepEqual(whats(root), []);
-});
-
-test('a template literal interpolating only a quantifier passes', (t) => {
-    const root = tree(t, good({ 'api/src/lib/search.ts': 'const re = new RegExp(`^[a-z]{${max}}$`);' }));
-    assert.deepEqual(whats(root), []);
-});
-
-test('a template literal interpolating a value outside a quantifier is reported', (t) => {
-    const root = tree(t, good({ 'api/src/lib/search.ts': 'const re = new RegExp(`^${term}$`);' }));
-    assert.match(whats(root)[0], /new RegExp/);
-});
+// ─── 18. $regex built from input ─────────────────────────────────────────────
 
 test('a $regex handed a raw value is reported', (t) => {
     const root = tree(t, good({ 'api/src/lib/search.ts': 'await media.find({ title: { $regex: term } });' }));
@@ -988,10 +968,24 @@ test('a $regex handed a value bound through escapeRegex passes', (t) => {
     assert.deepEqual(whats(root), []);
 });
 
-test('a regex in a commented-out line is not scanned', (t) => {
+test('a $regex handed RegExp.escape, inline or through a binding, passes', (t) => {
     const root = tree(
         t,
-        good({ 'api/src/lib/search.ts': '// const re = new RegExp(term);\nconst re = new RegExp(escapeRegex(term));' }),
+        good({
+            'api/src/lib/search.ts':
+                'const safe = RegExp.escape(term);\nawait media.find({ title: { $regex: safe } });\nawait media.find({ name: { $regex: RegExp.escape(name) } });',
+        }),
+    );
+    assert.deepEqual(whats(root), []);
+});
+
+test('a $regex in a commented-out line is not scanned', (t) => {
+    const root = tree(
+        t,
+        good({
+            'api/src/lib/search.ts':
+                '// await media.find({ title: { $regex: term } });\nawait media.find({ title: { $regex: escapeRegex(term) } });',
+        }),
     );
     assert.deepEqual(whats(root), []);
 });
@@ -1336,11 +1330,6 @@ test('an expiry taken from a variable instead of the record is reported', (t) =>
     );
     const root = tree(t, good({ 'api/src/services/auth/auth-tokens.ts': sliding }));
     assert.match(whats(root)[0], /does not carry `record.expiresAt` forward/);
-});
-
-test('an interpolation closed by a brace but not opened by one is still user input', (t) => {
-    const root = tree(t, good({ 'api/src/lib/search.ts': 'const re = new RegExp(`^${term}}$`);' }));
-    assert.match(whats(root)[0], /new RegExp/);
 });
 
 test('an IngressRoute naming a different TLSOption is reported', (t) => {

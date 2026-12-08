@@ -429,6 +429,11 @@ test('satisfies counts, on a binding or inline', (t) => {
     assert.deepEqual(whats(tree(t, { 'src/preload/index.ts': bound })), []);
 });
 
+test('a bridge object named with a `$` is read as written', (t) => {
+    const dollar = PRELOAD.replace('const api:', 'const $api:').replace("'electronAPI', api)", "'electronAPI', $api)");
+    assert.deepEqual(whats(tree(t, { 'src/preload/index.ts': dollar })), []);
+});
+
 test('a missing contract file fails, and one that does not declare the type', (t) => {
     assert.ok(has(whats(tree(t, { 'src/schemas/electron.d.ts': null })), 'does not exist'));
     assert.ok(

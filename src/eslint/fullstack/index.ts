@@ -91,7 +91,7 @@ export function fullstackStandards(options: FullstackStandardsOptions = {}): Ful
 
         return [
             ...securityStandards(
-                { code: [...layout.backend, ...sharedCode, ...frontend], vue, browser: frontend, browserTests: TESTS },
+                { code: [...layout.backend, ...sharedCode, ...frontend], vue, browser: frontend, tests: TESTS },
                 security,
             ),
             ...typescriptStandards({

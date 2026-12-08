@@ -220,9 +220,10 @@ export function readPalettes({
                 : new Set(
                       [
                           ...(
-                              new RegExp(String.raw`^\$${themes.registryName}:\s*\(([\s\S]*?)^\);`, 'm').exec(
-                                  emitSrc,
-                              )?.[1] ?? ''
+                              new RegExp(
+                                  String.raw`^\$${RegExp.escape(themes.registryName)}:\s*\(([\s\S]*?)^\);`,
+                                  'm',
+                              ).exec(emitSrc)?.[1] ?? ''
                           ).matchAll(/\$([a-z0-9-]+)\s*,/g),
                       ].map((m) => (m[1] ?? '').replace(/^theme-/, '')),
                   );

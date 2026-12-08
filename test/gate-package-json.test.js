@@ -153,6 +153,34 @@ test('a workspace is not held to the root required set', (t) => {
     assert.equal(result.problems.length, 0, whats(result));
 });
 
+test("a workspace declares no `engines` or `packageManager`: the root's covers it", (t) => {
+    const result = run(t, {
+        'package.json': manifest({
+            ...GOOD,
+            workspaces: ['api', 'web'],
+            packageManager: 'npm@11.6.0',
+            engines: { node: '>=26' },
+        }),
+        'api/package.json': manifest({ name: 'api', private: true, engines: { node: '>=26' } }),
+        // A copy on another major is still the copy: deleting it fixes both.
+        'web/package.json': manifest({
+            name: 'web',
+            private: true,
+            packageManager: 'npm@11.6.0',
+            engines: { node: '>=24' },
+        }),
+    });
+    assert.deepEqual(
+        result.problems.map(({ file, what }) => `${file}: ${what}`),
+        [
+            'api/package.json: declares `engines`, which a workspace inherits from the root',
+            'web/package.json: declares `engines`, which a workspace inherits from the root',
+            'web/package.json: declares `packageManager`, which a workspace inherits from the root',
+        ],
+    );
+    assert.match(result.problems[0].why, /A copy here can only drift from them: delete it\.$/);
+});
+
 test('a declared workspace with no manifest is skipped, not a crash', (t) => {
     const result = run(t, { 'package.json': manifest({ ...GOOD, workspaces: ['ghost'] }) });
     assert.equal(result.problems.length, 0, whats(result));
@@ -165,9 +193,22 @@ test('a repo with no workspaces field reads one manifest', (t) => {
 });
 
 // ── 2. Semver prefixes ──────────────────────────────────────────────────────
-test('an exact pin fails', (t) => {
-    const result = run(t, { 'package.json': manifest({ ...GOOD, dependencies: { vue: '3.5.0' } }) });
-    assert.match(whats(result), /dependencies\.vue is pinned exactly to "3\.5\.0"/);
+test('an exact pin is named as one, however it is spelled', (t) => {
+    for (const range of ['3.5.0', '=3.5.0', 'v3.5.0', '3.5.0-rc.1']) {
+        const result = run(t, { 'package.json': manifest({ ...GOOD, dependencies: { vue: range } }) });
+        assert.equal(whats(result), `dependencies.vue is pinned exactly to "${range}"`, range);
+    }
+});
+
+test('any other range that is not `^` fails as what it is, not as a pin', (t) => {
+    for (const range of ['<27', '>=24', 'latest', '1.2.x', '>=3.5.0 <4.0.0']) {
+        const result = run(t, { 'package.json': manifest({ ...GOOD, dependencies: { vue: range } }) });
+        assert.equal(whats(result), `dependencies.vue is "${range}", not a \`^\` range`, range);
+        assert.match(
+            result.problems[0].why,
+            /its floor is what was tested, and its ceiling is the next breaking major/,
+        );
+    }
 });
 
 test('a `~` range not on the allowlist fails', (t) => {
@@ -178,8 +219,8 @@ test('a `~` range not on the allowlist fails', (t) => {
 test('a `~` range on the allowlist passes', (t) => {
     const result = run(
         t,
-        { 'package.json': manifest({ ...GOOD, devDependencies: { typescript: '~5.6.0' } }) },
-        { tildeAllowed: { typescript: 'minors introduce type errors' } },
+        { 'package.json': manifest({ ...GOOD, devDependencies: { '@types/vscode': '~1.95.0' } }) },
+        { tildeAllowed: { '@types/vscode': 'the oldest editor it runs in' } },
     );
     assert.equal(result.problems.length, 0, whats(result));
 });
@@ -187,11 +228,32 @@ test('a `~` range on the allowlist passes', (t) => {
 test('an allowlisted package on `^` fails, and the reason is the message', (t) => {
     const result = run(
         t,
-        { 'package.json': manifest({ ...GOOD, devDependencies: { typescript: '^5.6.0' } }) },
-        { tildeAllowed: { typescript: 'minors introduce type errors' } },
+        { 'package.json': manifest({ ...GOOD, devDependencies: { '@types/vscode': '^1.95.0' } }) },
+        { tildeAllowed: { '@types/vscode': 'the oldest editor it runs in' } },
     );
     assert.match(whats(result), /it is on the `~` allowlist/);
-    assert.equal(result.problems[0].why, 'minors introduce type errors');
+    assert.equal(result.problems[0].why, 'the oldest editor it runs in');
+});
+
+test('TypeScript takes `~` with no entry of the project’s own, and a `^` fails with the reason', (t) => {
+    const tilde = run(t, { 'package.json': manifest({ ...GOOD, devDependencies: { typescript: '~6.0.2' } }) });
+    assert.equal(tilde.problems.length, 0, whats(tilde));
+
+    const caret = run(t, { 'package.json': manifest({ ...GOOD, devDependencies: { typescript: '^6.0.2' } }) });
+    assert.equal(whats(caret), 'devDependencies.typescript is "^6.0.2" — it is on the `~` allowlist');
+    assert.match(caret.problems[0].why, /typescript-eslint this package installs supports it only in a later release/);
+});
+
+test('a `tildeAllowed` entry for TypeScript fails: it can only repeat the reason', (t) => {
+    const result = run(
+        t,
+        { 'package.json': manifest({ ...GOOD, devDependencies: { typescript: '~6.0.2' } }) },
+        { tildeAllowed: { typescript: 'minors introduce type errors' } },
+    );
+    assert.deepEqual(
+        result.problems.map(({ file, what }) => `${file}: ${what}`),
+        ['larry.config.ts: `tildeAllowed` lists `typescript`, which every project takes with `~`'],
+    );
 });
 
 test('in a field pinned exactly, an exact version passes and anything looser fails with the reason', (t) => {
@@ -200,7 +262,7 @@ test('in a field pinned exactly, an exact version passes and anything looser fai
     const result = run(
         t,
         { 'package.json': manifest({ ...GOOD, dependencies, devDependencies: { vue: '^3.5.0' } }) },
-        { exactFields: { dependencies: why }, tildeAllowed: { typescript: 'the compiler' } },
+        { exactFields: { dependencies: why } },
     );
     assert.deepEqual(
         result.problems.map(({ what }) => what),
@@ -491,12 +553,11 @@ test('by default, what is provided is read from this package: typescript stays t
     const clis = ['eslint', 'prettier', 'stylelint', '@commitlint/cli', 'lint-staged', 'husky'];
     const tree = Object.assign({}, ...clis.map((name) => hoisted(name, SELF.dependencies[name])));
     const pkg = { ...GOOD, devDependencies: { ...USES_SELF.devDependencies, typescript: '~6.0.2' } };
-    const tildeAllowed = { typescript: 'the compiler' };
-    const clean = run(t, { 'package.json': manifest(pkg), ...tree }, { tildeAllowed });
+    const clean = run(t, { 'package.json': manifest(pkg), ...tree });
     assert.equal(clean.problems.length, 0, whats(clean));
 
     pkg.devDependencies.prettier = '^3.0.0';
-    const listed = run(t, { 'package.json': manifest(pkg), ...tree }, { tildeAllowed });
+    const listed = run(t, { 'package.json': manifest(pkg), ...tree });
     assert.match(whats(listed), /devDependencies\.prettier is installed by/);
 });
 
@@ -514,23 +575,17 @@ test('engines.node is a `>=` floor on the Node major, and nothing else', (t) => 
 test('@types/node is the Node major, and the fix names its field and workspace', (t) => {
     const result = run(t, {
         'package.json': manifest({ ...GOOD, workspaces: ['api'], devDependencies: { '@types/node': '^24.13.6' } }),
-        'api/package.json': manifest({
-            name: 'api',
-            private: true,
-            dependencies: { '@types/node': '^22.1.0' },
-            engines: { node: '>=24' },
-        }),
+        'api/package.json': manifest({ name: 'api', private: true, dependencies: { '@types/node': '^22.1.0' } }),
     });
     assert.deepEqual(
         result.problems.map(({ file, what }) => `${file}: ${what}`),
         [
             'package.json: devDependencies.@types/node is "^24.13.6", the types of Node 24, not 26',
-            'api/package.json: `engines.node` is ">=24", not ">=26"',
             'api/package.json: dependencies.@types/node is "^22.1.0", the types of Node 22, not 26',
         ],
     );
     assert.match(result.problems[0].why, /Run `npm install --save-dev @types\/node@26`\.$/);
-    assert.match(result.problems[2].why, /Run `npm install @types\/node@26 -w api`\.$/);
+    assert.match(result.problems[1].why, /Run `npm install @types\/node@26 -w api`\.$/);
 
     const matching = run(t, { 'package.json': manifest({ ...GOOD, devDependencies: { '@types/node': '^26.0.4' } }) });
     assert.equal(whats(matching), '');
