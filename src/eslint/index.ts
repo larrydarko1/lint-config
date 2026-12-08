@@ -128,7 +128,7 @@ export function larry(options: LarryOptions): Linter.Config[] {
 
     // First, so an unknown preset or role is reported before the guard reads the disk for it.
     const paths = resolvePaths(preset, pathOverrides, { ...workspaces, ...layout });
-    const { frontend, vue: useVue } = resolveFrontend(preset, readStatedConfig(rootDir), options.vue);
+    const { frontend, vue: useVue } = resolveFrontend(preset, readStatedConfig(rootDir, preset), options.vue);
 
     if (preset === 'fullstack') {
         assertWorkspacesCovered(rootDir, fullstackLayout(workspaces).workspaces);

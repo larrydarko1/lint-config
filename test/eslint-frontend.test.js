@@ -110,6 +110,15 @@ test('the framework is read through defineConfig, satisfies and a const, as a co
     assert.deepEqual(rules['larry/notify-usage'], [2, { folder: 'hooks' }]);
 });
 
+test('a preset that is not the family larry.config.ts runs the gates of fails the config', () => {
+    const root = rootWith("export default defineConfig({ family: 'spa', gates: {} });\n");
+    assert.throws(
+        () => larry({ preset: 'tauri', rootDir: root }),
+        /larry\(\{ preset: 'tauri' \}\) lints as one family, and larry\.config\.ts runs the gates of another, "spa"/,
+    );
+    assert.doesNotThrow(() => larry({ preset: 'spa', rootDir: root }));
+});
+
 test('a framework ESLint cannot read without running the config fails, rather than linting as Vue', () => {
     const unreadable = [
         "const framework = 'react';\nexport default { frontend: framework };\n",

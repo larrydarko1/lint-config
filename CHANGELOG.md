@@ -164,6 +164,9 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Fixed
 
+- `larry()` fails when its `preset` is not the `family` in `larry.config.ts`. ESLint lints by the
+  preset and `larry check` runs the family's gates, so a project naming two families was linted as
+  one and gated as the other, with nothing saying so.
 - The `html-standards` gate's reason for `<div id="app">` names React's `createRoot` beside Vue's
   `.mount`, and no longer says a missing one fails without an error: React throws.
 - The `i18n` gate accepts a three-letter locale file, such as `fil.json`. Filipino has no two-letter
