@@ -163,6 +163,8 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Fixed
 
+- The `i18n` gate accepts a three-letter locale file, such as `fil.json`. Filipino has no two-letter
+  code, so the browser's language part is `fil`, and the gate refused the one name that is selected.
 - The `pipeline` gate finds `larry check` however many scripts deep `ci:check` or CI reaches it
   (`ci:check` runs `npm run verify`, which runs `npm run check`). Before, it followed one script, and
   failed a project that wired it through two.

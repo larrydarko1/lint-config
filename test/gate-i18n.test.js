@@ -67,12 +67,17 @@ test('locales that agree produce no errors', () => {
 test('NEGATIVE: a locale named with a region is reported', () => {
     const res = run({ 'en': { a: 'x' }, 'pt-BR': { a: 'y' } });
     assert.equal(res.errors.length, 1);
-    assert.match(res.errors[0], /^\[pt-BR\] filename is not a two-letter ISO 639-1 code/);
+    assert.match(
+        res.errors[0],
+        /^\[pt-BR\] filename is not a language code \(`pt`, or `fil` for a language with no two-letter code\)/,
+    );
 });
 
-test('NEGATIVE: a three-letter code is reported', () => {
-    const res = run({ en: { a: 'x' }, fil: { a: 'y' } });
-    assert.match(res.errors.join('\n'), /^\[fil\] filename is not a two-letter/);
+test('a three-letter code names a language with no two-letter one, and a longer name is reported', () => {
+    // new Intl.Locale('fil-PH').language is `fil`, so Filipino's file is selected
+    assert.deepEqual(run({ en: { a: 'x' }, fil: { a: 'y' } }).errors, []);
+    const res = run({ en: { a: 'x' }, english: { a: 'y' } });
+    assert.match(res.errors.join('\n'), /^\[english\] filename is not a language code/);
 });
 
 test('customLocales lets a locale that is not a language code through', () => {

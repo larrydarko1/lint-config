@@ -1,7 +1,7 @@
 /**
  * Cross-locale consistency, which the ESLint rules cannot see:
  * –––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––
- *   0. Locale filenames      — a bare two-letter language code (`pt`, not `pt-BR`).
+ *   0. Locale filenames      — a bare language code (`pt` or `fil`, not `pt-BR`).
  *   1. Plural-segment parity — the same number of `|` segments in every locale.
  *   2. Placeholder parity    — the same set of {named} tokens (order may differ).
  *   3. Array-length parity   — the same length, and never an array in one locale
@@ -37,7 +37,7 @@ export type I18nGateOptions = {
     root?: string;
     /** Extra sentence per required option, keyed by its name: `escapeParameter`, `escapeValue`, … */
     configNotes?: Record<string, string>;
-    /** Locale names that are not two-letter codes but are meant to be there, like a joke locale. */
+    /** Locale names that are not language codes but are meant to be there, like a joke locale. */
     customLocales?: string[];
 };
 
@@ -135,11 +135,11 @@ const CLI_RUNS = [
 ];
 
 /**
- * ISO 639-1. The app picks its locale from the browser's language subtag — the house
- * pattern is `navigator.language.split('-')[0]` — and that is never `pt-BR`, so a
- * region-named file is never selected; a three-letter code only matches by accident.
+ * ISO 639: two letters, or three for a language with none (`fil`). A Vue app picks its locale
+ * from `new Intl.Locale(navigator.language).language`, which never carries a region, so a
+ * region-named file is never selected.
  */
-const LOCALE_CODE = /^[a-z]{2}$/;
+const LOCALE_CODE = /^[a-z]{2,3}$/;
 
 /**
  * Run the gate and return what it found, without printing or exiting.
@@ -151,7 +151,7 @@ const LOCALE_CODE = /^[a-z]{2}$/;
  * @param [options.root] Repository root. Defaults to the caller's repo.
  * @param [options.configNotes] Extra sentence per required option, keyed by its name,
  *   appended to the shared reason.
- * @param [options.customLocales] Locale names allowed although they are not two-letter codes.
+ * @param [options.customLocales] Locale names allowed although they are not language codes.
  * @returns `fatal` is set when the gate could not run at all (missing folder, unparseable file).
  */
 export function inspectI18n(options: I18nGateOptions): I18nGateResult {
@@ -198,7 +198,7 @@ export function inspectI18n(options: I18nGateOptions): I18nGateResult {
     for (const loc of vue ? locales : []) {
         if (!LOCALE_CODE.test(loc) && !customLocales.includes(loc)) {
             errors.push(
-                `[${loc}] filename is not a two-letter ISO 639-1 code — the locale is picked by the browser's language subtag, which never carries a region, so this file is never selected. Rename it, or list it in \`customLocales\` if it is not a language.`,
+                `[${loc}] filename is not a language code (\`pt\`, or \`fil\` for a language with no two-letter code) — the locale is picked from the language part of the browser's locale, which never carries a region, so this file is never selected. Rename it, or list it in \`customLocales\` if it is not a language.`,
             );
         }
     }
