@@ -35,11 +35,22 @@ tester.run('notify-usage', notificationRules['notify-usage'], {
         // Not the module's `notify`: a local one, or another module's.
         'const notify = { success() {} }; notify.success();',
         "import { notify } from '@/lib/mailer'; notify.info('x');",
+        // A React app keeps it with its hooks.
+        { code: "import { notify } from '@/hooks/ui/useNotifications';", options: [{ folder: 'hooks' }] },
     ],
     invalid: [
         {
             code: "import { notify } from '@/composables/useNotifications';",
             errors: [{ messageId: 'home' }],
+        },
+        {
+            code: "import { notify } from '@/hooks/ui/useNotifications';",
+            errors: [{ messageId: 'home', data: { folder: 'composables' } }],
+        },
+        {
+            code: "import { notify } from '@/composables/ui/useNotifications';",
+            options: [{ folder: 'hooks' }],
+            errors: [{ messageId: 'home', data: { folder: 'hooks' } }],
         },
         {
             code: "import { useNotifications } from '@/composables/engagement/useNotifications';",

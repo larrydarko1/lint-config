@@ -14,6 +14,7 @@ import globals from 'globals';
 import ts from 'typescript-eslint';
 
 import { buildStandards, standardsName, type AnyFamilyStandards } from './family.ts';
+import { resolveFrontend, type Frontend } from './frontend.ts';
 import { assertLayoutExists, assertPathsExist, assertWorkspacesCovered } from './layout-guard.ts';
 import {
     BASE_REQUIRED,
@@ -48,7 +49,9 @@ export type LarryOptions = PresetOptions & {
      * role the standards read, or one named here, must exist. See presets.ts for the roles.
      */
     layout?: LayoutOverrides;
-    /** Load the Vue plugin and parse `.vue` files. Defaults to true, and to false for the `api`, `base`, `library` and `vs-extension` presets, which assume no components. */
+    /** The app's framework, `vue` or `react`, for a family with a frontend: `electron`, `fullstack`, `spa` or `tauri`. Defaults to `vue`. */
+    frontend?: Frontend;
+    /** Load the Vue plugin and parse `.vue` files. Defaults to true for a Vue frontend, and false otherwise. */
     vue?: boolean;
     /** Enforce import specifiers: no extension on TS/JS, but `.vue` and `.json` keep theirs. Defaults to false.*/
     importExtensions?: boolean | ImportExtensionsOptions;
@@ -99,7 +102,6 @@ export function larry(options: LarryOptions): Linter.Config[] {
         workspaces = {},
         layout = {},
         paths: pathOverrides = {},
-        vue: useVue = !['api', 'base', 'library', 'vs-extension'].includes(preset),
         importExtensions = false,
         testProject = null,
         testRules = {},
@@ -125,6 +127,7 @@ export function larry(options: LarryOptions): Linter.Config[] {
         throw new Error(`${standardsName(standards.family)}() needs preset: '${standards.family}', not '${preset}'.`);
     }
 
+    const { frontend, vue: useVue } = resolveFrontend(preset, options);
     // First, so an unknown preset or role is reported before the guard reads the disk for it.
     const paths = resolvePaths(preset, pathOverrides, { ...workspaces, ...layout });
 
@@ -139,8 +142,7 @@ export function larry(options: LarryOptions): Linter.Config[] {
         });
     }
 
-    const standardBlocks =
-        typeof standards === 'function' ? buildStandards(standards, { workspaces, layout, paths }) : standards;
+    const standardBlocks = buildStandards(standards, { workspaces, layout, paths, frontend });
 
     // Type-aware presets only reach files a tsconfig covers — locale JSON and config files are not.
     const typedOnly = (blocks: Linter.Config[]): Linter.Config[] =>

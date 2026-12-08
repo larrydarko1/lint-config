@@ -72,6 +72,12 @@ Run each step, then `npm run ci:check` at the end.
   Before, a stale override stayed until someone happened to check, still forcing its version.
 - `security.sanitizers` in every standards function with a frontend: the functions whose output may
   reach an HTML sink, each with the reason it is safe.
+- `larry({ frontend: 'react' })`, for an app built with React in the `electron`, `fullstack`, `spa`
+  or `tauri` family. It keeps every rule that isn't Vue's own, expects `notify` from
+  `@/hooks/ui/useNotifications`, drops the Vue and vue-i18n rules, and lets a property holding a
+  component be PascalCase. Only a React SPA has been linted with it so far. `larry/notify-usage`
+  takes the folder as `{ folder: 'hooks' }`, and the store and toast library bans name the React
+  libraries too (Redux, Zustand, react-toastify, …). Vue stays the default.
 
 ### Changed
 

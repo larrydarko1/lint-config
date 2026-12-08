@@ -3,7 +3,7 @@
  * the window until they are answered, and ignore the theme, the locale and the layout;
  * Electron does not implement `prompt()` at all. What the user is told goes through the
  * project's notification function, and what they are asked through its own dialog.
- * `vueStandards()` turns `no-native-dialog` on for everything that runs in the Vue app.
+ * `appStandards()` turns `no-native-dialog` on for everything that runs in the app, Vue or React.
  */
 import { AST_NODE_TYPES, type TSESLint, type TSESTree } from '@typescript-eslint/utils';
 

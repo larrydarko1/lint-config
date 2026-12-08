@@ -462,7 +462,7 @@
         { "files": ["src/renderer/App.vue","src/renderer/composables/useClock.ts"], "entry": "error" }
     ],
     "larry/notify-usage": [
-        { "files": ["src/renderer/App.vue","src/renderer/composables/useClock.ts"], "entry": "error" }
+        { "files": ["src/renderer/App.vue","src/renderer/composables/useClock.ts"], "entry": ["error",{"folder":"composables"}] }
     ],
     "max-depth": [
         { "files": ["src/main/index.ts","src/preload/index.ts","src/renderer/App.vue","src/renderer/composables/useClock.ts"], "entry": ["error",3] },

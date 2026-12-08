@@ -642,13 +642,22 @@ quietly find no tsconfig.
 | `workspaces`       | the four     | full-stack only: which workspace plays which role                                                   |
 | `layout`           | the family's | every family but full-stack and base: where each role lives                                         |
 | `paths`            | the preset's | override `source`, `tests`, `browser`, `node`, `ignores`, …; for `base`, **required**               |
-| `vue`              | `true`       | load the Vue plugin and parse `.vue` files; `false` for `api`, `base`, `library`, `vs-extension`    |
+| `frontend`         | `'vue'`      | the app's framework, `'vue'` or `'react'`; only for `electron`, `fullstack`, `spa`, `tauri`         |
+| `vue`              | `true`       | load the Vue plugin and parse `.vue` files; `false` for React and for the families with no frontend |
 | `importExtensions` | `false`      | enforce import specifiers; `{ nodeRun }` for folders Node runs directly                             |
 | `testProject`      | none         | a dedicated tsconfig for tests, such as `./tsconfig.test.json`                                      |
 | `testRules`        | `{}`         | extra relaxations for tests                                                                         |
 | `rules`            | `{}`         | extra rules on typed source                                                                         |
 | `standards`        | `[]`         | the family's standards blocks                                                                       |
 | `overrides`        | `[]`         | the project's own blocks, appended last before Prettier                                             |
+
+**`frontend: 'react'`** keeps every rule that isn't Vue's own: the HTML sinks, native dialogs,
+`notify` from `@/hooks/ui/useNotifications`, catch reports, `notify.error` translated at the call,
+and the store and toast library bans, which name the React libraries too. It drops the Vue,
+vue-i18n and Vue accessibility rules, and lets a property holding a component be PascalCase (a
+route's `Component`, a mocked module's `App`). A React SPA has been linted with it. React in the
+electron, fullstack and tauri families gets the same rules, but no real project of theirs has been
+linted with it yet.
 
 Order matters. In flat config the last matching block wins, and a block with no `files` matches
 everything. That is why the catch-all block comes first and the test relaxations come after the

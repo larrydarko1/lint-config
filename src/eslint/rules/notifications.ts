@@ -2,8 +2,8 @@
  * One way to tell the user something failed: `notify` from the app's one notification
  * module, rendered by one `NotificationCenter` that is always mounted. And every caught
  * failure goes somewhere the user or the caller will see it.
- * - `notify-usage` — `notify` and `useNotifications` come from `composables/ui/useNotifications`,
- *   and `notify` has `error` and `dismiss`, nothing else.
+ * - `notify-usage` — `notify` and `useNotifications` come from `composables/ui/useNotifications`
+ *   (`hooks/ui/` in React, with `folder: 'hooks'`), and `notify` has `error` and `dismiss`, nothing else.
  * - `notify-translated` — `notify.error`'s message is a translation call. Switched on by the
  *   i18n block, so a single-language app is spared it.
  * - `notification-center` — `App.vue` mounts `<NotificationCenter>` once, outside every `v-if`,
@@ -32,31 +32,41 @@ type TemplateServices = {
     defineTemplateBodyVisitor(templateVisitor: Record<string, (node: VElement) => void>): Rule.RuleListener;
 };
 
-/** Where it belongs, under whatever the app's `@/` points at (`@/renderer/` in Electron). */
-const NOTIFICATIONS_HOME = /^@\/(?:[\w-]+\/)*composables\/ui\/useNotifications$/;
+/** Where it belongs, under whatever the app's `@/` points at (`@/renderer/` in Electron): Vue's composables, React's hooks. */
+const NOTIFICATIONS_HOME = {
+    composables: /^@\/(?:[\w-]+\/)*composables\/ui\/useNotifications$/,
+    hooks: /^@\/(?:[\w-]+\/)*hooks\/ui\/useNotifications$/,
+};
 const NOTIFY_METHODS = new Set(['error', 'dismiss']);
 /** Directives that leave an element unmounted, or mounted more than once. */
 const CONDITIONAL = new Set(['if', 'else-if', 'else', 'show', 'for']);
 
-const notifyUsage: TSESLint.RuleModule<'home' | 'method'> = {
+const notifyUsage: TSESLint.RuleModule<'home' | 'method', [{ folder?: keyof typeof NOTIFICATIONS_HOME }]> = {
     meta: {
-        defaultOptions: [],
+        defaultOptions: [{}],
         type: 'problem',
         docs: {
             description: "`notify` comes from the app's one notification module and has `error` and `dismiss` only.",
         },
-        schema: [],
+        schema: [
+            {
+                type: 'object',
+                properties: { folder: { type: 'string', enum: Object.keys(NOTIFICATIONS_HOME) } },
+                additionalProperties: false,
+            },
+        ],
         messages: {
-            home: 'The notification module lives at `@/composables/ui/useNotifications`, in every project, so every failure reaches the one `NotificationCenter`. A notifications *feature* (an inbox) is named for what it is — `useInbox` — so the two never share a name.',
+            home: 'The notification module lives at `@/{{folder}}/ui/useNotifications`, in every project, so every failure reaches the one `NotificationCenter`. A notifications *feature* (an inbox) is named for what it is — `useInbox` — so the two never share a name.',
             method: '`notify` has `error` and `dismiss`, nothing else. A success the user can already see needs no notice: confirming what is on screen trains people to ignore the corner the errors appear in.',
         },
     },
     create(context): TSESLint.RuleListener {
+        const { folder = 'composables' } = context.options[0];
         return {
             ImportDeclaration(node): void {
                 const source = node.source.value;
-                if (NOTIFICATIONS_MODULE.test(source) && !NOTIFICATIONS_HOME.test(source)) {
-                    context.report({ node: node.source, messageId: 'home' });
+                if (NOTIFICATIONS_MODULE.test(source) && !NOTIFICATIONS_HOME[folder].test(source)) {
+                    context.report({ node: node.source, messageId: 'home', data: { folder } });
                 }
             },
             MemberExpression(node): void {

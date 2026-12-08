@@ -12,6 +12,7 @@ import { apiAreas, nodeRepoAreas } from '../api/areas.ts';
 import { mongoSelectors } from '../api/db.ts';
 import { familyStandards, type FamilyStandards } from '../family.ts';
 import { fullstackLayout } from '../presets.ts';
+import { appStandards } from '../rules/app.ts';
 import { envStandards } from '../rules/env.ts';
 import { htmlStandards, type HtmlOptions } from '../rules/html.ts';
 import { i18nStandards, type I18nOptions } from '../rules/i18n.ts';
@@ -19,7 +20,6 @@ import { refactoringStandards, type RefactoringOptions } from '../rules/refactor
 import { securityStandards, type SecurityOptions } from '../rules/security.ts';
 import { testingStandards } from '../rules/testing.ts';
 import { typescriptStandards } from '../rules/typescript.ts';
-import { vueStandards } from '../rules/vue.ts';
 import { frontendAreas } from '../spa/areas.ts';
 import { apiClientRules, apiWorkspaceLayout, serviceAreas, sharedAreas, sharedShapes } from './areas.ts';
 
@@ -27,7 +27,8 @@ export { bannedCryptoModules } from '../rules/security.ts';
 export { configModuleSelectors, noImportMetaEnv } from '../rules/env.ts';
 export { noSingleLetterDeclaration, noFileURLToPath } from '../rules/code-style.ts';
 export { tsSourceSelectors } from '../rules/typescript.ts';
-export { noStoreLibraryPatterns, noToastLibraryPatterns, aliasOnlyImportPatterns } from '../rules/vue.ts';
+export { noStoreLibraryPatterns, noToastLibraryPatterns } from '../rules/app.ts';
+export { aliasOnlyImportPatterns } from '../rules/vue.ts';
 export { functionContractsPlugin } from '../rules/function-contracts.ts';
 export { apiRoutesOnlySelectors, outboundCallSelectors, apiBannedImports, frontendSelectors } from '../api/api.ts';
 export { dbBannedImports } from '../api/db.ts';
@@ -84,7 +85,7 @@ export function fullstackStandards(options: FullstackStandardsOptions = {}): Ful
     const { security, logging = {}, html, refactoring, i18n } = options;
     const { consoleAllowed = [] } = logging;
 
-    return familyStandards('fullstack', [], (layout) => {
+    return familyStandards('fullstack', [], (layout, framework) => {
         const { vue, frontend, source, workspaces } = layout;
         const sharedCode = workspaces.shared.map((dir) => `${dir}/**/*.ts`);
         const api = apiWorkspaceLayout(layout);
@@ -119,13 +120,14 @@ export function fullstackStandards(options: FullstackStandardsOptions = {}): Ful
                       {
                           vue,
                           frontend,
+                          framework,
                           localeFiles: `${workspaces.frontend}/src/i18n/locales/*.json`,
                           usageSrc: `${workspaces.frontend}/src`,
                       },
                       i18n,
                   )),
-            ...vueStandards({ vue, frontend }),
-            ...htmlStandards({ vue, globalStylesheet: [] }, html),
+            ...appStandards(framework, { vue, frontend }),
+            ...(framework === 'vue' ? htmlStandards({ vue, globalStylesheet: [] }, html) : []),
             ...refactoringStandards(
                 { code: [...source, 'e2e/**/*.ts'], source, tests: TESTS, markerFiles: ['eslint.config.js'] },
                 refactoring,

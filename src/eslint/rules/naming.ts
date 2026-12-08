@@ -1,8 +1,7 @@
 import type { Linter } from 'eslint';
 
 /** `@typescript-eslint/naming-convention`, the same for every project. */
-export const NAMING_CONVENTION: Linter.RuleEntry = [
-    'error',
+const SELECTORS = [
     // Catch-all: camelCase for anything not matched below.
     {
         selector: 'default',
@@ -56,4 +55,19 @@ export const NAMING_CONVENTION: Linter.RuleEntry = [
     { selector: 'enumMember', format: ['UPPER_CASE'] },
     // Generic type parameters: T-prefixed PascalCase.
     { selector: 'typeParameter', format: ['PascalCase'], prefix: ['T'] },
+];
+
+export const NAMING_CONVENTION: Linter.RuleEntry = ['error', ...SELECTORS];
+
+/** A React component is a PascalCase value, so a property holding one is PascalCase too: a route's `Component`, a mocked module's `App`. */
+export const REACT_NAMING_CONVENTION: Linter.RuleEntry = [
+    'error',
+    ...SELECTORS,
+    {
+        selector: ['objectLiteralMethod', 'typeProperty'],
+        format: ['camelCase', 'UPPER_CASE', 'PascalCase'],
+        leadingUnderscore: 'allow',
+        trailingUnderscore: 'forbid',
+    },
+    { selector: 'typeProperty', modifiers: ['requiresQuotes'], format: null },
 ];

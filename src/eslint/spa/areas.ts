@@ -6,12 +6,13 @@
  * `no-restricted-syntax` and `no-restricted-imports` are last-match-wins, so each area
  * names the whole list it wants.
  */
+import { noStoreLibraryPatterns, noToastLibraryPatterns } from '../rules/app.ts';
 import { noFileURLToPath, noSingleLetterDeclaration, testCodeSelectors } from '../rules/code-style.ts';
 import { noImportMetaEnv } from '../rules/env.ts';
 import { layeredImports, utilsBannedImportPatterns } from '../rules/layering.ts';
 import { bannedCryptoModules } from '../rules/security.ts';
 import { tsSourceSelectors } from '../rules/typescript.ts';
-import { aliasOnlyImportPatterns, noStoreLibraryPatterns, noToastLibraryPatterns } from '../rules/vue.ts';
+import { aliasOnlyImportPatterns } from '../rules/vue.ts';
 
 /** What an app that talks to an API of its own adds: the client side of the wire contract. */
 export type ApiClientRules = {

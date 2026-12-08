@@ -2,7 +2,8 @@ import vueI18n from '@intlify/eslint-plugin-vue-i18n';
 import type { ESLint, Linter } from 'eslint';
 import * as jsoncParser from 'jsonc-eslint-parser';
 
-import { UNIT_TESTS } from './vue.ts';
+import type { Frontend } from '../frontend.ts';
+import { UNIT_TESTS } from './app.ts';
 
 export type I18nOptions = {
     /** The locale files as an ESLint glob. Defaults to the family's. */
@@ -36,13 +37,15 @@ export const readsLocalesRole = (options: I18nOptions | false | undefined): bool
     options !== false && options?.localeFiles === undefined;
 
 /**
+ * A React app gets only `notify-translated`: the vue-i18n rules misread i18next's messages.
  * @param layout.vue The components.
- * @param layout.frontend Everything that runs in the Vue app, components and scripts both.
+ * @param layout.frontend Everything that runs in the app, components and scripts both.
+ * @param layout.framework What the app is built with.
  * @param layout.localeFiles The family's default for `options.localeFiles`.
  * @param layout.usageSrc The family's default for `options.usageSrc`.
  */
 export const i18nStandards = (
-    layout: { vue: string[]; frontend: string[]; localeFiles: string; usageSrc: string },
+    layout: { vue: string[]; frontend: string[]; framework: Frontend; localeFiles: string; usageSrc: string },
     options: I18nOptions = {},
 ): Linter.Config[] => {
     const {
@@ -56,7 +59,14 @@ export const i18nStandards = (
     } = options;
 
     const noUnknownLocale: Linter.RuleEntry = ['error', { locales: customLocales }];
+    // A test calls the module with plain strings to check what it does with them.
+    const translated: Linter.Config = {
+        files: layout.frontend,
+        ignores: UNIT_TESTS,
+        rules: { 'larry/notify-translated': 'error' },
+    };
 
+    if (layout.framework === 'react') return [translated];
     return [
         {
             settings: {
@@ -99,12 +109,7 @@ export const i18nStandards = (
                 '@intlify/vue-i18n/prefer-linked-key-with-paren': 'error',
             },
         },
-        // A test calls the module with plain strings to check what it does with them.
-        {
-            files: layout.frontend,
-            ignores: UNIT_TESTS,
-            rules: { 'larry/notify-translated': 'error' },
-        },
+        translated,
         {
             files: [localeFiles],
             plugins: { '@intlify/vue-i18n': vueI18nPlugin },

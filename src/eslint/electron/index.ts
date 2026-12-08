@@ -7,6 +7,7 @@
  */
 import { familyStandards, type FamilyStandards } from '../family.ts';
 import type { ElectronLayout } from '../presets.ts';
+import { appStandards } from '../rules/app.ts';
 import { envStandards } from '../rules/env.ts';
 import { htmlStandards, type HtmlOptions } from '../rules/html.ts';
 import { i18nStandards, readsLocalesRole, type I18nOptions } from '../rules/i18n.ts';
@@ -14,7 +15,6 @@ import { refactoringStandards, type RefactoringOptions } from '../rules/refactor
 import { securityStandards, type SecurityOptions } from '../rules/security.ts';
 import { testingStandards } from '../rules/testing.ts';
 import { typescriptStandards } from '../rules/typescript.ts';
-import { vueStandards } from '../rules/vue.ts';
 import { errorHandlingStandards } from './error-handling.ts';
 import { loggingStandards } from './logging.ts';
 
@@ -22,7 +22,8 @@ export { bannedCryptoModules } from '../rules/security.ts';
 export { configModuleSelectors, noImportMetaEnv } from '../rules/env.ts';
 export { noSingleLetterDeclaration, noFileURLToPath } from '../rules/code-style.ts';
 export { tsSourceSelectors } from '../rules/typescript.ts';
-export { noStoreLibraryPatterns, noToastLibraryPatterns, aliasOnlyImportPatterns } from '../rules/vue.ts';
+export { noStoreLibraryPatterns, noToastLibraryPatterns } from '../rules/app.ts';
+export { aliasOnlyImportPatterns } from '../rules/vue.ts';
 export { functionContractsPlugin } from '../rules/function-contracts.ts';
 export { loggerCallSelectors } from './logging.ts';
 export { errorHandlingSelectors } from './error-handling.ts';
@@ -43,7 +44,7 @@ export function electronStandards(options: ElectronStandardsOptions = {}): Famil
     const { security, html, refactoring, i18n } = options;
     const roles: (keyof ElectronLayout)[] = ['src', 'main', 'preload', 'renderer'];
 
-    return familyStandards('electron', readsLocalesRole(i18n) ? [...roles, 'locales'] : roles, (layout) => {
+    return familyStandards('electron', readsLocalesRole(i18n) ? [...roles, 'locales'] : roles, (layout, framework) => {
         /** All three processes. */
         const source = [`${layout.src}/**/*.{ts,tsx,vue}`];
         const tests = [`${layout.tests}/**/*.{ts,tsx}`];
@@ -58,12 +59,20 @@ export function electronStandards(options: ElectronStandardsOptions = {}): Famil
             ...errorHandlingStandards([`${layout.main}/**/*.ts`, `${layout.preload}/**/*.ts`]),
             ...typescriptStandards({ source, code: [...source, ...tests], defaultExportAllowed: [] }),
             ...envStandards(['**/lib/config.ts', ...tests, 'vitest.setup.ts', 'scripts/**/*.ts', 'build/**/*.cjs']),
-            ...htmlStandards({ vue, globalStylesheet: [`${layout.renderer}/App.vue`] }, html),
-            ...vueStandards({ vue, frontend: renderer }),
+            ...(framework === 'vue'
+                ? htmlStandards({ vue, globalStylesheet: [`${layout.renderer}/App.vue`] }, html)
+                : []),
+            ...appStandards(framework, { vue, frontend: renderer }),
             ...(i18n === false
                 ? []
                 : i18nStandards(
-                      { vue, frontend: renderer, localeFiles: `${layout.locales}/*.json`, usageSrc: layout.renderer },
+                      {
+                          vue,
+                          frontend: renderer,
+                          framework,
+                          localeFiles: `${layout.locales}/*.json`,
+                          usageSrc: layout.renderer,
+                      },
                       i18n,
                   )),
             ...refactoringStandards(
