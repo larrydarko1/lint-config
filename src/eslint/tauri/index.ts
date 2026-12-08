@@ -52,7 +52,7 @@ export function tauriStandards(options: TauriStandardsOptions = {}): FamilyStand
         const testFiles = [...tests, '**/*.test.ts', '**/*.spec.ts'];
 
         return [
-            ...securityStandards({ code: source, vue, browser: source, browserTests: testFiles }, security),
+            ...securityStandards({ code: source, vue, browser: source, tests: testFiles }, security),
             { files: source, ignores: bridge, rules: { 'larry/no-tauri-outside-bridge': 'error' } },
             // A rejection from Rust or a plugin is English that can name a path on the user's disk.
             { files: bridge, rules: { 'larry/no-caught-message-leak': 'error' } },

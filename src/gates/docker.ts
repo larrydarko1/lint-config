@@ -145,6 +145,7 @@ export function inspectDocker(input: DockerOptions): DockerInspection {
         return list.map((d) => d.toJS() as unknown);
     };
 
+    // eslint-disable-next-line larry/no-unescaped-regexp -- nonrootBases are RegExp sources by design, written in larry.config.ts.
     const nonroot = [...NONROOT_BASES, ...nonrootBases.map((source) => new RegExp(source))];
 
     const dockerfiles: Dockerfile[] = exists(dockerDir)
@@ -152,10 +153,8 @@ export function inspectDocker(input: DockerOptions): DockerInspection {
               .readdirSync(path.join(root, dockerDir))
               .filter((f) => f.endsWith('.Dockerfile') || f === 'Dockerfile')
               .sort()
-              .map((f) => {
-                  const rel = `${dockerDir}/${f}`;
-                  return { rel, stages: parseStages(read(rel)) };
-              })
+              .map((f) => `${dockerDir}/${f}`)
+              .map((rel) => ({ rel, stages: parseStages(read(rel)) }))
         : [];
 
     if (dockerfiles.length === 0) {

@@ -58,7 +58,7 @@ export function libraryStandards(options: LibraryStandardsOptions = {}): FamilyS
         const tests = [`${layout.tests}/**/*.{ts,js}`];
 
         return [
-            ...securityStandards({ code: [...source, ...SCRIPTS], vue: [], browser: [], browserTests: [] }),
+            ...securityStandards({ code: [...source, ...SCRIPTS], vue: [], browser: [], tests }),
             // The caller owns the terminal and the logs; a library hands back values and errors.
             { files: source, rules: { 'no-console': 'error' } },
             ...(consoleAllowed.length > 0 ? [{ files: consoleAllowed, rules: { 'no-console': 'off' } }] : []),

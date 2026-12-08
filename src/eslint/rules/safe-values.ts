@@ -8,7 +8,7 @@ import { AST_NODE_TYPES, ASTUtils, TSESLint, type TSESTree } from '@typescript-e
 import { type Node } from './notify-bindings.ts';
 
 /** The first unsafe piece among `parts`, judged like the value they came from; null when none is. */
-type Walk = (parts: readonly Node[]) => Node | null;
+export type Walk = (parts: readonly Node[]) => Node | null;
 
 /** A rule's verdict on a piece the shared walk leaves to it: null when it is safe, else the piece to name. */
 export type Judge = (node: Node, walk: Walk) => Node | null;

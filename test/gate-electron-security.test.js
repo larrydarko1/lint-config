@@ -2,7 +2,7 @@
  * The Electron security gate against a temp repository shaped like the three
  * desktop apps: a main process with one window, its navigation and permission
  * handlers, a custom scheme and an IPC shell handler, and a renderer with
- * innerHTML widgets (ESLint's to check), a v-html binding and a RegExp built from a name.
+ * innerHTML widgets and a RegExp built from a name (ESLint's to check), and a v-html binding.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -177,12 +177,17 @@ test('a repository that satisfies every rule passes', (t) => {
 });
 
 test('the counts are what the tree holds', (t) => {
-    assert.deepEqual(run(tree(t)).counts, { windows: 1, schemes: 1, vHtml: 1, regexps: 1 });
+    assert.deepEqual(run(tree(t)).counts, { windows: 1, schemes: 1, vHtml: 1 });
 });
 
 test('a missing main directory is one problem, not a crash', (t) => {
     const root = tree(t, { 'src/main/index.ts': null });
     assert.deepEqual(whats(root), ['does not exist']);
+});
+
+test('test files are not read', (t) => {
+    const root = tree(t, { 'src/main/__tests__/server.test.ts': "process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';\n" });
+    assert.deepEqual(whats(root), []);
 });
 
 // ── 1/2/3. webPreferences ────────────────────────────────────────────────────
@@ -593,73 +598,7 @@ test('an entry with no why fails', (t) => {
     assert.ok(has(list, 'the v-html entry for `shape.icon` has no `why`'));
 });
 
-// ── 12. RegExp ───────────────────────────────────────────────────────────────
-
-test('an unescaped interpolation into a RegExp fails', (t) => {
-    const root = tree(
-        t,
-        search(
-            "const escaped = searchQuery.value.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');",
-            'const escaped = searchQuery.value;',
-        ),
-    );
-    assert.ok(has(whats(root), /builds a RegExp from `searchQuery\.value`/));
-});
-
-test('THE FILE-WIDE TRAP: an escape elsewhere in the file does not rescue this one', (t) => {
-    // The copies accepted any `.replace(` near the declaration if the escape appeared ANYWHERE in the file.
-    const code = `export const safe = (s) => s.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&');
-export function find(name, text) {
-    const trimmed = name.trim().replace(/\\s+/g, ' ');
-    return new RegExp(\`^\${trimmed}$\`).test(text);
-}
-`;
-    assert.ok(has(whats(tree(t, { 'src/renderer/find.ts': code })), /builds a RegExp from `name\.trim\(\)/));
-});
-
-test('an escaping helper declared in the same file counts', (t) => {
-    const code = `function escapeRegExp(s: string): string {
-    return s.replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&');
-}
-export const find = (name: string) => new RegExp(\`^\${escapeRegExp(name)}$\`);
-`;
-    assert.deepEqual(whats(tree(t, { 'src/renderer/find.ts': code })), []);
-});
-
-test('concatenation and bare identifiers are read too', (t) => {
-    const list = whats(
-        tree(t, {
-            'src/renderer/find.ts':
-                "export const a = (name) => new RegExp('^' + name);\nexport const b = (pattern) => new RegExp(pattern);\n",
-        }),
-    );
-    assert.ok(has(list, /builds a RegExp from `name`/));
-    assert.ok(has(list, /builds a RegExp from `pattern`/));
-});
-
-test('literals, regex literals and another RegExp’s source are fine', (t) => {
-    const code =
-        "export const a = new RegExp('^x$', 'g');\nexport const b = new RegExp(/^x$/, 'g');\nexport const c = new RegExp(other.source, 'g');\n";
-    assert.deepEqual(whats(tree(t, { 'src/renderer/find.ts': code })), []);
-});
-
-test('the main process is read for RegExps too', (t) => {
-    assert.ok(
-        has(
-            whats(tree(t, { 'src/main/find.ts': 'export const a = (n) => new RegExp(`${n}`);\n' })),
-            /builds a RegExp from `n`/,
-        ),
-    );
-});
-
-test('test files are not read', (t) => {
-    const root = tree(t, {
-        'src/renderer/__tests__/find.test.ts': 'const a = (n) => new RegExp(n);\n',
-    });
-    assert.deepEqual(whats(root), []);
-});
-
-// ── 13. TLS ──────────────────────────────────────────────────────────────────
+// ── 12. TLS ──────────────────────────────────────────────────────────────────
 
 for (const code of [
     "app.commandLine.appendSwitch('ignore-certificate-errors');",

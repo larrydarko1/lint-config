@@ -59,6 +59,10 @@ Run each step, then `npm run ci:check` at the end.
     it held anything. The README's `testing` section shows the three together.
 13. In the coverage config `npx larry check testing` names, add `'json-summary'` to the coverage
     `reporter` list, or add the list: `reporter: ['text-summary', 'html', 'json-summary']`.
+14. Run `npx eslint .` and fix each `larry/no-unescaped-regexp` problem. Text that goes into a
+    RegExp goes through `RegExp.escape(…)`, which needs `es2025` in the tsconfig's `lib`, or the
+    project's own `escapeRegex(…)`. Where the text is meant to be a pattern (a search box that takes
+    a regex), the line gets `// eslint-disable-next-line larry/no-unescaped-regexp -- <reason>`.
 
 ### Added
 
@@ -118,6 +122,14 @@ Run each step, then `npm run ci:check` at the end.
   `'json-summary'`, or that has no list. The gate's 0%-file check reads the summary that reporter
   writes, and Vitest's default reporters leave it out. Before, the check was skipped on every run in
   such a project, with a line saying so.
+- **Breaking:** a RegExp built from text that isn't escaped fails ESLint in every family's code,
+  through a new rule, `larry/no-unescaped-regexp`. The pattern handed to `new RegExp(…)` must be a
+  literal, a number in a quantifier's braces, text escaped by `RegExp.escape(…)`, `escapeRegex(…)`
+  or the escape written out, or a `const` holding one of these. Before, only the Electron app and
+  the API had a check, each in a gate that read the text. Both failed `RegExp.escape(…)`; the
+  Electron one also failed an imported `escapeRegex(…)`, and the API one failed a pattern held in a
+  `const` but passed anything with `escapeRegex(` somewhere in its arguments. A `$regex` handed to
+  Mongo stays in the `security-drift` gate, which now accepts `RegExp.escape(…)` as well.
 
 ### Removed
 

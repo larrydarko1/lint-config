@@ -3,8 +3,8 @@
  * green. Rules are numbered in the body. Groups a repo does not have (reset flow,
  * reverse proxy, TLS config, …) are omitted, and the shim says why.
  * Comments are blanked before any rule asks what the code does, and definitions
- * are blanked where a rule asks whether something is called. `v-html` and the
- * frontend's HTML sinks are ESLint's.
+ * are blanked where a rule asks whether something is called. `v-html`, the
+ * frontend's HTML sinks and a `new RegExp` built from input are ESLint's.
  */
 import fs from 'node:fs';
 
@@ -74,7 +74,7 @@ type SecurityDriftInput = {
     envModule: string;
     /** Every shipped backend tree — JWT calls, throttle call sites. Tests are skipped. */
     backendDirs: string[];
-    /** Trees scanned for regexes built from input. Defaults to `backendDirs`. */
+    /** Trees scanned for a `$regex` built from input. Defaults to `backendDirs`. */
     regexDirs?: string[];
     auth: AuthSurface;
     /** The reverse-proxy config, when the repo ships one. */
@@ -679,33 +679,14 @@ export function inspectSecurityDrift(input: SecurityDriftInput): SecurityDriftIn
         );
     }
 
-    // ── 18. No regex built from unescaped user input ────────────────────────
+    // ── 18. No $regex built from unescaped user input ───────────────────────
     for (const rel of sources(regexDirs, /\.ts$/)) {
         const source = code(rel);
 
-        for (const args of callArgs(source, 'new RegExp(')) {
-            const pattern = args.trim();
-            if (/^(['"]).*\1\s*(?:,|$)/s.test(pattern) || pattern.includes('escapeRegex(')) continue;
-            // A template literal is allowed only when every interpolation sits in
-            // a `{…}` quantifier slot, where the value can only be a number.
-            const slots = [...pattern.matchAll(/\$\{[^}]*\}/g)];
-            const quantifiedOnly =
-                pattern.startsWith('`') &&
-                slots.length > 0 &&
-                slots.every((slot) => pattern[slot.index - 1] === '{' && pattern[slot.index + slot[0].length] === '}');
-            if (!quantifiedOnly) {
-                fail(
-                    rel,
-                    `builds \`new RegExp(${pattern.slice(0, 40)}…)\` from a value, not a literal`,
-                    'A user-supplied pattern is two attacks at once: `(a+)+$` makes the engine backtrack forever, and a stray `.` or `*` silently widens whatever the regex was matching. Wrap it in escapeRegex().',
-                );
-            }
-        }
-
         for (const match of source.matchAll(/\$regex:\s*([^,}\n]+)/g)) {
             const value = (match[1] ?? '').trim();
-            if (/^['"`]/.test(value) || value.includes('escapeRegex(')) continue;
-            const binding = String.raw`\b${RegExp.escape(value)}\s*=\s*[^;\n]*(?:escapeRegex\(|new RegExp\()`;
+            if (/^['"`]/.test(value) || value.includes('escapeRegex(') || value.includes('RegExp.escape(')) continue;
+            const binding = String.raw`\b${RegExp.escape(value)}\s*=\s*[^;\n]*(?:escapeRegex\(|RegExp\.escape\(|new RegExp\()`;
             const bound = /^[A-Za-z_$][\w$]*$/.test(value) && new RegExp(binding).test(source);
             if (!bound) {
                 fail(
@@ -909,7 +890,7 @@ export function checkSecurityDrift({ root = REPO_ROOT, ...rest }: SecurityDriftO
             `Security invariants hold across ${plural(counts.backend, 'backend file')}: ` +
             'headers and CSP locked, the proxy trusted by hop count, Argon2 at the OWASP floor and matching its dummy hash, ' +
             `the throttle failing open on ${plural(counts.throttleCalls, 'derived key', 'derived keys')}, rotation atomic and ceilinged, ` +
-            'and no regex built from user input.',
+            'and no `$regex` built from user input.',
         notMachineChecked:
             'Whether the values are the RIGHT values for this deployment, whether a route that should require auth does, whether the secrets in production are the ones you think, and everything only observable at runtime — the contract tests own that half.',
     });

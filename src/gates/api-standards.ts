@@ -1494,13 +1494,13 @@ function inspectFuzzConfig(
 
 /** True when `source` is a pattern JavaScript can read and no path matches it. */
 function matchesNone(source: string, paths: Set<string>): boolean {
-    let pattern: RegExp;
     try {
-        pattern = new RegExp(source);
+        // eslint-disable-next-line larry/no-unescaped-regexp -- the fuzzer's `*-path-regex` filters are patterns by design.
+        const pattern = new RegExp(source);
+        return ![...paths].some((p) => pattern.test(p));
     } catch {
         return false; // Python syntax JavaScript cannot read; the fuzzer reports a pattern that is wrong for it
     }
-    return ![...paths].some((p) => pattern.test(p));
 }
 
 /** Rule 12: one job contract, parsed on both ends of the queue. */

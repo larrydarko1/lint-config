@@ -270,6 +270,24 @@ rule covers the Electron renderer, `src/` in the SPA and Tauri families, the ful
 base's `browser` paths. Tests are left out, since they never ship, and so is Node code, where
 `import()` of a computed path is how a tool loads a plugin.
 
+**A RegExp is built from a pattern the project wrote, or from escaped text.**
+`larry/no-unescaped-regexp` checks the pattern handed to every `new RegExp(…)` and `RegExp(…)`,
+wherever the crypto and `eval` bans apply. A literal passes, and so does another RegExp's `.source`.
+A template literal, `String.raw`, a `+`, a `?:`, a `||` or a `??` passes when every piece of it does,
+and a `const` passes when what it holds does. An interpolation that fills a quantifier's braces
+passes as a count: ``new RegExp(`^[0-9a-f]{${length}}$`)``. A number there only says how many; the
+rule reads the syntax, not the types, so it takes the number on trust. Text from anywhere else goes
+through `RegExp.escape(…)` (ES2025: Node 24 and current browsers, with `es2025` in the tsconfig's
+`lib`), the project's own `escapeRegex(…)`, trusted by its name, the escape written out
+(`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')`), or a function in the same file whose every `return`
+is one of these. A list passes as `names.map(RegExp.escape).join('|')`. Anything else fails: a `(`
+throws, a `.` or `*` widens the match, and `(a+)+$` backtracks until the process hangs. The rule
+doesn't follow a value through a `for` loop or a callback's parameter, so escape it where it is used.
+A pattern meant to come from outside, such as a search box that takes a regex, gets
+`// eslint-disable-next-line larry/no-unescaped-regexp -- <reason>`. Tests are left out, since they
+never ship. A `$regex` handed to Mongo stays in the `security-drift` gate, which follows the value
+one hop back.
+
 **The SPA family is the full-stack frontend on its own.** It applies the shared standards to
 `src/`, with each area's `no-restricted-syntax` and `no-restricted-imports`: the app's source,
 `utils/` and its tests. It has nothing for a backend, since it has none. Its layout follows the full-stack frontend:

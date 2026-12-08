@@ -109,6 +109,29 @@ test('the HTML sinks are banned in the code that runs in a page, not in its test
     }
 });
 
+test('a RegExp built from unescaped text is banned in every family’s code, not in its tests', async () => {
+    const cases = [
+        [electronConfig, 'src/main/index.ts', 2],
+        [electronConfig, 'src/renderer/utils/find.ts', 2],
+        [electronConfig, 'src/renderer/utils/find.test.ts', 'absent'],
+        [spaConfig, 'src/utils/find.ts', 2],
+        [spaConfig, 'src/utils/__tests__/find.test.ts', 'absent'],
+        [spaConfig, 'e2e/home.spec.ts', 'absent'],
+        [tauriConfig, 'src/lib/find.ts', 2],
+        [tauriConfig, 'src/lib/find.test.ts', 'absent'],
+        [fullstackConfig, 'frontend/src/utils/find.ts', 2],
+        [fullstackConfig, 'api/src/app.ts', 2],
+        [fullstackConfig, 'frontend/src/utils/__tests__/find.test.ts', 'absent'],
+        [fullstackConfig, 'api/src/routes/__tests__/media.test.ts', 'absent'],
+        [apiConfig, 'src/app.ts', 2],
+        [apiConfig, 'src/routes/__tests__/media.test.ts', 'absent'],
+        [libraryConfig, 'src/index.ts', 2],
+    ];
+    for (const [config, file, expected] of cases) {
+        assert.equal(await severityOf(config(), file, 'larry/no-unescaped-regexp'), expected, file);
+    }
+});
+
 /** What the HTML-sink rule, as a family resolves it for its browser code, says about `code`. */
 const sinkProblems = async (config, code) => {
     const eslint = new ESLint({ overrideConfigFile: true, baseConfig: config, cwd: ROOT });

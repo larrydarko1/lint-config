@@ -362,6 +362,9 @@
     "larry/no-caught-message-leak": [
         { "files": ["src/index.ts","src/routes/users.ts","src/gateway/socket.ts","src/lib/config.ts","src/lib/db.ts","src/middleware/error-handler.ts"], "entry": ["error",{}] }
     ],
+    "larry/no-unescaped-regexp": [
+        { "files": ["src/index.ts","src/routes/users.ts","src/gateway/socket.ts","src/lib/config.ts","src/lib/db.ts","src/middleware/error-handler.ts"], "entry": "error" }
+    ],
     "max-depth": [
         { "files": ["src/index.ts","src/routes/users.ts","src/gateway/socket.ts","src/lib/config.ts","src/lib/db.ts","src/middleware/error-handler.ts"], "entry": ["error",3] },
         { "files": ["src/routes/__tests__/users.test.ts","e2e/login.spec.ts"], "entry": ["error",4] }

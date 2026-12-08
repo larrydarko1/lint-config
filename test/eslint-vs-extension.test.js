@@ -110,6 +110,14 @@ test('what the extension host runs is held to the host’s rules; the tests and 
     }
 });
 
+test('a RegExp built from unescaped text is banned in the extension and its scripts, not in its suites', async () => {
+    const rule = 'larry/no-unescaped-regexp';
+    assert.equal(await severityOf('src/lib/runner.ts', rule), 2);
+    assert.equal(await severityOf('scripts/build.ts', rule), 2);
+    assert.equal(await severityOf('tests/lib/runner.test.ts', rule), 'absent');
+    assert.equal(await severityOf('e2e/suite/extension.test.ts', rule), 'absent');
+});
+
 test('lib/ may not load `vscode` or the glue, though it may name a type from them', async () => {
     const rule = '@typescript-eslint/no-restricted-imports';
     assert.equal((await reported('src/lib/runner.ts', rule, "import * as vscode from 'vscode';")).length, 1);
