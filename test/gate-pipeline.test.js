@@ -556,6 +556,15 @@ test('17. NEGATIVE: with larry.config.ts, a missing or partial `larry check` is 
     assert.match(partial.err, /`ci:check` does not run `larry check`/);
 });
 
+test('17. `larry check` counts however many scripts deep ci:check reaches it, and a loop of scripts ends', (t) => {
+    const deep = { 'check': 'larry check', 'verify': 'npm run lint && npm run check', 'ci:check': 'npm run verify' };
+    const result = run(larryProject(t, deep, 'npm run verify'));
+    assert.equal(result.failed, false, result.err);
+
+    const loop = run(larryProject(t, { 'a': 'npm run b', 'b': 'npm run a', 'ci:check': 'npm run a' }));
+    assert.match(loop.err, /`ci:check` does not run `larry check`/);
+});
+
 test('17. NEGATIVE: `npm run check` is not `npm run check:package`', (t) => {
     const result = run(
         larryProject(

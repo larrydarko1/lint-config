@@ -94,9 +94,7 @@ export function inspectGateWiring(input: GateWiringInput): GateWiring {
     }
 
     if (larryConfig !== undefined) {
-        const larryScript = Object.entries(scripts).find(([, cmd]) => LARRY_CHECK.test(String(cmd)))?.[0];
-        const runsLarry = (text: string): boolean =>
-            LARRY_CHECK.test(text) || (larryScript !== undefined && npmRuns(larryScript).test(text));
+        const runsLarry = (text: string): boolean => runsCommand(text, scripts, LARRY_CHECK);
         if (!runsLarry(ciCheck)) {
             fail(
                 'package.json',
@@ -114,6 +112,25 @@ export function inspectGateWiring(input: GateWiringInput): GateWiring {
     }
 
     return { problems, gateScripts: gateScripts.length, larry: larryConfig !== undefined };
+}
+
+/**
+ * Whether `text`, a script or CI's steps, runs `command`: itself, or through the
+ * `npm run` scripts it calls, however deep.
+ */
+export function runsCommand(
+    text: string,
+    scripts: Record<string, unknown>,
+    command: RegExp,
+    seen = new Set<string>(),
+): boolean {
+    if (command.test(text)) return true;
+    return [...text.matchAll(/\bnpm run ([\w:.-]+)/g)].some(([, name]) => {
+        if (name === undefined || seen.has(name)) return false;
+        seen.add(name);
+        const body = scripts[name];
+        return typeof body === 'string' && runsCommand(body, scripts, command, seen);
+    });
 }
 
 /** Matches `npm run <script>` and not a longer name it begins: `npm run check` is not `npm run check:package`. */

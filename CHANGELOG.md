@@ -156,6 +156,9 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Fixed
 
+- The `pipeline` gate finds `larry check` however many scripts deep `ci:check` or CI reaches it
+  (`ci:check` runs `npm run verify`, which runs `npm run check`). Before, it followed one script, and
+  failed a project that wired it through two.
 - A TypeScript `node:test` suite no longer fails `no-floating-promises` on every `describe`, `it`,
   `suite` and `test` call. Each returns a promise, but the runner awaits it, a subtest's included,
   so there was nothing to fix. A promise of your own left un-awaited in a suite still fails.
