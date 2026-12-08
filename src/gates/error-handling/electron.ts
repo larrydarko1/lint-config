@@ -133,7 +133,7 @@ export function inspectElectronErrorHandling(
     }
 
     // ── 5. A swallowed failure states its reason ─────────────────────────────
-    const scanned = { root, files: [...mainFiles, ...walkFiles(root, rendererDir, { match: /\.(ts|vue)$/ })] };
+    const scanned = { root, files: [...mainFiles, ...walkFiles(root, rendererDir, { match: /\.(tsx?|vue)$/ })] };
     for (const { file, what, why } of findSwallowedErrors(scanned)) fail(file, what, why);
     const swallows = countSwallows(scanned);
 

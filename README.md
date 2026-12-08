@@ -960,7 +960,7 @@ elsewhere where a `headers` rule says `rustdoc` or `owns`, or the file is a serv
 paragraph is one sentence, and that there are no section labels, `get_` getters or acronyms in
 capitals.
 
-`testing` holds every `.test.ts` to its `layout`, because Vitest finds only the suites its
+`testing` holds every `.test.ts` and `.test.tsx` to its `layout`, because Vitest finds only the suites its
 `include` names. A suite that another runner finds, such as the tests each exercise in a course
 ships with, goes in `otherRunners`, mapped to the runner and the reason:
 `otherRunners: { 'lessons/**': 'npm run lessons runs each one with node --test' }`. Those suites are

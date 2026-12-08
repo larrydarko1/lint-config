@@ -161,7 +161,7 @@ export function exportedTypes(
 
     for (const scanRoot of scan) {
         const files = walkFiles(root, scanRoot, {
-            match: (rel): boolean => /\.(ts|vue)$/.test(rel) && !/\.(test|spec)\.ts$|\.d\.ts$/.test(rel),
+            match: (rel): boolean => /\.(tsx?|vue)$/.test(rel) && !/\.(test|spec)\.tsx?$|\.d\.ts$/.test(rel),
             exclude: excluded,
         });
 

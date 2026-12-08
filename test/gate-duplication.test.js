@@ -486,3 +486,10 @@ test('iconDrawings groups the icons folder of every scan root, and nothing outsi
 test('iconDrawings in a repo with no icons folder finds nothing, so the rule is silent', () => {
     assert.equal(iconDrawings(tmp, ['api/src', 'ingestor/src']).size, 0);
 });
+
+test('exportedTypes reads a .tsx component, and skips a .test.tsx suite', () => {
+    write('react/src/components/Card.tsx', 'export type CardProps = { title: string };\n');
+    write('react/src/components/Card.test.tsx', 'export type CardProps = { title: string };\n');
+    const found = exportedTypes(tmp, ['react/src']);
+    assert.deepEqual(found.get('CardProps'), [{ root: 'react/src', where: 'react/src/components/Card.tsx:1' }]);
+});

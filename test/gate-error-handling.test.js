@@ -525,3 +525,11 @@ test('tauri NEGATIVE: an empty catch in the webview is caught', () => {
     const { err } = tauri({ 'src/composables/useThing.ts': 'try {\n    run();\n} catch {\n    // ignore\n}\n' });
     assert.match(err, /swallows a failure without a reason/);
 });
+
+test('NEGATIVE: a React component is scanned like any frontend module, in each family', () => {
+    const swallow = 'try {\n    run();\n} catch {\n    // ignore\n}\n';
+    assert.match(electron({ 'src/renderer/components/Card.tsx': swallow }).err, /Card\.tsx.*swallows a failure/s);
+    assert.match(tauri({ 'src/components/Card.tsx': swallow }).err, /Card\.tsx.*swallows a failure/s);
+    const inFrontend = fullstack({ 'frontend/src/components/Card.tsx': `import { AppError } from 'x';\n` });
+    assert.match(inFrontend.err, /Card\.tsx.*references AppError/s);
+});

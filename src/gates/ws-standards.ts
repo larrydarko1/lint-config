@@ -138,7 +138,7 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
         exclude: (rel): boolean => rel.includes('__tests__'),
     });
     const clientFiles = walkFiles(root, clientDirs, {
-        match: /\.(ts|vue)$/,
+        match: /\.(tsx?|vue)$/,
         exclude: (rel): boolean => rel.includes('__tests__'),
     });
 

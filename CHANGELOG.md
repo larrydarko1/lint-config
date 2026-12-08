@@ -81,6 +81,10 @@ Run each step, then `npm run ci:check` at the end.
 - `larry/no-unsanitized-html` checks React's `dangerouslySetInnerHTML`, in JSX and in a
   `createElement` props object: the `__html` it is given must be markup the project wrote or a
   sanitizer's output, as for `innerHTML`.
+- The gates read a React app's `.tsx` files: `declaration-order` (parsing JSX as JSX), `testing`
+  (a `.test.tsx` is a suite), `duplication`'s exported types, and the frontend checks of
+  `error-handling`, `ws-standards` and `api-standards`. Before, they read `.ts` and `.vue` only,
+  so a React component passed them unread.
 
 ### Changed
 

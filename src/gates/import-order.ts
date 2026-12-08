@@ -140,7 +140,7 @@ export function createImportOrder(options: ImportOrderOptions = {}): ImportOrder
     };
 
     const analyzeImports = (code: string, filename: string): ImportAnalysis => {
-        const sf = ts.createSourceFile(filename, code, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS);
+        const sf = ts.createSourceFile(filename, code, ts.ScriptTarget.ESNext, true, scriptKind(filename));
         const items = collect(code, sf);
         const problems: ImportProblem[] = [];
         let fixed = code;
@@ -222,4 +222,9 @@ export function createImportOrder(options: ImportOrderOptions = {}): ImportOrder
     };
 
     return { IMPORT_GROUPS, checkImportsInFile, fixImportsInFile };
+}
+
+/** How TypeScript reads a file: JSX only in a `.tsx`, where `<div>` is an element rather than a type assertion. */
+export function scriptKind(filename: string): ts.ScriptKind {
+    return filename.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
 }

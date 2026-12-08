@@ -1141,6 +1141,13 @@ test('a second socket.io-client connection is reported', (t) => {
     assert.ok(whats(root).some((what) => what === 'opens a second socket.io-client connection'));
 });
 
+test('a second connection opened in a React component is reported too', (t) => {
+    const live =
+        "import { io } from 'socket.io-client';\n\nexport const Live = (): JSX.Element => <b>{String(io('/live'))}</b>;\n";
+    const root = tree(t, good({ 'frontend/src/components/Live.tsx': live }));
+    assert.ok(whats(root).some((what) => what === 'opens a second socket.io-client connection'));
+});
+
 test('a module that imports socket.io-client for types only is not a second connection', (t) => {
     const types = "import type { Socket } from 'socket.io-client';\n\nexport type Handle = Socket;\n";
     const root = tree(t, good({ 'frontend/src/api/types.ts': types }));

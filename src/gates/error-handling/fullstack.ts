@@ -498,7 +498,7 @@ export function inspectFullstackErrorHandling(
                 "A SCREAMING_SNAKE code with no translation must fall back to errors.INTERNAL — a raw code must never reach the user's eyes.",
             );
         }
-        for (const rel of walkFiles(root, frontendDir, { match: /\.(ts|vue)$/, exclude: /__tests__/ })) {
+        for (const rel of walkFiles(root, frontendDir, { match: /\.(tsx?|vue)$/, exclude: /__tests__/ })) {
             if (/\bAppError\b/.test(code(rel))) {
                 fail(
                     rel,

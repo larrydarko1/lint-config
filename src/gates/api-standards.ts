@@ -888,8 +888,8 @@ function inspectContract(contract: ContractOptions, ctx: ContractContext): void 
             'g',
         );
         const frontendFiles = walkFiles(root, caller.dir, {
-            match: /\.(?:ts|vue)$/,
-            exclude: /__tests__|\.(?:test|spec)\.ts$/,
+            match: /\.(?:tsx?|vue)$/,
+            exclude: /__tests__|\.(?:test|spec)\.tsx?$/,
         });
         for (const rel of frontendFiles) {
             if (rel === apiClient) continue;

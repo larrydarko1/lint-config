@@ -95,9 +95,9 @@ type TestingInput = TestingOptions & { root: string };
 
 type TestingInspection = {
     problems: GateFailure[];
-    /** `.test.ts` files found where `layout` puts them. */
+    /** Suites (`.test.ts`, `.test.tsx`) found where `layout` puts them. */
     suites: number;
-    /** `.test.ts` files `otherRunners` names. */
+    /** Suites `otherRunners` names. */
     otherSuites: number;
     /** `.spec.ts` / `.spec.js` files found. */
     specs: number;
@@ -194,7 +194,7 @@ export function inspectTesting(input: TestingInput): TestingInspection {
     const exists = (rel: string): boolean => fs.existsSync(path.join(root, rel));
 
     const files = repoFiles(root);
-    const unitTests = files.filter((rel) => rel.endsWith('.test.ts'));
+    const unitTests = files.filter((rel) => /\.test\.tsx?$/.test(rel));
     const specs = files.filter((rel) => /\.spec\.[tj]s$/.test(rel));
     const runElsewhere = (rel: string): boolean =>
         Object.keys(otherRunners).some((glob) => path.matchesGlob(rel, glob));
@@ -219,7 +219,7 @@ export function inspectTesting(input: TestingInput): TestingInspection {
             if (!colocated) {
                 fail(
                     rel,
-                    'a .test.ts outside a `__tests__/` directory',
+                    'a suite outside a `__tests__/` directory',
                     `This project uses the co-located \`__tests__/\` pattern — all ${placed.length - 1} other suites are in one. ${half}`,
                 );
             }
@@ -236,19 +236,19 @@ export function inspectTesting(input: TestingInput): TestingInspection {
         if (!rel.startsWith(`${layout.root}/`)) {
             fail(
                 rel,
-                `a .test.ts outside \`${layout.root}/\``,
-                `Vitest is configured with \`include: ['${layout.root}/**/*.test.ts']\` — a suite anywhere else is discovered by no runner. It stops running while still looking like a test, which is the worst of both.`,
+                `a suite outside \`${layout.root}/\``,
+                `Vitest's \`include\` matches suites under \`${layout.root}/\` only — a suite anywhere else is discovered by no runner. It stops running while still looking like a test, which is the worst of both.`,
             );
             continue;
         }
         const [area = '', ...below] = rel.slice(layout.root.length + 1).split('/');
         if (layout.areas !== undefined && below.length === 0) {
             // A suite at the top of the tree mirrors a file at the top of src/: tests/App.test.ts ↔ src/App.vue.
-            const stem = area.replace(/\.test\.ts$/, '');
-            if (!['.ts', '.vue'].some((ext) => exists(`src/${stem}${ext}`))) {
+            const stem = area.replace(/\.test\.tsx?$/, '');
+            if (!['.ts', '.tsx', '.vue'].some((ext) => exists(`src/${stem}${ext}`))) {
                 fail(
                     rel,
-                    `sits at the top of \`${layout.root}/\`, but \`src/\` has no \`${stem}.ts\` or \`${stem}.vue\``,
+                    `sits at the top of \`${layout.root}/\`, but \`src/\` has no \`${stem}\` module (\`.ts\`, \`.tsx\` or \`.vue\`)`,
                     `A suite directly in \`${layout.root}/\` mirrors a file directly in \`src/\`. With nothing there to mirror, the suite belongs in the area of the code it tests.`,
                 );
             }
@@ -286,7 +286,7 @@ export function inspectTesting(input: TestingInput): TestingInspection {
             if (covered === 0) {
                 uncovered++;
                 // A component's statements are its render function: importing it covers none of them.
-                const component = rel.endsWith('.vue');
+                const component = /\.(?:vue|tsx)$/.test(rel);
                 fail(
                     rel,
                     `0% of ${total} statement(s) covered — ${component ? 'no test renders this component' : 'no test imports this file'}`,
