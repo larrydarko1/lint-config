@@ -180,8 +180,9 @@ Use `knip()` rather than a plain `knip.json`. knip turns on its ESLint, Prettier
 support only for packages the project lists itself, and a project using this package lists none
 of them. Without the helper, knip reports every config file above as unused. `knip()` turns that
 support back on and tells knip which CLIs are installed. It also makes `larry.config.ts` an entry
-point, since nothing imports it: `larry check` loads it by path. When your config names no `entry`,
-knip's default entries are kept alongside it. Options you pass win.
+point, since nothing imports it: `larry check` loads it by path. A React app's `i18next.config.ts`
+is one too, for the same reason: i18next-cli loads it, and knip has no plugin for it yet. When your
+config names no `entry`, knip's default entries are kept alongside it. Options you pass win.
 
 A library's entry points are the files behind its `exports`. `packageEntries()` reads them back
 from `package.json` (`./dist/gates/audit.js` is `src/gates/audit.ts`), so the list can't drift

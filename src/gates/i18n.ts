@@ -115,7 +115,7 @@ const SETUPS: Record<Frontend, { call: string; options: RequiredOption[] }> = {
 };
 
 /** Where i18next-cli looks for its config, at the root. */
-const CLI_CONFIGS = ['i18next.config.ts', 'i18next.config.js', 'i18next.config.mjs', 'i18next.config.cjs'];
+export const I18NEXT_CONFIGS = ['i18next.config.ts', 'i18next.config.js', 'i18next.config.mjs', 'i18next.config.cjs'];
 
 /** On its default, `'warn'`, the placeholder check prints and passes. */
 const PLACEHOLDERS_FAIL = /checkTranslationPlaceholders:\s*['"]error['"]/;
@@ -338,7 +338,7 @@ function shapeMismatches(compared: {
 /** Rule 5: i18next-cli's config fails on a dropped placeholder, and `ci:check` runs its two checks. */
 function cliProblems(root: string): string[] {
     const errors: string[] = [];
-    const config = CLI_CONFIGS.find((file) => fs.existsSync(path.join(root, file)));
+    const config = I18NEXT_CONFIGS.find((file) => fs.existsSync(path.join(root, file)));
     if (config === undefined) {
         errors.push(
             "[i18next.config.ts] not found — i18next-cli reads it for where the code and the locale files are, and it must set `lint: { checkTranslationPlaceholders: 'error' }`.",

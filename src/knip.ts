@@ -2,8 +2,8 @@
  * knip enables a plugin only when the project lists its package. The linters come
  * from this package instead, so without this their config files read as unused and
  * their CLIs and plugins as unlisted. Only those are ignored: knip warns about
- * ignore entries that match nothing. larry.config.ts is made an entry point the same
- * way, since no plugin knows it.
+ * ignore entries that match nothing. larry.config.ts and i18next-cli's config are made
+ * entry points the same way, since no plugin knows them.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,6 +11,7 @@ import path from 'node:path';
 import type { KnipConfiguration } from 'knip';
 
 import { CONFIG_FILES } from './config.ts';
+import { I18NEXT_CONFIGS } from './gates/i18n.ts';
 import { PROJECT_CLIS } from './toolchain.ts';
 
 type PackageEntriesOptions = {
@@ -36,7 +37,7 @@ const CONFIG_PLUGINS = [
 
 /**
  * What knip takes as entry points when a workspace names none. Naming one replaces these,
- * so adding larry.config.ts to a workspace that names none writes them in as well.
+ * so adding a config file to a workspace that names none writes them in as well.
  */
 const KNIP_DEFAULT_ENTRY = [
     '{index,cli,main}.{js,mjs,cjs,jsx,ts,tsx,mts,cts}!',
@@ -46,13 +47,13 @@ const KNIP_DEFAULT_ENTRY = [
 /**
  * @param config The project's knip config.
  * @param root The project's directory. Defaults to the working directory, where knip runs.
- * @returns The config, with the plugins for this package's CLIs switched on and larry.config.ts an entry point.
+ * @returns The config, with the plugins for this package's CLIs switched on and the configs only a CLI loads entry points.
  */
 export function knip(config: KnipConfiguration, root = process.cwd()): KnipConfiguration {
     const bins = Object.values(PROJECT_CLIS);
     return {
         ...(Object.fromEntries(bins.map((bin) => [bin, true])) as KnipConfiguration),
-        ...withLarryConfig(config, root),
+        ...withConfigEntries(config, root),
         ignoreBinaries: [...bins, ...(config.ignoreBinaries ?? [])],
         ignoreDependencies: [...CONFIG_PLUGINS, ...(config.ignoreDependencies ?? [])],
     };
@@ -89,18 +90,21 @@ export function packageEntries(options: PackageEntriesOptions = {}): string[] {
 }
 
 /**
- * The config with larry.config.ts an entry of the root workspace, when the project has one.
- * Nothing imports it, since `larry check` loads it by path, so knip would read it as unused.
- * It is a production entry: what it imports from the project is used.
+ * The config with each file only a CLI loads made an entry of the root workspace, when the
+ * project has it: nothing imports one, so knip would read it as unused. larry.config.ts is a
+ * production entry, since what it imports from the project is used; i18next-cli's config, which
+ * the i18n gate asks a React app for, is a development one.
  */
-function withLarryConfig(config: KnipConfiguration, root: string): KnipConfiguration {
-    const file = CONFIG_FILES.find((name) => fs.existsSync(path.join(root, name)));
-    if (file === undefined) return config;
+function withConfigEntries(config: KnipConfiguration, root: string): KnipConfiguration {
+    const found = (names: readonly string[]): string[] =>
+        names.filter((name) => fs.existsSync(path.join(root, name))).slice(0, 1);
+    const files = [...found(CONFIG_FILES).map((file) => `${file}!`), ...found(I18NEXT_CONFIGS)];
+    if (files.length === 0) return config;
     const addEntry = <TWorkspace extends { entry?: string | string[] | undefined }>(
         workspace: TWorkspace,
     ): TWorkspace => ({
         ...workspace,
-        entry: [...(workspace.entry === undefined ? KNIP_DEFAULT_ENTRY : [workspace.entry].flat()), `${file}!`],
+        entry: [...(workspace.entry === undefined ? KNIP_DEFAULT_ENTRY : [workspace.entry].flat()), ...files],
     });
     if (config.workspaces === undefined) return addEntry(config);
     return { ...config, workspaces: { ...config.workspaces, '.': addEntry(config.workspaces['.'] ?? {}) } };

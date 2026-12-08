@@ -94,6 +94,8 @@ Run each step, then `npm run ci:check` at the end.
   i18next-cli's `extract --ci --dry-run` and `lint`, with `checkTranslationPlaceholders: 'error'`
   in its `i18next.config.ts`. The README's `frontend` section shows the config. Before, the gate
   read vue-i18n's `createI18n` only, and failed every React app.
+- `knip()` makes `i18next.config.ts` (or `.js`, `.mjs`, `.cjs`) an entry point, as it does
+  `larry.config.ts`: i18next-cli loads it, so nothing imports it, and `dead-code` called it unused.
 
 ### Changed
 
