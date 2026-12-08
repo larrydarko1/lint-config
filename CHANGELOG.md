@@ -84,6 +84,9 @@ Run each step, then `npm run ci:check` at the end.
   `eslint-plugin-react-hooks` (the rules of hooks, effect dependencies, and the React Compiler's
   purity and ref checks) and `@eslint-react`'s strict type-checked set (keys, unused props, `rel`
   on `target="_blank"`, ref names). Each hooks rule is reported once, by the React team's plugin.
+- `larry/no-inline-svg` and `larry/icon-component` read JSX, and `duplication` compares the icons in
+  `components/icons/*.tsx`, so a React app keeps its icons in one place as a Vue app does. Before,
+  they read Vue templates only, and a React icon pasted inline passed.
 - `larry/no-unsanitized-html` checks React's `dangerouslySetInnerHTML`, in JSX and in a
   `createElement` props object: the `__html` it is given must be markup the project wrote or a
   sanitizer's output, as for `innerHTML`.

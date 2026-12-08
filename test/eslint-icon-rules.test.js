@@ -1,18 +1,24 @@
 /**
- * The two icon rules, run on real SFCs through ESLint's RuleTester, plus where each is
- * switched on. The valid cases are the SVGs that are NOT icons — the charts, the
+ * The two icon rules, run on real SFCs and on React components through ESLint's RuleTester,
+ * plus where each is switched on. The valid cases are the SVGs that are NOT icons — the charts, the
  * spinner-shaped slot, the icon component itself — because a rule that cannot tell a
  * drawing from a chart gets turned off.
  */
-import { describe, it, test } from 'node:test';
+import { after, describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { ESLint, RuleTester } from 'eslint';
+import ts from 'typescript-eslint';
 import vueParser from 'vue-eslint-parser';
 
 import { larry } from '../src/eslint/index.ts';
 import { iconRules } from '../src/eslint/rules/icons.ts';
 import * as electron from '../src/eslint/electron/index.ts';
 import * as fullstack from '../src/eslint/fullstack/index.ts';
+import * as spa from '../src/eslint/spa/index.ts';
+import * as tauri from '../src/eslint/tauri/index.ts';
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -105,6 +111,91 @@ tester.run('icon-component', iconRules['icon-component'], {
     ],
 });
 
+// ── React ────────────────────────────────────────────────────────────────────
+
+const jsxTester = new RuleTester({
+    languageOptions: { parser: ts.parser, parserOptions: { ecmaFeatures: { jsx: true } } },
+});
+const tsx = (jsx) => ({ code: `export const Thing = () => (${jsx});`, filename: 'Thing.tsx' });
+const invalidTsx = (jsx, ...messageIds) => ({ ...tsx(jsx), errors: messageIds.map((messageId) => ({ messageId })) });
+const JSX_CROSS = '<line x1="18" y1="6" x2="6" y2="18" /><line x1={6} y1="6" x2="18" y2={`18`} />';
+
+jsxTester.run('no-inline-svg in JSX', iconRules['no-inline-svg'], {
+    valid: [
+        tsx('<button aria-label="Close"><IconClose /></button>'),
+        // Drawn from data: a computed attribute, a loop, a text child, a handler.
+        tsx('<svg viewBox="0 0 100 40"><path d={linePath} /></svg>'),
+        tsx('<svg viewBox="0 0 100 40">{bars.map((b) => <rect key={b.x} x={b.x} height={b.h} />)}</svg>'),
+        tsx('<svg viewBox="0 0 100 40"><text x="0" y="10">{label}</text></svg>'),
+        tsx('<svg viewBox="0 0 100 40"><circle cx="5" cy="5" r="2" onClick={pick} /></svg>'),
+        // Content from outside: children, or injected markup.
+        tsx('<svg viewBox="0 0 24 24">{children}</svg>'),
+        tsx('<svg viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: markup }} />'),
+        // Data only on a nested element still makes the whole drawing data, chosen or not.
+        tsx('<svg viewBox="0 0 24 24"><g><circle r={radius} /></g></svg>'),
+        tsx('<svg viewBox="0 0 24 24">{open && <circle r={radius} />}</svg>'),
+        tsx('<svg viewBox="0 0 24 24"><path {...shape} /></svg>'),
+        tsx('<div><span>no drawing here</span></div>'),
+    ],
+    invalid: [
+        invalidTsx(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor">${JSX_CROSS}</svg>`, 'inlineIcon'),
+        // Placing it — className, a computed width, the caller's props — does not make it data.
+        invalidTsx(
+            `<svg className={styles.icon} width={size} {...props} viewBox="0 0 24 24">${JSX_CROSS}</svg>`,
+            'inlineIcon',
+        ),
+        // Choosing between two fixed drawings inside one <svg> is still two icons.
+        invalidTsx(
+            `<svg viewBox="0 0 24 24">{ok ? <path d="M20 6L9 17l-5-5" /> : <>${JSX_CROSS}</>}{/* tick or cross */}</svg>`,
+            'inlineIcon',
+        ),
+        invalidTsx('<svg viewBox="0 0 24 24">{on && <path d="M8 5v14l11-7z" strokeWidth={2} />}</svg>', 'inlineIcon'),
+        invalidTsx('<svg viewBox="0 0 24 24"><svg x="2"><path d="M0 0h4" /></svg></svg>', 'inlineIcon'),
+        invalidTsx(
+            `<div><svg viewBox="0 0 24 24">${JSX_CROSS}</svg><svg viewBox="0 0 24 24">${JSX_CROSS}</svg></div>`,
+            'inlineIcon',
+            'inlineIcon',
+        ),
+    ],
+});
+
+const JSX_ICON = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" {...props}>${JSX_CROSS}</svg>`;
+const iconFile = (jsx) => ({
+    code: `import type { SVGProps } from 'react';\nexport function IconClose(props: SVGProps<SVGSVGElement>) {\n    return ${jsx};\n}\n`,
+    filename: 'IconClose.tsx',
+});
+const invalidIcon = (jsx, ...messageIds) => ({
+    ...iconFile(jsx),
+    errors: messageIds.map((messageId) => ({ messageId })),
+});
+
+jsxTester.run('icon-component in JSX', iconRules['icon-component'], {
+    valid: [
+        iconFile(JSX_ICON),
+        iconFile(JSX_ICON.replace('aria-hidden="true"', 'aria-hidden')),
+        iconFile(JSX_ICON.replace('aria-hidden="true"', 'aria-hidden={true}')),
+        // A gradient that needs an id takes one from useId(), so two copies on a page do not collide.
+        iconFile(
+            '<svg aria-hidden="true" viewBox="0 0 24 24"><defs><linearGradient id={uid} /></defs>' +
+                '<path fill={`url(#${uid})`} d="M0 0h24v24H0z" /></svg>',
+        ),
+    ],
+    invalid: [
+        invalidIcon(`<svg viewBox="0 0 24 24">${JSX_CROSS}</svg>`, 'ariaHidden'),
+        invalidIcon(`<svg aria-hidden="false" viewBox="0 0 24 24">${JSX_CROSS}</svg>`, 'ariaHidden'),
+        invalidIcon(`<svg aria-hidden={hidden} viewBox="0 0 24 24">${JSX_CROSS}</svg>`, 'ariaHidden'),
+        invalidIcon(
+            '<svg aria-hidden="true" viewBox="0 0 32 32"><g id="SVGRepo_iconCarrier"><path id={"diamond"} d="M0 0h4" /></g></svg>',
+            'fixedId',
+            'fixedId',
+        ),
+        invalidIcon(`<span>${JSX_ICON}</span>`, 'oneSvg'),
+        invalidIcon(`<>${JSX_ICON}</>`, 'oneSvg'),
+        invalidIcon(`(big ? ${JSX_ICON} : ${JSX_ICON})`, 'oneSvg'),
+        { code: 'export const IconNone = () => null;\n', filename: 'IconNone.tsx', errors: [{ messageId: 'oneSvg' }] },
+    ],
+});
+
 // ── Where they are on ────────────────────────────────────────────────────────
 
 const ROOT = '/tmp/lint-config-eslint-test';
@@ -146,4 +237,30 @@ test('a folder that only shares the name, deeper down, is not the icons folder',
     const file = 'frontend/src/components/Admin/components/icons/IconX.vue';
     assert.equal(await severityOf(fullstackConfig, file, 'larry/no-inline-svg'), 2);
     assert.equal(await severityOf(fullstackConfig, file, 'larry/icon-component'), 'absent');
+});
+
+const reactRoot = mkdtempSync(path.join(tmpdir(), 'lint-config-icons-'));
+writeFileSync(path.join(reactRoot, 'larry.config.ts'), "export default { frontend: 'react' };\n");
+after(() => rmSync(reactRoot, { recursive: true, force: true }));
+
+const REACT_APPS = [
+    ['electron', electron.electronStandards, 'src/renderer'],
+    ['fullstack', fullstack.fullstackStandards, 'frontend/src'],
+    ['spa', spa.spaStandards, 'src'],
+    ['tauri', tauri.tauriStandards, 'src'],
+];
+
+test('a React app holds its .tsx components to the icon rules, and its icons folder to icon-component', async () => {
+    for (const [preset, standards, src] of REACT_APPS) {
+        const config = larry({ preset, rootDir: reactRoot, standards: standards() });
+        const severity = async (file, rule) => {
+            const eslint = new ESLint({ overrideConfigFile: true, baseConfig: config, cwd: reactRoot });
+            const entry = (await eslint.calculateConfigForFile(`${reactRoot}/${file}`))?.rules[rule];
+            return entry === undefined ? 'absent' : entry[0];
+        };
+        assert.equal(await severity(`${src}/views/charts/Bar.tsx`, 'larry/no-inline-svg'), 2, preset);
+        assert.equal(await severity(`${src}/views/charts/Bar.tsx`, 'larry/icon-component'), 'absent', preset);
+        assert.equal(await severity(`${src}/components/icons/IconClose.tsx`, 'larry/icon-component'), 2, preset);
+        assert.equal(await severity(`${src}/components/icons/IconClose.tsx`, 'larry/no-inline-svg'), 'absent', preset);
+    }
 });

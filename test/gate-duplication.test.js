@@ -483,6 +483,30 @@ test('iconDrawings groups the icons folder of every scan root, and nothing outsi
     );
 });
 
+test('iconDrawings reads React icons too: a JSX value in braces is the same drawing as one in quotes', () => {
+    const tsxIcon = (rootAttrs, body) =>
+        `export function Icon(props: SVGProps<SVGSVGElement>): ReactElement {\n    return (\n        <svg ${rootAttrs} aria-hidden="true" {...props}>\n            {/* the cross */}\n            ${body}\n        </svg>\n    );\n}\n`;
+    const JSX_STROKED = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}';
+    write('spa/src/components/icons/IconClose.tsx', tsxIcon(JSX_STROKED, '<line x1="18" y1="6" x2="6" y2="18" />'));
+    write(
+        'spa/src/components/icons/IconCross.tsx',
+        tsxIcon(JSX_STROKED.replace('{2}', '{1.5}'), '<line x1={18} y1="6" x2={`6`} y2={"18"} />'),
+    );
+    write(
+        'spa/src/components/icons/IconPlay.tsx',
+        tsxIcon('viewBox="0 0 24 24" fill="currentColor"', '<path d="M8 5v14l11-7z" />'),
+    );
+
+    const groups = [...iconDrawings(tmp, ['spa/src']).values()];
+    assert.deepEqual(
+        groups.sort((a, b) => b.length - a.length),
+        [
+            ['spa/src/components/icons/IconClose.tsx', 'spa/src/components/icons/IconCross.tsx'],
+            ['spa/src/components/icons/IconPlay.tsx'],
+        ],
+    );
+});
+
 test('iconDrawings in a repo with no icons folder finds nothing, so the rule is silent', () => {
     assert.equal(iconDrawings(tmp, ['api/src', 'ingestor/src']).size, 0);
 });

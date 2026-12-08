@@ -530,9 +530,12 @@ whole-file exception at the very top.
   the full-stack api and services, the Electron main and preload processes, and the Tauri bridge. AppError takes its message
   third; pass `{ messageArgs: { MyError: 1 } }` for another class that does not take it first.
 - `larry/no-inline-svg` — an `<svg>` that draws a fixed picture belongs in `components/icons/`; one drawn from
-  data (a binding, a `v-for`, an interpolation, a `<slot>`) stays inline. On every component in every family.
+  data (a binding, a `v-for`, an interpolation, a `<slot>`; in JSX a computed value, a `.map()`, `children`) stays
+  inline. Choosing between fixed drawings (`v-if`, `{open && <path … />}`) does not make it data. On every
+  component, `.vue` or `.tsx`, in every family.
 - `larry/icon-component` — a file in `components/icons/` is one root `<svg>`, `aria-hidden="true"`, with no
-  static `id`. `duplication` adds the cross-file half: no two icon files draw the same picture.
+  static `id`: a Vue template holding it, or a React component returning it. `duplication` adds the cross-file
+  half: no two icon files draw the same picture.
 - `larry/no-native-dialog` — no `alert()`, `confirm()` or `prompt()`, bare or through `window`, `globalThis` or
   `self`. They freeze the window and ignore the app's theme, and Electron does not implement `prompt()`. The
   user is told through the app's notification function, and asked through its own dialog. A binding the module

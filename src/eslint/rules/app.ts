@@ -1,6 +1,7 @@
 /**
  * The rules for the code that runs in an app, whichever framework draws it: no native
- * dialogs, failures told through the one `notify`, and every caught failure reported. Then
+ * dialogs, failures told through the one `notify`, every caught failure reported, and icons
+ * in `components/icons/`, as `.vue` or `.tsx` components. Then
  * the framework's own rules: vue.ts for Vue, and for React the PascalCase its components need.
  */
 import type { Linter } from 'eslint';
@@ -56,7 +57,21 @@ export const appStandards = (framework: Frontend, layout: { vue: string[]; front
     },
     // A test catches to assert on the failure; that is the test's way of showing it.
     { files: layout.frontend, ignores: UNIT_TESTS, rules: { 'larry/catch-reports': 'error' } },
+    // One home for icons — see icons.ts.
+    ...iconStandards(framework === 'vue' ? layout.vue : layout.vue.map((glob) => glob.replace(/\.vue$/, '.tsx'))),
     ...(framework === 'vue'
         ? vueStandards(layout)
         : [{ files: layout.frontend, rules: { '@typescript-eslint/naming-convention': REACT_NAMING_CONVENTION } }]),
 ];
+
+/**
+ * @param components Each components glob, `src/**\/*.vue` or `src/**\/*.tsx`, beside which the
+ * icons folder sits: `src/components/icons/*.vue`.
+ */
+function iconStandards(components: string[]): Linter.Config[] {
+    const icons = components.map((glob) => glob.replace(/\*\*\/\*\.(vue|tsx)$/, 'components/icons/*.$1'));
+    return [
+        { files: components, ignores: icons, rules: { 'larry/no-inline-svg': 'error' } },
+        { files: icons, rules: { 'larry/icon-component': 'error' } },
+    ];
+}
