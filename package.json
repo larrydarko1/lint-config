@@ -266,7 +266,7 @@
         "url": "git+https://github.com/larrydarko1/lint-config.git"
     },
     "scripts": {
-        "build": "node --eval \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
+        "build": "node --eval \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && node --eval \"fs.chmodSync('dist/cli/larry.js', 0o755)\"",
         "typecheck": "tsc -p tsconfig.json",
         "lint": "eslint .",
         "format:check": "prettier --check .",
