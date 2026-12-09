@@ -81,9 +81,9 @@ Run each step, then `npm run ci:check` at the end.
   once. ESLint keeps every rule that isn't Vue's own, expects `notify` from
   `@/hooks/ui/useNotifications`, drops the Vue and vue-i18n rules, and lets a property holding a
   component be PascalCase. `larry/catch-reports` counts a `useState` setter or a reducer's
-  `dispatch` as showing a failure, as it counts a write to a Vue ref. Only a React SPA has been
-  linted with it so far. `larry/notify-usage`
-  takes the folder as `{ folder: 'hooks' }`, and the store and toast library bans name the React
+  `dispatch` as showing a failure, as it counts a write to a Vue ref. A React SPA has been linted
+  with it, and so have trial React frontends in the other three families, but no real project of
+  theirs uses React yet. `larry/notify-usage` takes the folder as `{ folder: 'hooks' }`, and the store and toast library bans name the React
   libraries too (Redux, Zustand, react-toastify, …). Vue stays the default.
 - A React app's browser code gets React's own ESLint rules, every one an error: the React team's
   `eslint-plugin-react-hooks` (the rules of hooks, effect dependencies, and the React Compiler's

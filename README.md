@@ -677,9 +677,9 @@ render, no impure render), and [`@eslint-react`](https://eslint-react.xyz)'s str
 for the rest (keys, unused props, `rel` on `target="_blank"`, ref names), with its copies of the
 hooks rules off so each problem is reported once. Its `dom-no-dangerously-set-innerhtml` is off
 because `larry/no-unsanitized-html` decides, and `no-unstable-context-value` because its fix is the
-hand-written `useMemo` the compiler replaces. A React SPA has been linted with it. React in the
-electron, fullstack and tauri families gets the same rules, but no real project of theirs has been
-linted with it yet.
+hand-written `useMemo` the compiler replaces. A React SPA has been linted with it, and so have
+trial React frontends in the electron, fullstack and tauri families, but no real project of those
+families uses React yet.
 
 Order matters. In flat config the last matching block wins, and a block with no `files` matches
 everything. That is why the catch-all block comes first and the test relaxations come after the
