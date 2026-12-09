@@ -308,6 +308,38 @@ tester.run('catch-reports on a failed result', notificationRules['catch-reports'
     ],
 });
 
+const STATE = "import { useReducer, useState } from 'react';\nconst [error, setError] = useState(null);\n";
+
+// React state is what a component renders, as a Vue ref is: its setter shows the failure.
+tester.run('catch-reports with React state', notificationRules['catch-reports'], {
+    valid: [
+        `${STATE}try { await load(); } catch { setError('LOAD_FAILED'); }`,
+        `${STATE}const r = await api.load(); if (!r.success) setError(r.error);`,
+        `${STATE}function apply(result) { if (result.success) done(); else setError(result.error); }`,
+        "import React from 'react'; const [failure, setFailure] = React.useState(null); load().catch(() => setFailure('x'));",
+        "import { useReducer } from 'react'; const [state, dispatch] = useReducer(reduce, {}); try { await save(); } catch { dispatch({ type: 'failed' }); }",
+        // Through a helper, only a translated message counts, as for a ref.
+        `${STATE}import { useTranslation } from 'react-i18next'; const { t } = useTranslation();
+         function fail() { setError(t('errors.save_failed')); } try { await save(); } catch { fail(); }`,
+    ],
+    invalid: [
+        // A helper that only stops a spinner shows nothing.
+        {
+            code: `${STATE}const [loading, setLoading] = useState(false); function stop() { setLoading(false); } try { await save(); } catch { stop(); }`,
+            errors: silent,
+        },
+        // The state value is not its setter, and another hook's pair is not state.
+        {
+            code: "import { useState } from 'react'; const [onFail] = useState(() => noop); try { await save(); } catch { onFail(); }",
+            errors: silent,
+        },
+        {
+            code: "const [first, second] = useMemo(() => pair, []); try { await save(); } catch { second('x'); }",
+            errors: silent,
+        },
+    ],
+});
+
 vueTester.run('catch-reports in a component', notificationRules['catch-reports'], {
     valid: [
         '<script setup lang="ts">\nconst emit = defineEmits<{ failed: [] }>();\nasync function save(): Promise<void> { try { await write(); } catch { emit("failed"); } }\n</script>',
