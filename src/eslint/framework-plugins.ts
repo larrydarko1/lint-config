@@ -40,11 +40,16 @@ export const frameworkPlugins = (framework: Frontend | null, vue: boolean, brows
               } satisfies Linter.Config,
           ]
         : []),
-    // ESLint refuses an empty `files`, and a base project may have no browser code.
-    ...(framework === 'react' && browser.length > 0 ? reactPlugins(browser) : []),
+    ...(framework === 'react' ? reactPlugins(browser) : []),
 ];
 
 function reactPlugins(files: string[]): Linter.Config[] {
+    // Only a base project can get here with none, and ESLint refuses an empty `files`.
+    if (files.length === 0) {
+        throw new Error(
+            "frontend: 'react' holds the code that runs in the browser to React's rules, and larry({ paths }) names none: list it in `paths.browser`.",
+        );
+    }
     const hooks = reactHooks.configs.flat.recommended;
     const strict = eslintReact.configs['strict-type-checked'];
     const sharedWithHooks = Object.fromEntries(

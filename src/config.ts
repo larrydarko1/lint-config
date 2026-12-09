@@ -46,16 +46,21 @@ type BaseChoices<TFamily extends PresetName> = TFamily extends 'base'
           nodeMajor?: never;
       };
 
-/** Only a family that ships a frontend has a framework to name. */
+/** Only a family that ships a frontend has a framework to name, and a base project that has one. */
 type AppChoices<TFamily extends PresetName> = TFamily extends AppFamily
     ? {
           /** The framework the frontend is built with, `vue` when left out. ESLint's `larry()` reads it from here too, so write it as a string. */
           frontend?: Frontend;
       }
-    : {
-          /** The family has no frontend. */
-          frontend?: never;
-      };
+    : TFamily extends 'base'
+      ? {
+            /** The framework the code in `paths.browser` is built with, if it has one: none when left out. ESLint's `larry()` reads it from here too, so write it as a string. */
+            frontend?: Frontend;
+        }
+      : {
+            /** The family has no frontend. */
+            frontend?: never;
+        };
 
 export type LarryConfig<TFamily extends PresetName = PresetName> = {
     /** Which family's gates `larry check` runs: the same name as the ESLint preset. */

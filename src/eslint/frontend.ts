@@ -1,7 +1,8 @@
 /**
  * The framework a project's frontend is built with, named once, as `frontend` in
  * larry.config.ts: `larry()` reads it from there and `larry check` gives it to the gates.
- * The families that ship a frontend default to Vue, and the rest have none to name.
+ * The families that ship a frontend default to Vue. A base project names one only if it
+ * has one, and the other families have none to name.
  */
 import type { PresetName } from './presets.ts';
 
@@ -20,9 +21,9 @@ export const APP_FAMILIES = ['electron', 'fullstack', 'spa', 'tauri'] as const s
  * @returns The framework, null for a project with none, or what is wrong with the value.
  */
 export function frameworkOf(family: PresetName, stated: unknown): { frontend: Frontend | null } | { problem: string } {
-    if (!isAppFamily(family) && stated !== undefined) {
+    if (!isAppFamily(family) && family !== 'base' && stated !== undefined) {
         return {
-            problem: `frontend is for a family that ships one: ${APP_FAMILIES.join(', ')}. A ${family} project has none: remove the line.`,
+            problem: `frontend is for a family that ships one: ${APP_FAMILIES.join(', ')}, or a base project that has one. A ${family} project has none: remove the line.`,
         };
     }
     if (stated !== undefined && !isFrontend(stated)) {

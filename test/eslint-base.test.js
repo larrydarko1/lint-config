@@ -90,6 +90,31 @@ test('the base preset assumes no components, and a project with some turns Vue o
     assert.equal(await severityOf(withVue, 'lib/a.vue', 'vue/require-v-for-key'), 2);
 });
 
+test("a base project that names React in larry.config.ts gets React's rules on its browser code, and no default", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'lint-config-base-react-'));
+    try {
+        writeFileSync(path.join(root, 'larry.config.ts'), "export default { family: 'base', frontend: 'react' };\n");
+        const paths = { ...PATHS, browser: ['web/**/*.tsx'] };
+        const severity = async (config, file, rule) => {
+            const eslint = new ESLint({ overrideConfigFile: true, baseConfig: config, cwd: root });
+            const entry = (await eslint.calculateConfigForFile(path.join(root, file)))?.rules[rule] ?? 'absent';
+            return Array.isArray(entry) ? entry[0] : entry;
+        };
+        const react = larry({ preset: 'base', rootDir: root, paths });
+        assert.equal(await severity(react, 'web/App.tsx', 'react-hooks/rules-of-hooks'), 2);
+        assert.equal(await severity(react, 'web/App.tsx', '@eslint-react/no-missing-key'), 2);
+        assert.equal(await severity(react, 'lib/index.ts', 'react-hooks/rules-of-hooks'), 'absent');
+        assert.throws(
+            () => larry({ preset: 'base', rootDir: root, paths: PATHS }),
+            /frontend: 'react' holds the code that runs in the browser to React's rules, and larry\(\{ paths \}\) names none/,
+        );
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+    const unnamed = larry({ preset: 'base', rootDir: ROOT, paths: { ...PATHS, browser: ['web/**/*.tsx'] } });
+    assert.equal(await severityOf(unnamed, 'web/App.tsx', 'react-hooks/rules-of-hooks'), 'absent');
+});
+
 // ── Standards ───────────────────────────────────────────────────────────────
 
 test("baseStandards() follows the project's paths, and stays out of what it does not name", async () => {

@@ -642,20 +642,20 @@ their messages.
 default taken from inside this package would point at the package, and every type-aware rule would
 quietly find no tsconfig.
 
-| Option             | Default      | What it is for                                                                                      |
-| ------------------ | ------------ | --------------------------------------------------------------------------------------------------- |
-| `preset`           | —            | `'api'`, `'base'`, `'electron'`, `'fullstack'`, `'library'`, `'spa'`, `'tauri'` or `'vs-extension'` |
-| `rootDir`          | —            | the project root; **required**                                                                      |
-| `workspaces`       | the four     | full-stack only: which workspace plays which role                                                   |
-| `layout`           | the family's | every family but full-stack and base: where each role lives                                         |
-| `paths`            | the preset's | override `source`, `tests`, `browser`, `node`, `ignores`, …; for `base`, **required**               |
-| `vue`              | `true`       | load the Vue plugin and parse `.vue` files; `false` for React and for the families with no frontend |
-| `importExtensions` | `false`      | enforce import specifiers; `{ nodeRun }` for folders Node runs directly                             |
-| `testProject`      | none         | a dedicated tsconfig for tests, such as `./tsconfig.test.json`                                      |
-| `testRules`        | `{}`         | extra relaxations for tests                                                                         |
-| `rules`            | `{}`         | extra rules on typed source                                                                         |
-| `standards`        | `[]`         | the family's standards blocks                                                                       |
-| `overrides`        | `[]`         | the project's own blocks, appended last before Prettier                                             |
+| Option             | Default      | What it is for                                                                                                                     |
+| ------------------ | ------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `preset`           | —            | `'api'`, `'base'`, `'electron'`, `'fullstack'`, `'library'`, `'spa'`, `'tauri'` or `'vs-extension'`                                |
+| `rootDir`          | —            | the project root; **required**                                                                                                     |
+| `workspaces`       | the four     | full-stack only: which workspace plays which role                                                                                  |
+| `layout`           | the family's | every family but full-stack and base: where each role lives                                                                        |
+| `paths`            | the preset's | override `source`, `tests`, `browser`, `node`, `ignores`, …; for `base`, **required**                                              |
+| `vue`              | `true`       | load the Vue plugin and parse `.vue` files; `false` for React, for base unless it names Vue, and for the families with no frontend |
+| `importExtensions` | `false`      | enforce import specifiers; `{ nodeRun }` for folders Node runs directly                                                            |
+| `testProject`      | none         | a dedicated tsconfig for tests, such as `./tsconfig.test.json`                                                                     |
+| `testRules`        | `{}`         | extra relaxations for tests                                                                                                        |
+| `rules`            | `{}`         | extra rules on typed source                                                                                                        |
+| `standards`        | `[]`         | the family's standards blocks                                                                                                      |
+| `overrides`        | `[]`         | the project's own blocks, appended last before Prettier                                                                            |
 
 **The framework comes from `larry.config.ts`**, where `larry check` reads it too (see
 [Frontend](#frontend)), so a project names it once. ESLint builds its config without running
@@ -1163,8 +1163,10 @@ export default defineConfig({
 });
 ```
 
-Only the families that ship a frontend take it: `electron`, `fullstack`, `spa` and `tauri`. On any
-other family it is a type error in the editor, and `larry check` refuses it, as it refuses a
+The families that ship a frontend take it: `electron`, `fullstack`, `spa` and `tauri`. So does a
+`base` project with code in a browser, with no default: it names the framework, and React's rules
+then cover what its `paths.browser` lists (`larry()` fails a React one that lists nothing there).
+On any other family it is a type error in the editor, and `larry check` refuses it, as it refuses a
 framework other than `'vue'` or `'react'`. `larry init` writes `frontend: 'react'`
 when package.json depends on `react` (a full-stack app's, or its frontend workspace's), and points
 `duplication` at `.tsx` rather than `.vue`.

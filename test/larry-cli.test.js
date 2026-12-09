@@ -158,17 +158,20 @@ test('an app names its frontend, the framework must be one larry knows, and a fa
     assert.equal(library.code, 2);
     assert.match(
         library.err,
-        /frontend is for a family that ships one: electron, fullstack, spa, tauri\. A library project has none: remove the line\./,
+        /frontend is for a family that ships one: electron, fullstack, spa, tauri, or a base project that has one\. A library project has none: remove the line\./,
     );
 });
 
-test("the loaded config carries the app's frontend, Vue when it names none, and null without one", async (t) => {
+test("the loaded config carries the app's frontend, Vue when it names none, and null without one, unless a base project names one", async (t) => {
     const frontend = async (config) => (await loadConfig(repo(t, configFile(config)))).frontend;
     assert.equal(await frontend({ family: 'spa', gates: {} }), 'vue');
     assert.equal(await frontend({ family: 'electron', frontend: 'react', gates: {} }), 'react');
     assert.equal(await frontend({ family: 'fullstack', frontend: 'vue', gates: {} }), 'vue');
     assert.equal(await frontend(LIBRARY), null);
     assert.equal(await frontend({ family: 'api', gates: {} }), null);
+    const base = { family: 'base', versioning: 'semver', nodeMajor: 26, gates: {} };
+    assert.equal(await frontend(base), null);
+    assert.equal(await frontend({ ...base, frontend: 'react' }), 'react');
 });
 
 test('an option the gate does not take stops the run, and names what it takes', (t) => {
