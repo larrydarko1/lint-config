@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { isAppFamily } from '../eslint/frontend.ts';
 import type { PresetName } from '../eslint/presets.ts';
 import { isRecord, readJson, stringAt } from '../gates/lib/json.ts';
 import { plural } from '../gates/lib/report.ts';
@@ -19,7 +20,6 @@ import { familyFit } from './family-fit.ts';
 import { loadConfig } from './load-config.ts';
 import { findGateScripts } from './migrations/gate-scripts.ts';
 import { createTree } from './migrations/tree.ts';
-import { UI_FAMILIES } from './templates.ts';
 
 type Diagnosis = {
     /** A note is worth knowing and fails nothing. */
@@ -94,7 +94,7 @@ export async function diagnose(root: string, running: string): Promise<Diagnosis
     const files = fs.readdirSync(root);
     const missing = TOOL_CONFIGS.filter(
         ([, name, uiOnly]) =>
-            (!uiOnly || (family !== null && UI_FAMILIES.includes(family))) && !files.some((file) => name.test(file)),
+            (!uiOnly || (family !== null && isAppFamily(family))) && !files.some((file) => name.test(file)),
     ).map(([tool]) => tool);
     found.push(
         missing.length === 0

@@ -9,11 +9,12 @@ import type { ESLint, Linter } from 'eslint';
 import prettier from 'eslint-config-prettier';
 import { createTypeScriptImportResolver } from 'eslint-import-resolver-typescript';
 import importX from 'eslint-plugin-import-x';
-import vuePlugin from 'eslint-plugin-vue';
 import globals from 'globals';
 import ts from 'typescript-eslint';
 
 import { buildStandards, standardsName, type AnyFamilyStandards } from './family.ts';
+import { frameworkPlugins } from './framework-plugins.ts';
+import { resolveFrontend } from './frontend.ts';
 import { assertLayoutExists, assertPathsExist, assertWorkspacesCovered } from './layout-guard.ts';
 import {
     BASE_REQUIRED,
@@ -29,6 +30,7 @@ import {
 import { larryPlugin } from './rules/larry-plugin.ts';
 import { NAMING_CONVENTION } from './rules/naming.ts';
 import { NODE_TEST_RUNNER_CALLS, TEST_RELAXATIONS } from './rules/testing.ts';
+import { readStatedConfig } from './stated-config.ts';
 
 export { FAMILIES, PRESETS, FULLSTACK_WORKSPACES, fullstackLayout, resolveLayout, resolvePaths } from './presets.ts';
 export { NAMING_CONVENTION } from './rules/naming.ts';
@@ -48,7 +50,7 @@ export type LarryOptions = PresetOptions & {
      * role the standards read, or one named here, must exist. See presets.ts for the roles.
      */
     layout?: LayoutOverrides;
-    /** Load the Vue plugin and parse `.vue` files. Defaults to true, and to false for the `api`, `base`, `library` and `vs-extension` presets, which assume no components. */
+    /** Load the Vue plugin and parse `.vue` files. Defaults to true when larry.config.ts names a Vue frontend, which an app family's does when it names none. */
     vue?: boolean;
     /** Enforce import specifiers: no extension on TS/JS, but `.vue` and `.json` keep theirs. Defaults to false.*/
     importExtensions?: boolean | ImportExtensionsOptions;
@@ -99,7 +101,6 @@ export function larry(options: LarryOptions): Linter.Config[] {
         workspaces = {},
         layout = {},
         paths: pathOverrides = {},
-        vue: useVue = !['api', 'base', 'library', 'vs-extension'].includes(preset),
         importExtensions = false,
         testProject = null,
         testRules = {},
@@ -127,6 +128,7 @@ export function larry(options: LarryOptions): Linter.Config[] {
 
     // First, so an unknown preset or role is reported before the guard reads the disk for it.
     const paths = resolvePaths(preset, pathOverrides, { ...workspaces, ...layout });
+    const { frontend, vue: useVue } = resolveFrontend(preset, readStatedConfig(rootDir, preset), options.vue);
 
     if (preset === 'fullstack') {
         assertWorkspacesCovered(rootDir, fullstackLayout(workspaces).workspaces);
@@ -139,8 +141,8 @@ export function larry(options: LarryOptions): Linter.Config[] {
         });
     }
 
-    const standardBlocks =
-        typeof standards === 'function' ? buildStandards(standards, { workspaces, layout, paths }) : standards;
+    // Only an app family's standards read the framework, and an app family always has one.
+    const standardBlocks = buildStandards(standards, { workspaces, layout, paths, frontend: frontend ?? 'vue' });
 
     // Type-aware presets only reach files a tsconfig covers — locale JSON and config files are not.
     const typedOnly = (blocks: Linter.Config[]): Linter.Config[] =>
@@ -156,16 +158,8 @@ export function larry(options: LarryOptions): Linter.Config[] {
         ...typedOnly(ts.configs.strict),
         ...typedOnly(ts.configs.stylistic),
 
-        // ── Vue ──────────────────────────────────────────────────────────────
-        ...(useVue ? (vuePlugin.configs['flat/recommended'] as Linter.Config[]) : []),
-        ...(useVue
-            ? [
-                  {
-                      files: ['**/*.vue'],
-                      languageOptions: { parserOptions: { parser: ts.parser as Linter.Parser } },
-                  } satisfies Linter.Config,
-              ]
-            : []),
+        // ── The framework's own plugins ──────────────────────────────────────
+        ...frameworkPlugins(frontend, useVue, paths.browser),
 
         // ── Which globals exist where ────────────────────────────────────────
         // ESLint refuses an empty `files`: an API has no browser code, and a base project may have no Node code.

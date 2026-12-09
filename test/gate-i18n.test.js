@@ -29,10 +29,12 @@ export const i18n = createI18n({
  * @param {string | null} [opts.config] createI18n source, or null to omit the file.
  * @param {Record<string, string>} [opts.configNotes]
  * @param {string[]} [opts.customLocales]
+ * @param {'vue' | 'react'} [opts.frontend]
+ * @param {Record<string, string | null>} [opts.files] More files at the root, by name; null omits one.
  * @returns {import('../src/gates/i18n.ts').I18nGateResult}
  */
 const run = (locales, opts = {}) => {
-    const { config = GOOD_CONFIG, configNotes, customLocales } = opts;
+    const { config = GOOD_CONFIG, configNotes, customLocales, frontend = 'vue', files = {} } = opts;
     const root = mkdtempSync(path.join(tmpdir(), 'lint-config-i18n-'));
     try {
         mkdirSync(path.join(root, 'locales'));
@@ -41,7 +43,10 @@ const run = (locales, opts = {}) => {
             writeFileSync(path.join(root, 'locales', `${name}.json`), body);
         }
         if (config !== null) writeFileSync(path.join(root, 'i18n.ts'), config);
-        return inspectI18n({ root, localeDir: 'locales', configFile: 'i18n.ts', configNotes, customLocales });
+        for (const [name, body] of Object.entries(files)) {
+            if (body !== null) writeFileSync(path.join(root, name), body);
+        }
+        return inspectI18n({ root, localeDir: 'locales', configFile: 'i18n.ts', frontend, configNotes, customLocales });
     } finally {
         rmSync(root, { recursive: true, force: true });
     }
@@ -62,12 +67,17 @@ test('locales that agree produce no errors', () => {
 test('NEGATIVE: a locale named with a region is reported', () => {
     const res = run({ 'en': { a: 'x' }, 'pt-BR': { a: 'y' } });
     assert.equal(res.errors.length, 1);
-    assert.match(res.errors[0], /^\[pt-BR\] filename is not a two-letter ISO 639-1 code/);
+    assert.match(
+        res.errors[0],
+        /^\[pt-BR\] filename is not a language code \(`pt`, or `fil` for a language with no two-letter code\)/,
+    );
 });
 
-test('NEGATIVE: a three-letter code is reported', () => {
-    const res = run({ en: { a: 'x' }, fil: { a: 'y' } });
-    assert.match(res.errors.join('\n'), /^\[fil\] filename is not a two-letter/);
+test('a three-letter code names a language with no two-letter one, and a longer name is reported', () => {
+    // new Intl.Locale('fil-PH').language is `fil`, so Filipino's file is selected
+    assert.deepEqual(run({ en: { a: 'x' }, fil: { a: 'y' } }).errors, []);
+    const res = run({ en: { a: 'x' }, english: { a: 'y' } });
+    assert.match(res.errors.join('\n'), /^\[english\] filename is not a language code/);
 });
 
 test('customLocales lets a locale that is not a language code through', () => {
@@ -197,7 +207,7 @@ test('FATAL: a moved createI18n file is reported, not silently skipped', () => {
 test('FATAL: a missing locale directory is reported', () => {
     const root = mkdtempSync(path.join(tmpdir(), 'lint-config-i18n-'));
     try {
-        const res = inspectI18n({ root, localeDir: 'nope', configFile: 'i18n.ts' });
+        const res = inspectI18n({ root, localeDir: 'nope', configFile: 'i18n.ts', frontend: 'vue' });
         assert.match(res.fatal ?? '', /Locale directory not found at nope/);
     } finally {
         rmSync(root, { recursive: true, force: true });
@@ -211,10 +221,192 @@ test('the reference locale is configurable and the messages follow it', () => {
         writeFileSync(path.join(root, 'locales', 'it.json'), JSON.stringify({ items: 'uno | {count} due' }));
         writeFileSync(path.join(root, 'locales', 'en.json'), JSON.stringify({ items: '{count} items' }));
         writeFileSync(path.join(root, 'i18n.ts'), GOOD_CONFIG);
-        const res = inspectI18n({ root, localeDir: 'locales', configFile: 'i18n.ts', reference: 'it' });
+        const res = inspectI18n({
+            root,
+            localeDir: 'locales',
+            configFile: 'i18n.ts',
+            frontend: 'vue',
+            reference: 'it',
+        });
         assert.equal(res.errors.length, 1);
         assert.match(res.errors[0], /\[en\] items: 1 plural segment\(s\) ≠ it 2/);
     } finally {
         rmSync(root, { recursive: true, force: true });
     }
+});
+
+// ── A React app: react-i18next, checked with i18next-cli ─────────────────────
+
+/** An i18next setup with every option the gate requires. */
+const GOOD_INIT = `
+await i18next.use(initReactI18next).init({
+    lng: navigator.language,
+    fallbackLng: 'en',
+    supportedLngs: ['en', 'it'],
+    interpolation: { escapeValue: false },
+});
+`;
+
+const CLI_CONFIG = `export default defineConfig({ locales: ['en', 'it'], lint: { checkTranslationPlaceholders: 'error' } });\n`;
+
+/** i18next-cli's config, and a ci:check that runs both its checks through a script. */
+const CLI_WIRED = {
+    'i18next.config.ts': CLI_CONFIG,
+    'package.json': JSON.stringify({
+        scripts: {
+            'i18n:check': 'i18next-cli extract --ci --dry-run && i18next-cli lint',
+            'ci:check': 'npm run lint && npm run i18n:check',
+        },
+    }),
+};
+
+const runReact = (locales, opts = {}) =>
+    run(locales, { config: GOOD_INIT, frontend: 'react', ...opts, files: { ...CLI_WIRED, ...opts.files } });
+
+test("a React app's i18next placeholders, plural forms and region-named files are not vue-i18n's to judge", () => {
+    const res = runReact({
+        'en': { greeting: 'Hi {{name}}', items_one: '{{count}} item', items_other: '{{count}} items', or: 'a | b' },
+        'it': {
+            greeting: 'Ciao {{name}}',
+            items_one: '{{count}} elemento',
+            items_many: '{{count}} elementi',
+            items_other: '{{count}} elementi',
+            or: 'a o b',
+        },
+        // i18next matches pt-PT to it, so a region in the name is not a file no reader gets.
+        'pt-BR': { greeting: 'Olá', items_one: 'um', items_other: 'vários', or: 'a ou b' },
+    });
+    assert.deepEqual(res.errors, []);
+    assert.equal(res.fatal, null);
+});
+
+test('NEGATIVE: a React app still has its arrays compared', () => {
+    const res = runReact({ en: { steps: ['a', 'b'] }, it: { steps: ['a'] } });
+    assert.deepEqual(res.errors, ['[it] steps: array length 1 ≠ en 2']);
+});
+
+test('NEGATIVE: each required i18next option is reported when absent, and `escapeValue: true` is not false', () => {
+    for (const [option, config] of [
+        ['interpolation: { escapeValue: false }', `i18next.init({ fallbackLng: 'en', supportedLngs: ['en'] })`],
+        [
+            'interpolation: { escapeValue: false }',
+            `i18next.init({ fallbackLng: 'en', supportedLngs: ['en'], interpolation: { escapeValue: true } })`,
+        ],
+        ['fallbackLng', `i18next.init({ supportedLngs: ['en'], interpolation: { escapeValue: false } })`],
+        ['supportedLngs', `i18next.init({ fallbackLng: 'en', interpolation: { escapeValue: false } })`],
+    ]) {
+        const res = runReact({ en: { a: 'A' } }, { config });
+        assert.equal(res.errors.length, 1, `${option}: ${res.errors.join('\n')}`);
+        assert.ok(res.errors[0].startsWith(`[i18n.ts] i18next.init is missing \`${option}\` — `), res.errors[0]);
+    }
+});
+
+test('NEGATIVE: i18next-cli needs a config whose placeholder check fails the run', () => {
+    const missing = runReact({ en: { a: 'A' } }, { files: { 'i18next.config.ts': null } });
+    assert.match(missing.errors.join('\n'), /\[i18next\.config\.ts\] not found/);
+
+    const warns = runReact(
+        { en: { a: 'A' } },
+        { files: { 'i18next.config.ts': CLI_CONFIG.replace("'error'", "'warn'") } },
+    );
+    assert.match(
+        warns.errors.join('\n'),
+        /\[i18next\.config\.ts\] does not set `lint: \{ checkTranslationPlaceholders: 'error' \}`/,
+    );
+
+    // A config in JavaScript is found as well.
+    const js = runReact({ en: { a: 'A' } }, { files: { 'i18next.config.ts': null, 'i18next.config.mjs': CLI_CONFIG } });
+    assert.deepEqual(js.errors, []);
+});
+
+test('NEGATIVE: ci:check must run i18next-cli extract, checking only, and its lint', () => {
+    const scripts = (runs) => ({ 'package.json': JSON.stringify({ scripts: { 'ci:check': runs } }) });
+    const problems = (runs) => runReact({ en: { a: 'A' } }, { files: scripts(runs) }).errors.join('\n');
+
+    assert.equal(problems('npx i18next-cli lint && i18next-cli extract --dry-run --ci'), '');
+    // Without --dry-run it rewrites the locale files; without --ci a missing key passes.
+    for (const extract of ['i18next-cli extract --ci', 'i18next-cli extract --dry-run', 'i18next-cli status']) {
+        assert.match(
+            problems(`i18next-cli lint && ${extract}`),
+            /`ci:check` does not run `i18next-cli extract --ci --dry-run`, directly or through a script/,
+            extract,
+        );
+    }
+    // The flags belong to the extract command, not to the next one.
+    assert.match(
+        problems('i18next-cli extract && i18next-cli lint --ci --dry-run'),
+        /does not run `i18next-cli extract --ci --dry-run`/,
+    );
+    assert.match(problems('i18next-cli extract --ci --dry-run'), /`ci:check` does not run `i18next-cli lint`/);
+
+    const none = runReact({ en: { a: 'A' } }, { files: { 'package.json': null } });
+    assert.equal(none.errors.length, 2);
+});
+
+/**
+ * A full-stack app: react-i18next in the `frontend` workspace, i18next-cli's config and the
+ * script running it in that workspace's package, and the root's ci:check running `ciCheck`.
+ */
+const runWorkspace = (ciCheck, files = {}) => {
+    const root = mkdtempSync(path.join(tmpdir(), 'lint-config-i18n-ws-'));
+    try {
+        const all = {
+            'package.json': JSON.stringify({ workspaces: ['frontend'], scripts: { 'ci:check': ciCheck } }),
+            'frontend/package.json': JSON.stringify({
+                name: '@app/frontend',
+                scripts: { 'i18n:check': 'i18next-cli extract --ci --dry-run && i18next-cli lint' },
+            }),
+            'frontend/i18next.config.ts': CLI_CONFIG,
+            'frontend/src/i18n/index.ts': GOOD_INIT,
+            'frontend/src/i18n/locales/en.json': JSON.stringify({ a: 'A' }),
+            ...files,
+        };
+        for (const [name, body] of Object.entries(all)) {
+            if (body === null) continue;
+            mkdirSync(path.join(root, path.dirname(name)), { recursive: true });
+            writeFileSync(path.join(root, name), body);
+        }
+        return inspectI18n({
+            root,
+            localeDir: 'frontend/src/i18n/locales',
+            configFile: 'frontend/src/i18n/index.ts',
+            frontend: 'react',
+        }).errors;
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+};
+
+test("a full-stack app's i18next-cli config sits beside its frontend's package.json, run through the workspace", () => {
+    assert.deepEqual(runWorkspace('npm run lint && npm -w frontend run i18n:check'), []);
+    // npm -w takes the package's name as well as its folder.
+    assert.deepEqual(runWorkspace('npm -w @app/frontend run i18n:check'), []);
+
+    assert.match(
+        runWorkspace('npm -w frontend run i18n:check', {
+            'frontend/i18next.config.ts': null,
+            'i18next.config.ts': CLI_CONFIG,
+        }).join('\n'),
+        /^\[frontend\/i18next\.config\.ts\] not found/,
+    );
+    assert.match(
+        runWorkspace('npm -w frontend run i18n:check', {
+            'frontend/i18next.config.ts': CLI_CONFIG.replace("'error'", "'warn'"),
+        }).join('\n'),
+        /^\[frontend\/i18next\.config\.ts\] does not set/,
+    );
+    // The script is the frontend's: the root has none of that name, and no workspace is named api.
+    for (const ciCheck of ['npm run i18n:check', 'npm -w api run i18n:check']) {
+        assert.equal(runWorkspace(ciCheck).length, 2, ciCheck);
+    }
+});
+
+test("FATAL: a React app's moved i18next setup is reported by its own name", () => {
+    const res = runReact({ en: { a: 'A' } }, { config: null });
+    assert.match(res.fatal ?? '', /i18next\.init config not found at i18n\.ts/);
+});
+
+test('a Vue app is not asked for i18next-cli', () => {
+    const res = run({ en: { a: 'A' } });
+    assert.deepEqual(res.errors, []);
 });

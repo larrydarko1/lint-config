@@ -8,6 +8,7 @@
  */
 import { familyStandards, type FamilyStandards } from '../family.ts';
 import type { TauriLayout } from '../presets.ts';
+import { appStandards } from '../rules/app.ts';
 import { envStandards } from '../rules/env.ts';
 import { htmlStandards, type HtmlOptions } from '../rules/html.ts';
 import { i18nStandards, readsLocalesRole, type I18nOptions } from '../rules/i18n.ts';
@@ -15,14 +16,14 @@ import { refactoringStandards, type RefactoringOptions } from '../rules/refactor
 import { securityStandards, type SecurityOptions } from '../rules/security.ts';
 import { testingStandards } from '../rules/testing.ts';
 import { typescriptStandards } from '../rules/typescript.ts';
-import { vueStandards } from '../rules/vue.ts';
 import { loggingStandards } from './logging.ts';
 
 export { bannedCryptoModules } from '../rules/security.ts';
 export { configModuleSelectors, noImportMetaEnv } from '../rules/env.ts';
 export { noSingleLetterDeclaration, noFileURLToPath } from '../rules/code-style.ts';
 export { tsSourceSelectors } from '../rules/typescript.ts';
-export { noStoreLibraryPatterns, noToastLibraryPatterns, aliasOnlyImportPatterns } from '../rules/vue.ts';
+export { noStoreLibraryPatterns, noToastLibraryPatterns } from '../rules/app.ts';
+export { aliasOnlyImportPatterns } from '../rules/vue.ts';
 export { functionContractsPlugin } from '../rules/function-contracts.ts';
 export { loggerCallSelectors } from './logging.ts';
 export { errorHandlingSelectors } from './error-handling.ts';
@@ -42,14 +43,14 @@ export function tauriStandards(options: TauriStandardsOptions = {}): FamilyStand
     const { security, html, refactoring, i18n } = options;
     const roles: (keyof TauriLayout)[] = ['src', 'bridge'];
 
-    return familyStandards('tauri', readsLocalesRole(i18n) ? [...roles, 'locales'] : roles, (layout) => {
+    return familyStandards('tauri', readsLocalesRole(i18n) ? [...roles, 'locales'] : roles, (layout, framework) => {
         /** The webview's own code: what ships, and everything that runs in the webview. */
-        const source = [`${layout.src}/**/*.{ts,vue}`];
+        const source = [`${layout.src}/**/*.{ts,tsx,vue}`];
         const vue = [`${layout.src}/**/*.vue`];
         /** The only code that imports `@tauri-apps/*`. */
         const bridge = [`${layout.bridge}/**/*.ts`];
-        const tests = [`${layout.tests}/**/*.ts`, 'vitest.setup.ts'];
-        const testFiles = [...tests, '**/*.test.ts', '**/*.spec.ts'];
+        const tests = [`${layout.tests}/**/*.{ts,tsx}`, 'vitest.setup.ts'];
+        const testFiles = [...tests, '**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}'];
 
         return [
             ...securityStandards({ code: source, vue, browser: source, tests: testFiles }, security),
@@ -62,11 +63,17 @@ export function tauriStandards(options: TauriStandardsOptions = {}): FamilyStand
             ...(i18n === false
                 ? []
                 : i18nStandards(
-                      { vue, frontend: source, localeFiles: `${layout.locales}/*.json`, usageSrc: layout.src },
+                      {
+                          vue,
+                          frontend: source,
+                          framework,
+                          localeFiles: `${layout.locales}/*.json`,
+                          usageSrc: layout.src,
+                      },
                       i18n,
                   )),
-            ...vueStandards({ vue, frontend: source }),
-            ...htmlStandards({ vue, globalStylesheet: [] }, html),
+            ...appStandards(framework, { vue, frontend: source }),
+            ...(framework === 'vue' ? htmlStandards({ vue, globalStylesheet: [] }, html) : []),
             ...refactoringStandards(
                 {
                     code: [...source, ...tests],

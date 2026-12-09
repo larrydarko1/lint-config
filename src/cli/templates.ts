@@ -4,6 +4,7 @@
  * whose options name the project's own files skipped with what it needs.
  */
 import { standardsName } from '../eslint/family.ts';
+import { isAppFamily, type Frontend } from '../eslint/frontend.ts';
 import type { BasePaths, PresetName } from '../eslint/presets.ts';
 import { SCHEMES, type Versioning } from '../gates/lib/versioning.ts';
 import { gatesFor } from '../gates/registry.ts';
@@ -27,12 +28,11 @@ type Scaffold = {
     ciScripts: string[];
     /** The Node major the code is written for, which CI installs: the family's, or the one a base project names. */
     nodeMajor: number;
+    /** The framework an app's frontend is built with, or null for a family that has none. */
+    frontend: Frontend | null;
     /** The base family only: the paths its eslint.config.js names, since it assumes none. */
     basePaths?: BasePaths;
 };
-
-/** Families with a Vue app, so they have styles to lint and templates to compare. */
-export const UI_FAMILIES: readonly PresetName[] = ['electron', 'fullstack', 'spa', 'tauri'];
 
 /**
  * A gate whose required options are paths and shapes only the project knows, and what
@@ -59,8 +59,8 @@ const SETUP_NODE = 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 
 
 /** Every file init writes, keyed by its path from the repository root. */
 export function scaffoldFiles(scaffold: Scaffold): Record<string, string> {
-    const { family } = scaffold;
-    const ui = UI_FAMILIES.includes(family);
+    const { family, frontend } = scaffold;
+    const ui = isAppFamily(family);
     const extension = family === 'vs-extension';
     /** Where the build writes: an extension's bundle goes to `out/`, as the editor's own templates have it. */
     const build = extension ? 'out' : 'dist';
@@ -103,7 +103,7 @@ export function scaffoldFiles(scaffold: Scaffold): Record<string, string> {
             : {}),
         '.jscpd.json': `${JSON.stringify(
             {
-                format: ui ? ['typescript', 'vue'] : ['typescript'],
+                format: ['typescript', ...templateFormats(frontend)],
                 minTokens: 50,
                 ignore: ['**/node_modules/**', `**/${build}/**`],
             },
@@ -158,8 +158,8 @@ function changelogIntro(versioning: Versioning): string[] {
 }
 
 function larryConfig(scaffold: Scaffold): string {
-    const { family, distribution, scan, sources } = scaffold;
-    const ceilings = UI_FAMILIES.includes(family) ? '{ typescript: 2, vue: 2 }' : '{ typescript: 2 }';
+    const { family, frontend, distribution, scan, sources } = scaffold;
+    const ceilings = `{ ${['typescript', ...templateFormats(frontend)].map((format) => `${format}: 2`).join(', ')} }`;
     const configured: [string, string][] = [
         ['code-style', `{ scan: ${list(scan)} }`],
         ...(family === 'library' ? [['dead-code', '{ publicApi: packageEntries() }'] as [string, string]] : []),
@@ -181,6 +181,7 @@ function larryConfig(scaffold: Scaffold): string {
         ...(family === 'base'
             ? [`    versioning: '${scaffold.versioning}',`, `    nodeMajor: ${scaffold.nodeMajor},`]
             : []),
+        ...(frontend === 'react' ? ["    frontend: 'react',"] : []),
         '    gates: {',
         ...configured.map(([name, options]) => `        '${name}': ${options},`),
         ...(skipped.length > 0
@@ -265,3 +266,9 @@ const lines = (...text: string[]): string => `${text.join('\n')}\n`;
 
 /** A string array as a literal in the file written. */
 const list = (items: string[]): string => `[${items.map((item) => `'${item}'`).join(', ')}]`;
+
+/** The jscpd format an app's components are written in, beside its TypeScript: none without a frontend. */
+function templateFormats(frontend: Frontend | null): string[] {
+    if (frontend === null) return [];
+    return [frontend === 'react' ? 'tsx' : 'vue'];
+}

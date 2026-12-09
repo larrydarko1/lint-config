@@ -204,6 +204,7 @@ const fullstack = (patch = {}, options = {}) =>
         checkFullstackErrorHandling({
             root: project({ ...FULLSTACK, ...patch }),
             handlerBranches: ['AppError', 'ZodError'],
+            frontend: 'vue',
             ...options,
         }),
     );
@@ -339,11 +340,29 @@ test('fullstack NEGATIVE: AppError outside the API is caught, on both kinds of d
     assert.ok(!/swallows a failure/.test(inShared.err), "a shared package's swallows are not this gate's business");
 });
 
-test('fullstack: frontend: false skips the interceptor for an API whose clients live elsewhere', () => {
+test('fullstack: an api project skips the interceptor, since its clients live elsewhere', () => {
     const withoutClient = { 'frontend/src/api/client.ts': `data.error = data.error;\n` };
     assert.match(fullstack(withoutClient).err, /the interceptor does not localise/);
-    const { failed, err } = fullstack(withoutClient, { frontend: false });
+    const { failed, err } = fullstack(withoutClient, { frontend: null });
     assert.equal(failed, false, err);
+});
+
+test('fullstack: a React frontend translates through i18next, and is held to it', () => {
+    const i18next = {
+        'frontend/src/api/client.ts': `
+const code = data.error;
+if (i18next.exists(\`errors.\${code}\`)) { data.error = i18next.t(\`errors.\${code}\`); }
+else { data.error = i18next.t('errors.INTERNAL'); }
+`,
+    };
+    const passing = fullstack(i18next, { frontend: 'react' });
+    assert.equal(passing.failed, false, passing.err);
+    // vue-i18n's calls in a React app translate nothing: React has no i18n.global.
+    assert.match(fullstack({}, { frontend: 'react' }).err, /the interceptor does not localise/);
+    // And the other way round.
+    assert.match(fullstack(i18next).err, /the interceptor does not localise/);
+    const noFallback = { 'frontend/src/api/client.ts': i18next['frontend/src/api/client.ts'].replace(/else.*\n/, '') };
+    assert.match(fullstack(noFallback, { frontend: 'react' }).err, /no fallback for an unknown code/);
 });
 
 test('fullstack NEGATIVE: the interceptor contract is checked in both halves', () => {
@@ -524,4 +543,12 @@ test('tauri NEGATIVE: a placeholder is not a reason', () => {
 test('tauri NEGATIVE: an empty catch in the webview is caught', () => {
     const { err } = tauri({ 'src/composables/useThing.ts': 'try {\n    run();\n} catch {\n    // ignore\n}\n' });
     assert.match(err, /swallows a failure without a reason/);
+});
+
+test('NEGATIVE: a React component is scanned like any frontend module, in each family', () => {
+    const swallow = 'try {\n    run();\n} catch {\n    // ignore\n}\n';
+    assert.match(electron({ 'src/renderer/components/Card.tsx': swallow }).err, /Card\.tsx.*swallows a failure/s);
+    assert.match(tauri({ 'src/components/Card.tsx': swallow }).err, /Card\.tsx.*swallows a failure/s);
+    const inFrontend = fullstack({ 'frontend/src/components/Card.tsx': `import { AppError } from 'x';\n` });
+    assert.match(inFrontend.err, /Card\.tsx.*references AppError/s);
 });

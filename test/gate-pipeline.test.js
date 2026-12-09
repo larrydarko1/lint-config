@@ -473,6 +473,20 @@ test('16. `npm -w <ws> run` is resolved in that workspace, by folder or by packa
     assert.match(run(noSuchWs).err, /there is no `worker` workspace/);
 });
 
+test('16. a workspace in a subfolder is resolved by its path, as npm takes it', (t) => {
+    const files = {
+        'package.json': JSON.stringify({ ...PKG, workspaces: ['packages/shared'] }, null, 4),
+        'packages/shared/package.json': JSON.stringify({ name: '@app/shared', scripts: { build: 'tsc' } }, null, 4),
+    };
+    const byPath = patched(
+        t,
+        '      - run: npm ci',
+        '      - run: npm ci\n      - run: npm -w packages/shared run build',
+        files,
+    );
+    assert.equal(run(byPath).failed, false, run(byPath).err);
+});
+
 // ── 17 ───────────────────────────────────────────────────────────────────────
 
 test('17. a gate script wired to nothing is reported at each of the three levels', (t) => {
@@ -554,6 +568,15 @@ test('17. NEGATIVE: with larry.config.ts, a missing or partial `larry check` is 
     // Naming a gate runs only that one, so it does not cover the rest.
     const partial = run(larryProject(t, { 'check': 'larry check audit', 'ci:check': 'npm run check' }));
     assert.match(partial.err, /`ci:check` does not run `larry check`/);
+});
+
+test('17. `larry check` counts however many scripts deep ci:check reaches it, and a loop of scripts ends', (t) => {
+    const deep = { 'check': 'larry check', 'verify': 'npm run lint && npm run check', 'ci:check': 'npm run verify' };
+    const result = run(larryProject(t, deep, 'npm run verify'));
+    assert.equal(result.failed, false, result.err);
+
+    const loop = run(larryProject(t, { 'a': 'npm run b', 'b': 'npm run a', 'ci:check': 'npm run a' }));
+    assert.match(loop.err, /`ci:check` does not run `larry check`/);
 });
 
 test('17. NEGATIVE: `npm run check` is not `npm run check:package`', (t) => {

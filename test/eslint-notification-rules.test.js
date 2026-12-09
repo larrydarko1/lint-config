@@ -35,11 +35,22 @@ tester.run('notify-usage', notificationRules['notify-usage'], {
         // Not the module's `notify`: a local one, or another module's.
         'const notify = { success() {} }; notify.success();',
         "import { notify } from '@/lib/mailer'; notify.info('x');",
+        // A React app keeps it with its hooks.
+        { code: "import { notify } from '@/hooks/ui/useNotifications';", options: [{ folder: 'hooks' }] },
     ],
     invalid: [
         {
             code: "import { notify } from '@/composables/useNotifications';",
             errors: [{ messageId: 'home' }],
+        },
+        {
+            code: "import { notify } from '@/hooks/ui/useNotifications';",
+            errors: [{ messageId: 'home', data: { folder: 'composables' } }],
+        },
+        {
+            code: "import { notify } from '@/composables/ui/useNotifications';",
+            options: [{ folder: 'hooks' }],
+            errors: [{ messageId: 'home', data: { folder: 'hooks' } }],
         },
         {
             code: "import { useNotifications } from '@/composables/engagement/useNotifications';",
@@ -293,6 +304,38 @@ tester.run('catch-reports on a failed result', notificationRules['catch-reports'
         {
             code: `${NOTIFY}const r = await api.load(); if (r.success) list.value = r.items; notify.error(t('x'));`,
             errors: silentResult,
+        },
+    ],
+});
+
+const STATE = "import { useReducer, useState } from 'react';\nconst [error, setError] = useState(null);\n";
+
+// React state is what a component renders, as a Vue ref is: its setter shows the failure.
+tester.run('catch-reports with React state', notificationRules['catch-reports'], {
+    valid: [
+        `${STATE}try { await load(); } catch { setError('LOAD_FAILED'); }`,
+        `${STATE}const r = await api.load(); if (!r.success) setError(r.error);`,
+        `${STATE}function apply(result) { if (result.success) done(); else setError(result.error); }`,
+        "import React from 'react'; const [failure, setFailure] = React.useState(null); load().catch(() => setFailure('x'));",
+        "import { useReducer } from 'react'; const [state, dispatch] = useReducer(reduce, {}); try { await save(); } catch { dispatch({ type: 'failed' }); }",
+        // Through a helper, only a translated message counts, as for a ref.
+        `${STATE}import { useTranslation } from 'react-i18next'; const { t } = useTranslation();
+         function fail() { setError(t('errors.save_failed')); } try { await save(); } catch { fail(); }`,
+    ],
+    invalid: [
+        // A helper that only stops a spinner shows nothing.
+        {
+            code: `${STATE}const [loading, setLoading] = useState(false); function stop() { setLoading(false); } try { await save(); } catch { stop(); }`,
+            errors: silent,
+        },
+        // The state value is not its setter, and another hook's pair is not state.
+        {
+            code: "import { useState } from 'react'; const [onFail] = useState(() => noop); try { await save(); } catch { onFail(); }",
+            errors: silent,
+        },
+        {
+            code: "const [first, second] = useMemo(() => pair, []); try { await save(); } catch { second('x'); }",
+            errors: silent,
         },
     ],
 });

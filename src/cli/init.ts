@@ -7,13 +7,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { isAppFamily, type Frontend } from '../eslint/frontend.ts';
 import { FULLSTACK_WORKSPACES, type BasePaths, type PresetName } from '../eslint/presets.ts';
 import { isRecord, readJson, stringAt } from '../gates/lib/json.ts';
 import { FAMILY_NODE_MAJOR, NEWEST_LTS, firstMajor, isFloorOf, isNodeMajor } from '../gates/lib/node-major.ts';
 import { CALVER_VERSION, FAMILY_VERSIONING, UNRELEASED_VERSION, type Versioning } from '../gates/lib/versioning.ts';
 import { CANONICAL_ORDER } from '../gates/package-json.ts';
 import { FORMATTED, prettify } from './format.ts';
-import { UI_FAMILIES, scaffoldFiles, unconfiguredGates, type Distribution, type Runtime } from './templates.ts';
+import { scaffoldFiles, unconfiguredGates, type Distribution, type Runtime } from './templates.ts';
 
 type Manifest = Record<string, unknown>;
 
@@ -78,6 +79,7 @@ export async function init(root: string, options: InitOptions): Promise<InitResu
         sources,
         ciScripts,
         nodeMajor,
+        frontend: frontendOf(root, family, manifest),
         ...(family === 'base' && runtime !== null ? { basePaths: basePaths(root, sources, runtime) } : {}),
     });
 
@@ -132,6 +134,23 @@ export function readManifest(root: string): Manifest {
     const manifest = readJson(manifestPath);
     if (!isRecord(manifest)) throw new Error(`${manifestPath} does not hold a JSON object.`);
     return manifest;
+}
+
+/**
+ * The framework an app depends on: React when its package.json lists `react`, Vue otherwise.
+ * A full-stack app's frontend is a workspace with a package.json of its own. Null for a family with no frontend.
+ */
+function frontendOf(root: string, family: PresetName, manifest: Manifest): Frontend | null {
+    if (!isAppFamily(family)) return null;
+    const workspace = path.join(root, FULLSTACK_WORKSPACES.frontend, 'package.json');
+    const manifests = family === 'fullstack' && fs.existsSync(workspace) ? [manifest, readJson(workspace)] : [manifest];
+    const listsReact = manifests.some((read) =>
+        ['dependencies', 'devDependencies'].some((field) => {
+            const deps = isRecord(read) ? read[field] : undefined;
+            return isRecord(deps) && Object.hasOwn(deps, 'react');
+        }),
+    );
+    return listsReact ? 'react' : 'vue';
 }
 
 /** The Node major the code is written for: the family's, or the one a base project's engines.node declares, when base may name it. */
@@ -235,7 +254,7 @@ function nextSteps(
             '.vscodeignore ships package.json, README.md, LICENSE and out/extension.cjs. Name the icon and anything else the extension reads at run time with `!`.',
         );
     }
-    if (UI_FAMILIES.includes(family) && result.written.includes('.stylelintrc.mjs')) {
+    if (isAppFamily(family) && result.written.includes('.stylelintrc.mjs')) {
         next.push(
             ".stylelintrc.mjs uses the defaults. The README's Stylelint table lists the options a UI usually sets.",
         );

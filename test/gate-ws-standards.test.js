@@ -199,6 +199,7 @@ const OPTIONS = {
     serverDirs: 'api/src',
     client: 'frontend/src/api/socket.ts',
     clientDirs: 'frontend/src',
+    frontend: 'vue',
     authModule: { file: 'api/src/middleware/auth.ts', fn: 'verifyAccessToken' },
     redisAdapter: { mode: 'required' },
     rooms: { join: 'personal', prefix: 'user:' },
@@ -1141,6 +1142,13 @@ test('a second socket.io-client connection is reported', (t) => {
     assert.ok(whats(root).some((what) => what === 'opens a second socket.io-client connection'));
 });
 
+test('a second connection opened in a React component is reported too', (t) => {
+    const live =
+        "import { io } from 'socket.io-client';\n\nexport const Live = (): JSX.Element => <b>{String(io('/live'))}</b>;\n";
+    const root = tree(t, good({ 'frontend/src/components/Live.tsx': live }));
+    assert.ok(whats(root).some((what) => what === 'opens a second socket.io-client connection'));
+});
+
 test('a module that imports socket.io-client for types only is not a second connection', (t) => {
     const types = "import type { Socket } from 'socket.io-client';\n\nexport type Handle = Socket;\n";
     const root = tree(t, good({ 'frontend/src/api/types.ts': types }));
@@ -1153,7 +1161,7 @@ test('a second connection in a test file is not graded', (t) => {
     assert.deepEqual(whats(root), []);
 });
 
-test('frontend: false is an API whose clients live elsewhere: no client module is required', (t) => {
+test('an api project, whose clients live elsewhere, needs no client module', (t) => {
     const files = good();
     delete files['frontend/src/api/socket.ts'];
     delete files['frontend/src/api/auth.ts'];
@@ -1161,12 +1169,26 @@ test('frontend: false is an API whose clients live elsewhere: no client module i
     const { client: _client, clientDirs: _clientDirs, ...server } = OPTIONS;
     const root = tree(t, files);
     assert.deepEqual(
-        inspectWsStandards({ root, ...server, frontend: false }).problems.map((problem) => problem.what),
+        inspectWsStandards({ root, ...server, frontend: null }).problems.map((problem) => problem.what),
         [],
     );
     // The server half is still held to every rule.
     const thrown = tree(t, { ...files, 'api/src/services/notify.ts': `import { Server } from 'socket.io';\n` });
-    assert.ok(inspectWsStandards({ root: thrown, ...server, frontend: false }).problems.length > 0);
+    assert.ok(inspectWsStandards({ root: thrown, ...server, frontend: null }).problems.length > 0);
+});
+
+test('an api project that names a client is told it has none to check', (t) => {
+    assert.deepEqual(whats(tree(t, good()), { frontend: null }), ['`client` set in a project with no frontend']);
+});
+
+test('a full-stack project that names no client is told to', (t) => {
+    const { client: _client, ...noClient } = OPTIONS;
+    const root = tree(t, good());
+    assert.ok(
+        inspectWsStandards({ root, ...noClient })
+            .problems.map((problem) => problem.what)
+            .includes('no `client` or `clientDirs`'),
+    );
 });
 
 // ─── 10b. Listener cleanup ───────────────────────────────────────────────────
@@ -1228,6 +1250,62 @@ test('a listener registered inside a comment is not graded', (t) => {
 test('a component file with no listeners is skipped', (t) => {
     const root = tree(t, good({ 'frontend/src/components/Plain.vue': '<template><div /></template>\n' }));
     assert.deepEqual(whats(root), []);
+});
+
+// ─── 10c. Listener cleanup in React ──────────────────────────────────────────
+
+const REACT_HOOK = `import { useEffect } from 'react';
+
+import { useSocket } from '@/api/socket';
+
+export function useNotifications(): void {
+    const { socket } = useSocket();
+    useEffect(() => {
+        const onNew = (payload: unknown): void => push(payload);
+        socket.on('notification:new', onNew);
+        return () => {
+            socket.off('notification:new', onNew);
+        };
+    }, [socket]);
+}
+`;
+
+const reactFiles = (hook) => {
+    const files = good({ 'frontend/src/hooks/useNotifications.ts': hook });
+    delete files['frontend/src/composables/useNotifications.ts'];
+    return files;
+};
+const reactWhats = (t, hook) => whats(tree(t, reactFiles(hook)), { frontend: 'react' });
+
+test('React: a listener removed in the cleanup its useEffect returns passes', (t) => {
+    assert.deepEqual(reactWhats(t, REACT_HOOK), []);
+    assert.deepEqual(reactWhats(t, REACT_HOOK.replace(/useEffect/g, 'useLayoutEffect')), []);
+});
+
+test('React: a listener added outside an effect has no teardown, and is told where one goes', (t) => {
+    const bare = `export function useNotifications(socket) {\n    socket.on('notification:new', push);\n}\n`;
+    assert.deepEqual(reactWhats(t, bare), ['registers a socket listener with no teardown hook']);
+    const why = whys(tree(t, reactFiles(bare)), { frontend: 'react' }).join('\n');
+    assert.match(why, /cleanup the effect returns/);
+});
+
+test('React: an effect that never removes its listener is reported', (t) => {
+    const leaky = REACT_HOOK.replace("socket.off('notification:new', onNew);", 'socket.disconnect();');
+    assert.deepEqual(reactWhats(t, leaky), ['listens for `notification:new` but never removes it']);
+    const noCleanup = REACT_HOOK.replace(/return \(\) => \{[\s\S]*?\};\n/, '');
+    assert.deepEqual(reactWhats(t, noCleanup), ['registers a socket listener with no teardown hook']);
+});
+
+test('React: an off() in the effect body, before the cleanup, does not count', (t) => {
+    const early = REACT_HOOK.replace(
+        "        socket.on('notification:new', onNew);\n        return () => {\n            socket.off('notification:new', onNew);\n        };",
+        "        socket.off('notification:new', onNew);\n        socket.on('notification:new', onNew);\n        return () => {\n            socket.disconnect();\n        };",
+    );
+    assert.deepEqual(reactWhats(t, early), ['listens for `notification:new` but never removes it']);
+});
+
+test('a Vue project is not satisfied by a useEffect cleanup', (t) => {
+    assert.deepEqual(whats(tree(t, reactFiles(REACT_HOOK))), ['registers a socket listener with no teardown hook']);
 });
 
 // ─── 11. Every outbound event has a payload schema ───────────────────────────

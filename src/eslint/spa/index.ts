@@ -7,6 +7,7 @@
  */
 import { familyStandards, type FamilyStandards } from '../family.ts';
 import { PRESETS } from '../presets.ts';
+import { appStandards } from '../rules/app.ts';
 import { testCodeSelectors } from '../rules/code-style.ts';
 import { envStandards } from '../rules/env.ts';
 import { htmlStandards, type HtmlOptions } from '../rules/html.ts';
@@ -15,14 +16,14 @@ import { refactoringStandards, type RefactoringOptions } from '../rules/refactor
 import { securityStandards, type SecurityOptions } from '../rules/security.ts';
 import { testingStandards } from '../rules/testing.ts';
 import { typescriptStandards } from '../rules/typescript.ts';
-import { vueStandards } from '../rules/vue.ts';
 import { frontendAreas } from './areas.ts';
 
 export { bannedCryptoModules } from '../rules/security.ts';
 export { configModuleSelectors, noImportMetaEnv } from '../rules/env.ts';
 export { noSingleLetterDeclaration, noFileURLToPath } from '../rules/code-style.ts';
 export { tsSourceSelectors } from '../rules/typescript.ts';
-export { noStoreLibraryPatterns, noToastLibraryPatterns, aliasOnlyImportPatterns } from '../rules/vue.ts';
+export { noStoreLibraryPatterns, noToastLibraryPatterns } from '../rules/app.ts';
+export { aliasOnlyImportPatterns } from '../rules/vue.ts';
 export { functionContractsPlugin } from '../rules/function-contracts.ts';
 export { utilsBannedImportPatterns } from '../rules/layering.ts';
 
@@ -50,9 +51,9 @@ export function spaStandards(options: SpaStandardsOptions = {}): FamilyStandards
     const { security, logging = {}, html, refactoring, i18n } = options;
     const { consoleAllowed = [] } = logging;
 
-    return familyStandards('spa', readsLocalesRole(i18n) ? ['src', 'locales'] : ['src'], (layout) => {
+    return familyStandards('spa', readsLocalesRole(i18n) ? ['src', 'locales'] : ['src'], (layout, framework) => {
         /** The app's own code: what ships, and everything that runs in the app. */
-        const source = [`${layout.src}/**/*.{ts,vue}`];
+        const source = [`${layout.src}/**/*.{ts,tsx,vue}`];
         const vue = [`${layout.src}/**/*.vue`];
 
         return [
@@ -62,11 +63,17 @@ export function spaStandards(options: SpaStandardsOptions = {}): FamilyStandards
             ...(i18n === false
                 ? []
                 : i18nStandards(
-                      { vue, frontend: source, localeFiles: `${layout.locales}/*.json`, usageSrc: layout.src },
+                      {
+                          vue,
+                          frontend: source,
+                          framework,
+                          localeFiles: `${layout.locales}/*.json`,
+                          usageSrc: layout.src,
+                      },
                       i18n,
                   )),
-            ...vueStandards({ vue, frontend: source }),
-            ...htmlStandards({ vue, globalStylesheet: [] }, html),
+            ...appStandards(framework, { vue, frontend: source }),
+            ...(framework === 'vue' ? htmlStandards({ vue, globalStylesheet: [] }, html) : []),
             ...refactoringStandards(
                 { code: [...source, ...E2E], source, tests: TESTS, markerFiles: ['eslint.config.js'] },
                 refactoring,

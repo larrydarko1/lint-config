@@ -26,7 +26,7 @@ import path from 'node:path';
 import { parse as parseSfc } from '@vue/compiler-sfc';
 import ts from 'typescript';
 
-import { createImportOrder, type ImportOrderOptions } from './import-order.ts';
+import { createImportOrder, type ImportOrderOptions, scriptKind } from './import-order.ts';
 import { repoFiles, walkFiles } from './lib/files.ts';
 import {
     bodyCalls,
@@ -157,7 +157,7 @@ const TEST_CALLS = new Set(['describe', 'it', 'test']);
 
 /** A suite, or a module under `tests/` that supports one. */
 export const isTestPath = (rel: string): boolean =>
-    /(^|\/)(tests|__tests__)\//.test(rel) || /\.(test|spec)\.ts$/.test(rel);
+    /(^|\/)(tests|__tests__)\//.test(rel) || /\.(test|spec)\.tsx?$/.test(rel);
 
 /** Reads a file (unwrapping an SFC's <script setup>) and analyses it. */
 export function analyzeFile(rel: string, root: string, profile: Profile = profileFor(rel)): Analysis | null {
@@ -185,12 +185,12 @@ export function inspectDeclarationOrder(input: DeclarationOrderInput): Declarati
     // Cargo writes generated `.rs` files under `target/`, which nobody orders by hand.
     const cargoOutput = (rel: string): boolean => rel.endsWith('.rs') && /(^|\/)target\//.test(rel);
     const discovered = (sourceRoots === undefined ? repoFiles(root).sort() : walkFiles(root, sourceRoots)).filter(
-        (rel) => /\.(ts|vue|rs)$/.test(rel) && !rel.endsWith('.d.ts') && !excluded(rel) && !cargoOutput(rel),
+        (rel) => /\.(tsx?|vue|rs)$/.test(rel) && !rel.endsWith('.d.ts') && !excluded(rel) && !cargoOutput(rel),
     );
     const rustFiles = discovered.filter((rel) => rel.endsWith('.rs'));
     const files = discovered.filter((rel) => !isTestPath(rel) && !rel.endsWith('.rs'));
-    // .vue is production-only; a suite is always a .ts module.
-    const testFiles = discovered.filter((rel) => isTestPath(rel) && rel.endsWith('.ts'));
+    // .vue is production-only; a suite is a .ts or .tsx module.
+    const testFiles = discovered.filter((rel) => isTestPath(rel) && /\.tsx?$/.test(rel));
 
     let statementsChecked = 0;
 
@@ -487,7 +487,7 @@ function nameOf(s: ts.Statement, sf: ts.SourceFile): string {
  * statement is one problem.
  */
 function analyze(code: string, filename: string, profile: Profile = PRODUCTION_PROFILE): Analysis {
-    const sf = ts.createSourceFile(filename, code, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS);
+    const sf = ts.createSourceFile(filename, code, ts.ScriptTarget.ESNext, true, scriptKind(filename));
     const stmts = [...sf.statements];
     if (stmts.length < 2) return { misplaced: [], count: stmts.length };
 

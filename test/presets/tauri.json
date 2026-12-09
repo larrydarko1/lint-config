@@ -465,7 +465,7 @@
         { "files": ["src/main.ts","src/App.vue","src/bridge/commands.ts"], "entry": "error" }
     ],
     "larry/notify-usage": [
-        { "files": ["src/main.ts","src/App.vue","src/bridge/commands.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/bridge/commands.ts"], "entry": ["error",{"folder":"composables"}] }
     ],
     "max-depth": [
         { "files": ["src/main.ts","src/App.vue","src/bridge/commands.ts"], "entry": ["error",3] },

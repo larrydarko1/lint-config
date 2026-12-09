@@ -279,6 +279,15 @@ test('an SFC with a markup header is banned', (t) => {
     assert.deepEqual(whats(run(root, { casing: CAMEL, headers })), ['src/Widget.vue: has a file-level header comment']);
 });
 
+test('a React component under a `none` rule is told its props type is the contract', (t) => {
+    const root = tree(t, {
+        'src/Widget.tsx': '/** The widget */\nexport function Widget(): null {\n    return null;\n}\n',
+    });
+    const [problem] = run(root, { casing: CAMEL, headers: [{ files: /\.tsx$/, require: 'none' }] }).problems;
+    assert.equal(problem?.what, 'has a file-level header comment');
+    assert.match(problem?.why ?? '', /`Props` type/);
+});
+
 test('an SFC with a JSDoc header is banned', (t) => {
     const root = tree(t, { 'src/Widget.vue': `/** The widget */\n${SFC}` });
     assert.equal(run(root, { casing: CAMEL, headers }).problems.length, 1);

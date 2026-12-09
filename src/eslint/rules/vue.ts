@@ -1,7 +1,5 @@
 import type { Linter } from 'eslint';
 
-import { bannedPackages } from './banned-packages.ts';
-
 export const aliasOnlyImportPatterns = [
     {
         group: ['../*', './*'],
@@ -10,39 +8,12 @@ export const aliasOnlyImportPatterns = [
     },
 ];
 
-/** A frontend's unit tests, beside the code it tests. */
-export const UNIT_TESTS = ['**/__tests__/**', '**/*.test.ts', '**/*.spec.ts'];
-
-export const noStoreLibraryPatterns = [
-    bannedPackages(
-        ['pinia', 'vuex'],
-        'No store library by default — state lives in composables. Reach for a store only when state is genuinely cross-view and shared by 3+ unrelated components, and add the exception here deliberately.',
-    ),
-];
-
-export const noToastLibraryPatterns = [
-    bannedPackages(
-        [
-            'vue-toastification',
-            'vue-sonner',
-            'notivue',
-            'vue3-toastify',
-            'vue-toast-notification',
-            '@kyvg/vue3-notification',
-            'sweetalert2',
-        ],
-        "No notification library — the app owns one notification component and one function that feeds it (`notify.error(…)`), styled with the app's tokens and translated with its locale. A second channel splits where messages appear and how repeats collapse.",
-    ),
-];
-
 /**
+ * The rules only Vue has. What every app gets, Vue or React, is in app.ts.
  * @param layout.vue The components.
  * @param layout.frontend Everything that runs in the Vue app, components and scripts both.
  */
 export const vueStandards = (layout: { vue: string[]; frontend: string[] }): Linter.Config[] => [
-    // One home for icons — see icons.ts.
-    { files: layout.vue, ignores: iconFiles(layout.vue), rules: { 'larry/no-inline-svg': 'error' } },
-    { files: iconFiles(layout.vue), rules: { 'larry/icon-component': 'error' } },
     {
         files: layout.vue,
         rules: {
@@ -92,15 +63,7 @@ export const vueStandards = (layout: { vue: string[]; frontend: string[] }): Lin
             'vue/no-ref-object-reactivity-loss': 'error',
             'vue/require-typed-ref': 'error',
             'vue/no-side-effects-in-computed-properties': 'error',
-            'larry/no-native-dialog': 'error',
-            'larry/notify-usage': 'error',
         },
     },
-    // A test catches to assert on the failure; that is the test's way of showing it.
-    { files: layout.frontend, ignores: UNIT_TESTS, rules: { 'larry/catch-reports': 'error' } },
     { files: layout.vue, rules: { 'larry/notification-center': 'error' } },
 ];
-
-/** Where the standard keeps icons, under each components glob: `src/**\/*.vue` → `src/components/icons/*.vue`. */
-const iconFiles = (vue: string[]): string[] =>
-    vue.map((glob) => glob.replace(/\*\*\/\*\.vue$/, 'components/icons/*.vue'));

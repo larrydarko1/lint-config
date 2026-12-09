@@ -1,5 +1,5 @@
 /**
- * `catch-reports`: every caught failure in the Vue app reaches the user or the caller. Judged
+ * `catch-reports`: every caught failure in the app reaches the user or the caller. Judged
  * from the catch body alone, following calls into helpers declared in the same file. A result
  * that comes back `{ success: false }` is a caught failure too, judged on its failure branch.
  */
@@ -12,11 +12,14 @@ import { isNotify, isTranslation, type Node, propertyName, resolve } from './not
 const RECORDING_METHODS = new Set(['push', 'unshift', 'add', 'set']);
 /** A schema's own result: Zod's `safeParse`/`safeParseAsync`, and its `spa` alias. */
 const SCHEMA_PARSE = /^(safeParse(Async)?|spa)$/;
+/** React hooks whose second element writes state the component renders: `setError`, `dispatch`. */
+const STATE_HOOKS = new Set(['useState', 'useReducer']);
 
 const { DefinitionType } = TSESLint.Scope;
 
 /**
- * A caught failure is shown (`notify`, a ref or a field the template reads, an `emit`),
+ * A caught failure is shown (`notify`, a ref or a field the template reads, a React state
+ * setter, an `emit`),
  * passed on (`throw`, a returned value, a rejecting callback, a list the caller reads), or
  * silenced on purpose with a reason. An empty catch gives it in a comment inside, where
  * `no-empty` and the error-handling gate already ask for it; any other catch gives it in a
@@ -29,9 +32,9 @@ export const catchReports: TSESLint.RuleModule<'silent' | 'silentResult'> = {
         docs: { description: 'A caught failure is shown to the user or passed on, never only logged or dropped.' },
         schema: [],
         messages: {
-            silent: 'This catch neither shows the failure nor passes it on, so the user sees nothing happen. Show it where they are looking — `notify.error(t(…))`, or a ref the template reads — or `throw`/`return` it to a caller that does. If dropping it is safe, say why: in an empty catch, a comment inside it (`catch { /* the file was already gone */ }`); otherwise `// eslint-disable-next-line larry/catch-reports -- <reason>` above it. A log line alone is for you, not for them.',
+            silent: 'This catch neither shows the failure nor passes it on, so the user sees nothing happen. Show it where they are looking — `notify.error(t(…))`, or state the screen renders (a Vue ref, a React `setError`) — or `throw`/`return` it to a caller that does. If dropping it is safe, say why: in an empty catch, a comment inside it (`catch { /* the file was already gone */ }`); otherwise `// eslint-disable-next-line larry/catch-reports -- <reason>` above it. A log line alone is for you, not for them.',
             silentResult:
-                'This result came back failed, and this branch neither shows the failure nor passes it on, so the user sees nothing happen. Show it where they are looking — `notify.error(…)`, or a ref the template reads — or `return` it to a caller that does. If dropping it is safe, put `// eslint-disable-next-line larry/catch-reports -- <reason>` above the `if`. A log line alone is for you, not for them.',
+                'This result came back failed, and this branch neither shows the failure nor passes it on, so the user sees nothing happen. Show it where they are looking — `notify.error(…)`, or state the screen renders (a Vue ref, a React `setError`) — or `return` it to a caller that does. If dropping it is safe, put `// eslint-disable-next-line larry/catch-reports -- <reason>` above the `if`. A log line alone is for you, not for them.',
         },
     },
     create(context): TSESLint.RuleListener {
@@ -57,8 +60,8 @@ export const catchReports: TSESLint.RuleModule<'silent' | 'silentResult'> = {
 
         /**
          * A helper is held to more. What it returns goes back to a catch that may drop it,
-         * its parameters are not the caller's, and a ref it writes is as likely `loading` as
-         * a message: only a notice, an emit, a throw or a translated message counts. Its own
+         * its parameters are not the caller's, and a ref or state it writes is as likely `loading`
+         * as a message: only a notice, an emit, a throw or a translated message counts. Its own
          * catch blocks answer its own failures, not the caller's.
          */
         const reports = (root: Node, inHelper = false): boolean => {
@@ -96,6 +99,7 @@ export const catchReports: TSESLint.RuleModule<'silent' | 'silentResult'> = {
             if (def === undefined) return false;
             if (def.type === DefinitionType.Parameter) return !inHelper;
             if (isEmit(def.node)) return true;
+            if (isStateSetter(def)) return !inHelper || call.arguments.some(containsTranslation);
             const helper = helperBody(def.node);
             return helper !== null && helperReports(helper);
         };
@@ -234,6 +238,16 @@ function isEmit(node: Node): boolean {
     }
     const { callee } = node.init;
     return callee.type === AST_NODE_TYPES.Identifier && callee.name === 'defineEmits';
+}
+
+/** `setError` in `const [error, setError] = useState(…)`, or `React.useState`, or a reducer's `dispatch`. */
+function isStateSetter(def: TSESLint.Scope.Definition): boolean {
+    const { node, name } = def;
+    if (node.type !== AST_NODE_TYPES.VariableDeclarator || node.id.type !== AST_NODE_TYPES.ArrayPattern) return false;
+    if (node.init?.type !== AST_NODE_TYPES.CallExpression || node.id.elements[1] !== name) return false;
+    const { callee } = node.init;
+    if (callee.type === AST_NODE_TYPES.Identifier) return STATE_HOOKS.has(callee.name);
+    return callee.type === AST_NODE_TYPES.MemberExpression && STATE_HOOKS.has(propertyName(callee) ?? '');
 }
 
 /** The body of a function declared in this file: `function f() {}` or `const f = () => {}`. */

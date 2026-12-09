@@ -180,8 +180,11 @@ Use `knip()` rather than a plain `knip.json`. knip turns on its ESLint, Prettier
 support only for packages the project lists itself, and a project using this package lists none
 of them. Without the helper, knip reports every config file above as unused. `knip()` turns that
 support back on and tells knip which CLIs are installed. It also makes `larry.config.ts` an entry
-point, since nothing imports it: `larry check` loads it by path. When your config names no `entry`,
-knip's default entries are kept alongside it. Options you pass win.
+point, since nothing imports it: `larry check` loads it by path. A React app's `i18next.config.ts`
+is one too, for the same reason: i18next-cli loads it, and knip has no plugin for it yet. It is an
+entry of the workspace that holds it, so a full-stack app's `frontend/i18next.config.ts` belongs to
+`frontend`. When your config names no `entry`, knip's default entries are kept alongside it. Options
+you pass win.
 
 A library's entry points are the files behind its `exports`. `packageEntries()` reads them back
 from `package.json` (`./dist/gates/audit.js` is `src/gates/audit.ts`), so the list can't drift
@@ -254,7 +257,8 @@ standards functions with a frontend accept the same options: `security.vHtmlAllo
 
 **HTML sinks fail in the code that runs in a page.** `larry/no-unsanitized-html` checks every value
 handed to `innerHTML`, `outerHTML`, `srcdoc`, `insertAdjacentHTML`, `document.write`,
-`createContextualFragment` or `setHTMLUnsafe`. A literal passes, and so does a call to `escapeHtml`
+`createContextualFragment` or `setHTMLUnsafe`, and the `__html` given to React's
+`dangerouslySetInnerHTML`. A literal passes, and so does a call to `escapeHtml`
 or `DOMPurify.sanitize`. A template literal, a `+`, a `?:` or a `||` passes when every piece of it
 does, and a `const` passes when what it holds does: after `const icon = '<svg>…</svg>'`,
 `el.innerHTML = icon` passes. Anything else fails, so a value from outside never reaches the HTML
@@ -357,9 +361,11 @@ with `allowTypeImports`, so `import type` passes: it is erased before anything r
 bans (crypto, a store library) and the relative-path ban refuse a type import too.
 
 The backend gates take their paths as options rather than assuming the workspace folders. Two of
-them also check a frontend in the same repository: pass `frontend: false` to
-`error-handling/fullstack` and `ws-standards`, and each skips its frontend half (the interceptor
-that translates codes, the one socket client), which lives in the client's repository.
+them also check the frontend in a full-stack repository: `error-handling/fullstack` the interceptor
+that translates codes, through vue-i18n or i18next, and `ws-standards` the one socket client and
+its listeners' teardown (`onScopeDispose` in Vue, the cleanup a `useEffect` returns in React). An
+api project skips both halves, since its clients live in their own repositories, and names no
+`client` for `ws-standards`.
 
 **The Tauri family is an SPA in a webview, plus one boundary.** ESLint sees only the webview. It
 never walks `src-tauri/`, where the Rust side is linted by Clippy. So `tauriStandards()` applies the
@@ -528,9 +534,12 @@ whole-file exception at the very top.
   the full-stack api and services, the Electron main and preload processes, and the Tauri bridge. AppError takes its message
   third; pass `{ messageArgs: { MyError: 1 } }` for another class that does not take it first.
 - `larry/no-inline-svg` — an `<svg>` that draws a fixed picture belongs in `components/icons/`; one drawn from
-  data (a binding, a `v-for`, an interpolation, a `<slot>`) stays inline. On every component in every family.
+  data (a binding, a `v-for`, an interpolation, a `<slot>`; in JSX a computed value, a `.map()`, `children`) stays
+  inline. Choosing between fixed drawings (`v-if`, `{open && <path … />}`) does not make it data. On every
+  component, `.vue` or `.tsx`, in every family.
 - `larry/icon-component` — a file in `components/icons/` is one root `<svg>`, `aria-hidden="true"`, with no
-  static `id`. `duplication` adds the cross-file half: no two icon files draw the same picture.
+  static `id`: a Vue template holding it, or a React component returning it. `duplication` adds the cross-file
+  half: no two icon files draw the same picture.
 - `larry/no-native-dialog` — no `alert()`, `confirm()` or `prompt()`, bare or through `window`, `globalThis` or
   `self`. They freeze the window and ignore the app's theme, and Electron does not implement `prompt()`. The
   user is told through the app's notification function, and asked through its own dialog. A binding the module
@@ -549,19 +558,20 @@ whole-file exception at the very top.
   fails: an app with nowhere to show a failure ends up only logging it. It reads the tag, not what the component
   does; `dead-code` fails a notification module that nothing renders.
 - `larry/catch-reports` — a `catch`, a `.catch(fn)` or `.then(onDone, fn)` shows the failure or passes it on.
-  Shown: a `notify` call, a write to a ref or a field (`error.value = …`), an `emit` from `defineEmits`. Passed on:
+  Shown: a `notify` call, a write to a ref or a field (`error.value = …`), a React state setter (`setError(…)` from
+  `useState`, or a reducer's `dispatch`), an `emit` from `defineEmits`. Passed on:
   a `throw` that leaves the function, a returned value, a call of one of the function's parameters (`reject`), a
   push into a list declared outside the catch. It follows a call into a function declared in the same file, where
   only a `notify`, an `emit`, an escaping `throw` or a write of a translated message counts, and not the helper's
   own catch blocks. A log call alone is neither. Where dropping a failure is safe, say why on the line above the
   `catch`: `// eslint-disable-next-line larry/catch-reports -- the theme is already applied locally`. It does not
-  know which ref the template reads, so `loading.value = false` alone passes. A result that comes back
+  know which state the screen renders, so `loading.value = false` or `setLoading(false)` alone passes. A result that comes back
   `{ success: false, error }`, as an Electron IPC handler or a Tauri bridge answers, is held to the same: the
   branch of `if (!r.success)` (or `=== false`, `!== true`), the `else` of `if (r.success)`, or the statements after
   an `if (r.success)` that always returns. A success test with neither drops the failure, and fails. It reads a
   result that is awaited or passed in as a parameter, not a schema's `safeParse`, and only through an identifier
   (`r.success`, not `state.r.success` or a destructured `success`); a ternary or `&&` on it is not read. On
-  everything that runs in the Vue app, in every family, outside unit tests.
+  everything that runs in the browser app, Vue or React, in every family, outside unit tests.
 - `larry/no-tauri-outside-bridge` — `@tauri-apps/*` is imported in `src/bridge/` and nowhere else, types
   included, and nothing else reads `window.__TAURI__` or `__TAURI_INTERNALS__`, or tests for them with `in`. A local
   module whose path merely contains `tauri` passes. On the Tauri webview outside its bridge.
@@ -635,20 +645,41 @@ their messages.
 default taken from inside this package would point at the package, and every type-aware rule would
 quietly find no tsconfig.
 
-| Option             | Default      | What it is for                                                                                      |
-| ------------------ | ------------ | --------------------------------------------------------------------------------------------------- |
-| `preset`           | —            | `'api'`, `'base'`, `'electron'`, `'fullstack'`, `'library'`, `'spa'`, `'tauri'` or `'vs-extension'` |
-| `rootDir`          | —            | the project root; **required**                                                                      |
-| `workspaces`       | the four     | full-stack only: which workspace plays which role                                                   |
-| `layout`           | the family's | every family but full-stack and base: where each role lives                                         |
-| `paths`            | the preset's | override `source`, `tests`, `browser`, `node`, `ignores`, …; for `base`, **required**               |
-| `vue`              | `true`       | load the Vue plugin and parse `.vue` files; `false` for `api`, `base`, `library`, `vs-extension`    |
-| `importExtensions` | `false`      | enforce import specifiers; `{ nodeRun }` for folders Node runs directly                             |
-| `testProject`      | none         | a dedicated tsconfig for tests, such as `./tsconfig.test.json`                                      |
-| `testRules`        | `{}`         | extra relaxations for tests                                                                         |
-| `rules`            | `{}`         | extra rules on typed source                                                                         |
-| `standards`        | `[]`         | the family's standards blocks                                                                       |
-| `overrides`        | `[]`         | the project's own blocks, appended last before Prettier                                             |
+| Option             | Default      | What it is for                                                                                                                     |
+| ------------------ | ------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `preset`           | —            | `'api'`, `'base'`, `'electron'`, `'fullstack'`, `'library'`, `'spa'`, `'tauri'` or `'vs-extension'`                                |
+| `rootDir`          | —            | the project root; **required**                                                                                                     |
+| `workspaces`       | the four     | full-stack only: which workspace plays which role                                                                                  |
+| `layout`           | the family's | every family but full-stack and base: where each role lives                                                                        |
+| `paths`            | the preset's | override `source`, `tests`, `browser`, `node`, `ignores`, …; for `base`, **required**                                              |
+| `vue`              | `true`       | load the Vue plugin and parse `.vue` files; `false` for React, for base unless it names Vue, and for the families with no frontend |
+| `importExtensions` | `false`      | enforce import specifiers; `{ nodeRun }` for folders Node runs directly                                                            |
+| `testProject`      | none         | a dedicated tsconfig for tests, such as `./tsconfig.test.json`                                                                     |
+| `testRules`        | `{}`         | extra relaxations for tests                                                                                                        |
+| `rules`            | `{}`         | extra rules on typed source                                                                                                        |
+| `standards`        | `[]`         | the family's standards blocks                                                                                                      |
+| `overrides`        | `[]`         | the project's own blocks, appended last before Prettier                                                                            |
+
+**The framework comes from `larry.config.ts`**, where `larry check` reads it too (see
+[Frontend](#frontend)), so a project names it once. ESLint builds its config without running
+that file, so `larry()` parses it and reads `frontend` as written: a string in the object
+`defineConfig` is given. A value it cannot read that way, from a variable or a spread, fails the
+config rather than linting a React app as Vue.
+
+**`frontend: 'react'`** keeps every rule that isn't Vue's own: the HTML sinks, native dialogs,
+`notify` from `@/hooks/ui/useNotifications`, catch reports, `notify.error` translated at the call,
+and the store and toast library bans, which name the React libraries too. It drops the Vue,
+vue-i18n and Vue accessibility rules, and lets a property holding a component be PascalCase (a
+route's `Component`, a mocked module's `App`). It adds React's own rules on the browser code, every
+one an error: [`eslint-plugin-react-hooks`](https://www.npmjs.com/package/eslint-plugin-react-hooks)
+for the rules of hooks, effect dependencies and the React Compiler's checks (no ref read during
+render, no impure render), and [`@eslint-react`](https://eslint-react.xyz)'s strict type-checked set
+for the rest (keys, unused props, `rel` on `target="_blank"`, ref names), with its copies of the
+hooks rules off so each problem is reported once. Its `dom-no-dangerously-set-innerhtml` is off
+because `larry/no-unsanitized-html` decides, and `no-unstable-context-value` because its fix is the
+hand-written `useMemo` the compiler replaces. A React SPA has been linted with it, and so have
+trial React frontends in the electron, fullstack and tauri families, but no real project of those
+families uses React yet.
 
 Order matters. In flat config the last matching block wins, and a block with no `files` matches
 everything. That is why the catch-all block comes first and the test relaxations come after the
@@ -687,10 +718,10 @@ some projects follow and others do not.
 | `bodyMaxLineLength` | `400`    | longest allowed body line                                            |
 | `rules`             | `{}`     | extra commitlint rules, merged last                                  |
 
-**lint-staged.** It runs Prettier, `eslint --fix`, then Prettier again on staged `.ts` and `.vue`
-files, and Prettier on `.scss`, `.json` and `.md` files. ESLint runs on Prettier's layout because
-the brace rule measures the line Prettier laid out, so with ESLint first a commit could pass the
-hook and fail CI. Pass `stylelint: true` to also run Stylelint on `.scss` and `.vue`
+**lint-staged.** It runs Prettier, `eslint --fix`, then Prettier again on staged `.ts`, `.tsx`
+and `.vue` files, and Prettier on `.scss`, `.json` and `.md` files. ESLint runs on Prettier's
+layout because the brace rule measures the line Prettier laid out, so with ESLint first a commit
+could pass the hook and fail CI. Pass `stylelint: true` to also run Stylelint on `.scss` and `.vue`
 files, and `tasks` to add more glob → command entries.
 
 ## CI gates
@@ -780,7 +811,7 @@ its source roots, its services, and exceptions it has approved, each with a stat
 | `declaration-order`        | all                      | the order of imports, types, constants and functions; Rust items and `use`s        |
 | `duplication`              | all                      | copy-paste ceilings and a clone-size cap (jscpd); no icon drawn twice              |
 | `html-standards`           | all with a UI            | `index.html`: shell, CSP, entry module, remote resources, reduced motion           |
-| `i18n`                     | all with a UI            | two-letter locale files; plurals, placeholders and arrays agree; options           |
+| `i18n`                     | all with a UI            | locale files agree; the setup's options; i18next-cli in `ci:check` for React       |
 | `licenses`                 | all                      | every production dependency's licence suits an `open` or `closed` app              |
 | `overrides`                | all                      | every npm override has a reason and a review date, and still changes something     |
 | `package-json`             | all                      | manifest fields, version scheme, ranges, one Node major, the toolchain rule below  |
@@ -914,7 +945,7 @@ on, as a project runs, that last one quietly becomes `any`.
 
 **Headers.** Each of `code-style`'s `headers` rules matches files by their repo-relative path and says
 what their opening comment must be: `jsdoc` (a `/** */` block), `comment` (any comment), `none` (no
-header, for SFCs), `rustdoc` (a `//!` block), or `owns`. The first rule that matches a file wins, so
+header, for components), `rustdoc` (a `//!` block), or `owns`. The first rule that matches a file wins, so
 list narrower rules first. A `.ts` or `.rs` module inside a `services/` directory is business logic,
 and owes `owns` with no rule naming it; a rule asking one for less fails, as an entry in
 `larry.config.ts`. Point `owns` at any other business logic too. The file's first `/** */` block then
@@ -950,7 +981,7 @@ elsewhere where a `headers` rule says `rustdoc` or `owns`, or the file is a serv
 paragraph is one sentence, and that there are no section labels, `get_` getters or acronyms in
 capitals.
 
-`testing` holds every `.test.ts` to its `layout`, because Vitest finds only the suites its
+`testing` holds every `.test.ts` and `.test.tsx` to its `layout`, because Vitest finds only the suites its
 `include` names. A suite that another runner finds, such as the tests each exercise in a course
 ships with, goes in `otherRunners`, mapped to the runner and the reason:
 `otherRunners: { 'lessons/**': 'npm run lessons runs each one with node --test' }`. Those suites are
@@ -1120,6 +1151,72 @@ package, which names 24 so its consumers get a year to move. `larry init base` t
 `engines.node` declares when it is one of the two, and 26 otherwise. `larry check` gives the major
 to `package-json`, so the gate run from a script of its own takes it as an option:
 `checkPackageJson({ versioning: 'semver', nodeMajor: 24 })`.
+
+### Frontend
+
+**An app names the framework its frontend is built with**, here and nowhere else: ESLint's
+`larry()` reads it from this file too, so write it as a string. Vue is the default, so a Vue app
+leaves the line out:
+
+```ts
+export default defineConfig({
+    family: 'spa',
+    frontend: 'react',
+    gates: {/* … */},
+});
+```
+
+The families that ship a frontend take it: `electron`, `fullstack`, `spa` and `tauri`. So does a
+`base` project with code in a browser, with no default: it names the framework, and React's rules
+then cover what its `paths.browser` lists (`larry()` fails a React one that lists nothing there).
+On any other family it is a type error in the editor, and `larry check` refuses it, as it refuses a
+framework other than `'vue'` or `'react'`. `larry init` writes `frontend: 'react'`
+when package.json depends on `react` (a full-stack app's, or its frontend workspace's), and points
+`duplication` at `.tsx` rather than `.vue`.
+
+**`i18n` reads the library the framework uses.** A Vue app's is vue-i18n: the gate holds the
+locale file names, the plurals, placeholders and arrays, and `createI18n`'s options. A React app's
+is react-i18next, whose own CLI, [i18next-cli](https://github.com/i18next/i18next-cli), checks the
+keys and placeholders, so the gate holds the arrays and `i18next.init`'s options
+(`interpolation: { escapeValue: false }`, `fallbackLng`, `supportedLngs`), and makes sure the CLI
+runs. That takes an `i18next.config.ts` (or `.js`, `.mjs`, `.cjs`) beside the package.json of
+the app it reads: the root of an SPA, `frontend/` in a full-stack app, the nearest folder above the
+`configFile` with a package.json:
+
+```ts
+import { defineConfig } from 'i18next-cli';
+
+export default defineConfig({
+    locales: ['en', 'it'],
+    extract: {
+        input: ['src/**/*.{ts,tsx}'],
+        ignore: ['src/**/__tests__/**'],
+        output: 'src/i18n/locales/{{language}}.json',
+        defaultNS: false,
+        // As Prettier writes them, in the order the keys were written
+        indentation: 4,
+        sort: false,
+        // Keys the code builds rather than writes, such as an error code the API sends
+        preservePatterns: ['errors.*'],
+    },
+    lint: { checkTranslationPlaceholders: 'error' },
+});
+```
+
+and both checks in `ci:check`, directly or through a script:
+
+```json
+"i18n:check": "i18next-cli extract --ci --dry-run && i18next-cli lint",
+"ci:check": "npm run lint && npm run i18n:check && …"
+```
+
+In a full-stack app the script is the frontend's, and the root's `ci:check` runs it with
+`npm -w frontend run i18n:check`; the gate follows `npm -w` into that workspace's scripts.
+
+`extract --ci --dry-run` fails on a key missing from a locale file, or one no code uses, and writes
+nothing. `lint` fails on text written into a component rather than through `t()`, and, with
+`checkTranslationPlaceholders: 'error'`, on a translation whose `{{placeholders}}` differ from the
+first locale's. On its default, `'warn'`, that one prints and passes.
 
 ## Response schemas
 

@@ -140,7 +140,7 @@ export function inspectTauriErrorHandling(input: TauriErrorHandlingOptions = {})
             'Say what is dropped and why that is safe, in a comment beside it: "the window is already closing". Clippy refuses `let _ =` on a `Result`, and not these.',
         );
     }
-    const scanned = { root, files: walkFiles(root, webviewDir, { match: /\.(ts|vue)$/ }) };
+    const scanned = { root, files: walkFiles(root, webviewDir, { match: /\.(tsx?|vue)$/ }) };
     for (const { file, what, why } of findSwallowedErrors(scanned)) fail(file, what, why);
     const swallows = countSwallows(scanned) + rustSwallowSites.length;
 

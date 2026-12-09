@@ -6,12 +6,13 @@
  * `no-restricted-syntax` and `no-restricted-imports` are last-match-wins, so each area
  * names the whole list it wants.
  */
+import { noStoreLibraryPatterns, noToastLibraryPatterns } from '../rules/app.ts';
 import { noFileURLToPath, noSingleLetterDeclaration, testCodeSelectors } from '../rules/code-style.ts';
 import { noImportMetaEnv } from '../rules/env.ts';
 import { layeredImports, utilsBannedImportPatterns } from '../rules/layering.ts';
 import { bannedCryptoModules } from '../rules/security.ts';
 import { tsSourceSelectors } from '../rules/typescript.ts';
-import { aliasOnlyImportPatterns, noStoreLibraryPatterns, noToastLibraryPatterns } from '../rules/vue.ts';
+import { aliasOnlyImportPatterns } from '../rules/vue.ts';
 
 /** What an app that talks to an API of its own adds: the client side of the wire contract. */
 export type ApiClientRules = {
@@ -22,14 +23,14 @@ export type ApiClientRules = {
 };
 
 /** Tests sit beside the code, so every area below leaves them out. */
-const NOT_TESTS = ['**/__tests__/**', '**/*.test.ts', '**/*.spec.ts'];
+const NOT_TESTS = ['**/__tests__/**', '**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}'];
 
 /**
  * @param src The app's source folder.
  * @param client The API-client rules, for a frontend with an API in the same repository.
  */
 export const frontendAreas = (src: string, client?: ApiClientRules): object[] => {
-    const source = [`${src}/**/*.{ts,vue}`];
+    const source = [`${src}/**/*.{ts,tsx,vue}`];
     const paths = [...bannedCryptoModules, ...(client?.bannedImports ?? [])];
     const patterns = [...noStoreLibraryPatterns, ...noToastLibraryPatterns, ...aliasOnlyImportPatterns];
     /** The socket client may import `socket.io-client`, and nothing else the app may not. */
@@ -63,12 +64,12 @@ export const frontendAreas = (src: string, client?: ApiClientRules): object[] =>
         { files: source, rules: { 'no-restricted-imports': ['error', { paths, patterns }] } },
         ...socketModule,
         {
-            files: [`${src}/utils/**/*.{ts,vue}`],
+            files: [`${src}/utils/**/*.{ts,tsx,vue}`],
             ignores: NOT_TESTS,
             rules: layeredImports(paths, patterns, utilsBannedImportPatterns),
         },
         {
-            files: [`${src}/**/__tests__/**/*.{ts,vue}`, `${src}/**/*.test.ts`, `${src}/**/*.spec.ts`],
+            files: [`${src}/**/__tests__/**/*.{ts,tsx,vue}`, `${src}/**/*.test.{ts,tsx}`, `${src}/**/*.spec.{ts,tsx}`],
             rules: {
                 'no-restricted-imports': ['error', { paths: bannedCryptoModules, patterns: noStoreLibraryPatterns }],
                 'no-restricted-syntax': ['error', ...testCodeSelectors],

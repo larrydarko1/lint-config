@@ -6,7 +6,7 @@ import { AST_NODE_TYPES, ASTUtils, TSESLint, type TSESTree } from '@typescript-e
 
 export type Node = TSESTree.Node;
 type Variable = TSESLint.Scope.Variable;
-type AnyContext = Readonly<TSESLint.RuleContext<string, []>>;
+type AnyContext = Readonly<TSESLint.RuleContext<string, readonly unknown[]>>;
 
 /** Any module of that name, wherever it sits: the one a wrong-folder copy is reported against. */
 export const NOTIFICATIONS_MODULE = /(?:^|\/)useNotifications$/;

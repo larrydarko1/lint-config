@@ -48,7 +48,7 @@ export const fullstackLayout = (workspaces: Partial<FullstackWorkspaces> = {}): 
     const api = [nodeSource(resolved.api)];
     const services = resolved.services.map(nodeSource);
     const shared = resolved.shared.map(nodeSource);
-    const frontend = [`${resolved.frontend}/src/**/*.{ts,vue}`];
+    const frontend = [`${resolved.frontend}/src/**/*.{ts,tsx,vue}`];
     return {
         workspaces: resolved,
         frontend,

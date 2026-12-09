@@ -84,7 +84,7 @@ test('a mirrored project fails a co-located suite', (t) => {
 
 test('a mirrored project fails a suite outside the test root', (t) => {
     const root = repo(t, good({ 'src/thing.test.ts': SUITE }));
-    assert.deepEqual(whats(run(root)), ['a .test.ts outside `tests/`']);
+    assert.deepEqual(whats(run(root)), ['a suite outside `tests/`']);
 });
 
 test('a mirrored project fails an area that mirrors nothing', (t) => {
@@ -99,7 +99,9 @@ test('a suite at the top of the tree mirrors a file at the top of src/', (t) => 
 
 test('a suite at the top of the tree fails when src/ has no file of its name', (t) => {
     const root = repo(t, good({ 'tests/Widget.test.ts': SUITE }));
-    assert.deepEqual(whats(run(root)), ['sits at the top of `tests/`, but `src/` has no `Widget.ts` or `Widget.vue`']);
+    assert.deepEqual(whats(run(root)), [
+        'sits at the top of `tests/`, but `src/` has no `Widget` module (`.ts`, `.tsx` or `.vue`)',
+    ]);
 });
 
 test('a mirrored project with no area list allows any area', (t) => {
@@ -137,9 +139,7 @@ test('a co-located project fails a suite outside `__tests__/`', (t) => {
         'src/__tests__/a.test.ts': SUITE,
         'src/b.test.ts': SUITE,
     });
-    assert.deepEqual(whats(run(root, { layout: { kind: 'colocated' } })), [
-        'a .test.ts outside a `__tests__/` directory',
-    ]);
+    assert.deepEqual(whats(run(root, { layout: { kind: 'colocated' } })), ['a suite outside a `__tests__/` directory']);
 });
 
 test('the co-located message counts the suites that got it right', (t) => {
@@ -834,4 +834,23 @@ test("a function of the project's own called setupServer is not an MSW server", 
     const result = run(repo(t, good({ 'tests/main/server.ts': own })));
     assert.deepEqual(result.problems, []);
     assert.equal(result.mockServers, 0);
+});
+
+// ── React ────────────────────────────────────────────────────────────────────
+test('a .test.tsx is a suite, counted and held to the layout', (t) => {
+    const counted = repo(t, good({ 'src/App.tsx': 'export {};\n', 'tests/App.test.tsx': SUITE }));
+    assert.deepEqual(run(counted).problems, []);
+    assert.equal(run(counted).suites, 2);
+    const astray = repo(t, good({ 'src/renderer/Card.test.tsx': SUITE }));
+    assert.deepEqual(whats(run(astray)), ['a suite outside `tests/`']);
+});
+
+test('a .tsx at 0% is a component no test renders', (t) => {
+    const root = repo(
+        t,
+        good({
+            'coverage/coverage-summary.json': summary({ 'src/Card.tsx': { statements: { total: 3, covered: 0 } } }),
+        }),
+    );
+    assert.deepEqual(whats(run(root)), ['0% of 3 statement(s) covered — no test renders this component']);
 });

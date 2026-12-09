@@ -63,6 +63,9 @@ Run each step, then `npm run ci:check` at the end.
     RegExp goes through `RegExp.escape(…)`, which needs `es2025` in the tsconfig's `lib`, or the
     project's own `escapeRegex(…)`. Where the text is meant to be a pattern (a search box that takes
     a regex), the line gets `// eslint-disable-next-line larry/no-unescaped-regexp -- <reason>`.
+15. In an api project's `larry.config.ts`, delete `frontend: false` from `error-handling/fullstack`
+    and `ws-standards`: the family says its frontend is in another repository. `npx larry check`
+    names each line.
 
 ### Added
 
@@ -72,6 +75,50 @@ Run each step, then `npm run ci:check` at the end.
   Before, a stale override stayed until someone happened to check, still forcing its version.
 - `security.sanitizers` in every standards function with a frontend: the functions whose output may
   reach an HTML sink, each with the reason it is safe.
+- `frontend: 'react'` in `larry.config.ts`, for an app built with React in the `electron`,
+  `fullstack`, `spa` or `tauri` family. ESLint's `larry()` reads it from there, written as a string,
+  and `larry check` gives it to the gates that read the frontend, so a project names its framework
+  once. ESLint keeps every rule that isn't Vue's own, expects `notify` from
+  `@/hooks/ui/useNotifications`, drops the Vue and vue-i18n rules, and lets a property holding a
+  component be PascalCase. `larry/catch-reports` counts a `useState` setter or a reducer's
+  `dispatch` as showing a failure, as it counts a write to a Vue ref. A React SPA has been linted
+  with it, and so have trial React frontends in the other three families, but no real project of
+  theirs uses React yet. `larry/notify-usage` takes the folder as `{ folder: 'hooks' }`, and the store and toast library bans name the React
+  libraries too (Redux, Zustand, react-toastify, …). Vue stays the default.
+- A React app's browser code gets React's own ESLint rules, every one an error: the React team's
+  `eslint-plugin-react-hooks` (the rules of hooks, effect dependencies, and the React Compiler's
+  purity and ref checks) and `@eslint-react`'s strict type-checked set (keys, unused props, `rel`
+  on `target="_blank"`, ref names). Each hooks rule is reported once, by the React team's plugin.
+- `larry/no-inline-svg` and `larry/icon-component` read JSX, and `duplication` compares the icons in
+  `components/icons/*.tsx`, so a React app keeps its icons in one place as a Vue app does. Before,
+  they read Vue templates only, and a React icon pasted inline passed.
+- A React full-stack app's frontend is held to the same backend contract as a Vue one:
+  `error-handling/fullstack` reads the interceptor's i18next calls (`i18next.exists(…)`, the
+  `i18next.t('errors.INTERNAL')` fallback), and `ws-standards` accepts a socket listener removed in
+  the cleanup its `useEffect` returns. Before, both looked for Vue's calls only.
+- `larry/no-unsanitized-html` checks React's `dangerouslySetInnerHTML`, in JSX and in a
+  `createElement` props object: the `__html` it is given must be markup the project wrote or a
+  sanitizer's output, as for `innerHTML`.
+- The gates read a React app's `.tsx` files: `declaration-order` (parsing JSX as JSX), `testing`
+  (a `.test.tsx` is a suite), `duplication`'s exported types, and the frontend checks of
+  `error-handling`, `ws-standards` and `api-standards`. Before, they read `.ts` and `.vue` only,
+  so a React component passed them unread. `code-style`'s reason for a `none` header names a
+  React component's `Props` type beside Vue's `defineProps`.
+- A `base` project with code in a browser can name its framework in `larry.config.ts`, as an app
+  does. With `frontend: 'react'`, React's own rules cover its `paths.browser`; with `'vue'`, `.vue`
+  files are parsed without `larry({ vue: true })`. Left out, it has none, as before.
+- `larry check` and `larry()` refuse a `frontend` on a family without one, or other than `'vue'`
+  (the default) or `'react'`. `larry init` writes it for an app that depends on `react`, and has
+  `duplication` read `.tsx` instead of `.vue`.
+- The `i18n` gate reads a React app's react-i18next setup: `i18next.init` sets
+  `interpolation: { escapeValue: false }`, `fallbackLng` and `supportedLngs`, and `ci:check` runs
+  i18next-cli's `extract --ci --dry-run` and `lint`, with `checkTranslationPlaceholders: 'error'`
+  in its `i18next.config.ts`, beside the package.json of the app (a full-stack app's
+  `frontend/`, followed through `npm -w frontend run …`). The README's `frontend` section shows the
+  config. Before, the gate read vue-i18n's `createI18n` only, and failed every React app.
+- `knip()` makes `i18next.config.ts` (or `.js`, `.mjs`, `.cjs`) an entry point of the workspace
+  that holds it, as it does `larry.config.ts` at the root: i18next-cli loads it, so nothing imports
+  it, and `dead-code` called it unused.
 
 ### Changed
 
@@ -136,9 +183,24 @@ Run each step, then `npm run ci:check` at the end.
 - `electron-security`'s `sanitizers`, now ESLint's `security.sanitizers`, and `security-drift`'s
   `frontendDirs`, which only told it where the frontend's sinks were. `larry check` says where each
   went.
+- **Breaking:** the `frontend` option of `error-handling/fullstack` and `ws-standards`. The family
+  says whether the frontend is in the repository: a fullstack project's is checked, an api
+  project's is not. A second switch for the same fact could disagree with the first.
 
 ### Fixed
 
+- `larry()` fails when its `preset` is not the `family` in `larry.config.ts`. ESLint lints by the
+  preset and `larry check` runs the family's gates, so a project naming two families was linted as
+  one and gated as the other, with nothing saying so.
+- The `html-standards` gate's reason for `<div id="app">` names React's `createRoot` beside Vue's
+  `.mount`, and no longer says a missing one fails without an error: React throws.
+- The `i18n` gate accepts a three-letter locale file, such as `fil.json`. Filipino has no two-letter
+  code, so the browser's language part is `fil`, and the gate refused the one name that is selected.
+- The `pipeline` gate finds a workspace in a subfolder by its path, as npm does:
+  `npm -w packages/shared run build` was reported as naming no workspace.
+- The `pipeline` gate finds `larry check` however many scripts deep `ci:check` or CI reaches it
+  (`ci:check` runs `npm run verify`, which runs `npm run check`). Before, it followed one script, and
+  failed a project that wired it through two.
 - A TypeScript `node:test` suite no longer fails `no-floating-promises` on every `describe`, `it`,
   `suite` and `test` call. Each returns a promise, but the runner awaits it, a subtest's included,
   so there was nothing to fix. A promise of your own left un-awaited in a suite still fails.
@@ -158,6 +220,10 @@ Run each step, then `npm run ci:check` at the end.
   went into the gate's pattern unescaped, so a `$`, `.` or bracket in one changed what the gate
   looked for: an IPC bridge object named `$api` was reported untyped, a WebSocket `headerPhrase`
   with brackets in it reported the header missing, and a `[` could crash the gate.
+- A `.tsx` file in an app (the `electron`, `fullstack`, `spa` and `tauri` families) gets its family's
+  rules, and a `.test.tsx` file the test rules. It got only the shared TypeScript rules, so the
+  HTML-sink, RegExp and return-type rules missed it. `lintStaged()` formats and lints staged `.tsx`
+  files too.
 
 ## [0.4.1] - 2026-11-28
 

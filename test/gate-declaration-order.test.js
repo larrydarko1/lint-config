@@ -407,6 +407,7 @@ test('isTestPath covers colocated suites, a tests/ tree, and .spec files', () =>
     assert.equal(isTestPath('tests/unit/a.ts'), true);
     assert.equal(isTestPath('src/a.test.ts'), true);
     assert.equal(isTestPath('src/a.spec.ts'), true);
+    assert.equal(isTestPath('src/a.test.tsx'), true);
     assert.equal(isTestPath('src/a.ts'), false);
     // A directory that merely starts with the word is not a tests tree.
     assert.equal(isTestPath('src/testing/a.ts'), false);
@@ -813,4 +814,64 @@ test('a file named as a source root is read on its own', (t) => {
     const result = run(root, { sourceRoots: ['src-tauri/build.rs'] });
     assert.equal(result.failed, true);
     assert.match(result.err, /src-tauri\/build\.rs/);
+});
+
+// ── React ────────────────────────────────────────────────────────────────────
+
+/** A component and its suite, in canonical order, with JSX that only parses as JSX. */
+const REACT_APP = {
+    'src/Card.tsx': `import { useState } from 'react';
+
+const LABEL = 'Open';
+
+export function Card({ title }: { title: string }): JSX.Element {
+    const [open] = useState(false);
+    return <section title={title}>{open ? <b>{LABEL}</b> : null}</section>;
+}
+`,
+    'src/__tests__/Card.test.tsx': `import { render } from '@testing-library/react';
+
+import { Card } from '../Card';
+
+describe('Card', () => {
+    it('renders', () => {
+        render(<Card title="x" />);
+    });
+});
+`,
+};
+
+test('a .tsx module and a .test.tsx suite are read, as JSX', (t) => {
+    const { out, failed } = run(project(t, REACT_APP));
+    assert.equal(failed, false, out);
+    assert.match(out, /1 modules \+ 1 suites/);
+});
+
+test('a .tsx module out of order is reported, its JSX read as part of one function', (t) => {
+    // Read as plain TypeScript, this one arrow comes out as two statements.
+    const root = project(t, {
+        'src/Card.tsx': `export const Card = (): JSX.Element => <a href="/notes">{LABEL}</a>;
+
+const LABEL = 'Open';
+`,
+    });
+    const result = analyzeFile('src/Card.tsx', root);
+    assert.equal(result.count, 2);
+    assert.equal(result.misplaced.length, 1);
+});
+
+test('a .tsx import block out of order is reported', (t) => {
+    const root = project(t, {
+        'src/Card.tsx': `import { Link } from './Link';
+import { useState } from 'react';
+
+export function Card(): JSX.Element {
+    const [open] = useState(false);
+    return <Link open={open} />;
+}
+`,
+    });
+    const { out, err, failed } = run(root);
+    assert.equal(failed, true);
+    assert.match(out + err, /src\/Card\.tsx/);
 });

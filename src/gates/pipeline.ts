@@ -33,7 +33,7 @@ import path from 'node:path';
 import YAML from 'yaml';
 
 import { inspectConcurrency } from './lib/concurrency.ts';
-import { inspectGateWiring } from './lib/gate-wiring.ts';
+import { inspectGateWiring, NPM_RUN, workspaceScripts } from './lib/gate-wiring.ts';
 import { isRecord, readJson, recordAt, stringAt, stringsAt } from './lib/json.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, plural, type GateFailure } from './lib/report.ts';
@@ -101,7 +101,6 @@ const UNTRUSTED = [
 
 const RELEASE_HOSTS = /https?:\/\/(?:github\.com\/[^\s"']+\/releases\/download|[^\s"']*\.sigs\.k8s\.io\/dl)\//;
 const USES_LINE = /^[^\S\n]*(?:-[^\S\n]+)?uses:[^\S\n]*(\S+)[^\S\n]*(#.*)?$/gm;
-const NPM_RUN = /\bnpm\s+(?:-w\s+(\S+)\s+)?run\s+([\w:@./-]+)/g;
 export function inspectPipeline(input: PipelineOptions = {}): PipelineInspection {
     const { root = REPO_ROOT, checksDir = 'scripts/checks', ciWorkflow = `${WORKFLOW_DIR}/ci.yml` } = input;
 
@@ -566,32 +565,22 @@ export function inspectPipeline(input: PipelineOptions = {}): PipelineInspection
 
     // ── 16. Every `npm run` a workflow invokes exists ───────────────────────
     const rootPkg = readJson(path.join(root, 'package.json'));
-    const rootScripts = new Set(Object.keys(recordAt(rootPkg, 'scripts')));
+    const rootScripts = recordAt(rootPkg, 'scripts');
     const workspaces = stringsAt(rootPkg, 'workspaces');
 
-    /** Script names per workspace, by folder AND by package name — `npm -w` accepts either. */
-    const wsScripts = new Map<string, Set<string>>();
-    for (const ws of workspaces) {
-        const manifest = path.join(root, ws, 'package.json');
-        if (!fs.existsSync(manifest)) continue;
-        const pkg = readJson(manifest);
-        const names = new Set(Object.keys(recordAt(pkg, 'scripts')));
-        wsScripts.set(path.basename(ws), names);
-        const name = stringAt(pkg, 'name');
-        if (name !== undefined && name !== '') wsScripts.set(name, names);
-    }
+    const wsScripts = workspaceScripts(root);
 
     for (const { rel, name, step } of sourceSteps) {
         if (typeof step.run !== 'string') continue;
         for (const [, ws, script = ''] of step.run.matchAll(NPM_RUN)) {
-            const available = ws !== undefined ? wsScripts.get(ws) : rootScripts;
+            const available = ws === undefined ? rootScripts : wsScripts.get(ws);
             if (available === undefined) {
                 fail(
                     rel,
                     `job \`${name}\` runs \`npm -w ${ws} run ${script}\`, but there is no \`${ws}\` workspace`,
                     `Declared workspaces: ${workspaces.join(', ')}.`,
                 );
-            } else if (!available.has(script)) {
+            } else if (!Object.hasOwn(available, script)) {
                 fail(
                     rel,
                     `job \`${name}\` runs \`npm run ${script}\`${ws !== undefined ? ` in \`${ws}\`` : ''}, which is not a script there`,

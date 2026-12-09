@@ -5,7 +5,7 @@
 
 /**
  * `jsdoc` a `/** ... *\/` block, `owns` one carrying `Owns:` and `Does NOT own:` lines,
- * `rustdoc` a `//!` header, `comment` any leading comment, `none` a BAN on one. In a Rust
+ * `rustdoc` a `//!` header, `comment` any leading comment, `none` a BAN on one (a component's). In a Rust
  * file, `owns` reads the `//!` header and `none` bans one.
  */
 type HeaderRequirement = 'jsdoc' | 'owns' | 'rustdoc' | 'comment' | 'none';
@@ -48,7 +48,7 @@ export const HEADER_RULE: Record<HeaderRequirement, HeaderCheck> = {
     },
     none: {
         problem: (source): string | null => (/^\s*(<!--|\/\*)/.test(source) ? 'has a file-level header comment' : null),
-        why: 'An SFC takes no file header — `defineProps`/`defineEmits` are the contract, and a prose header above them is the one part nothing checks, so it is the part that goes stale. Put the "why" next to the code it explains.',
+        why: 'A component takes no file header — its props are the contract (`defineProps`/`defineEmits` in a Vue SFC, the `Props` type in a React component), and a prose header above them is the one part nothing checks, so it is the part that goes stale. Put the "why" next to the code it explains.',
     },
 };
 

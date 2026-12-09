@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { CONFIG_FILES } from '../../config.ts';
+import { readJson, recordAt, stringAt, stringsAt } from './json.ts';
 import { collectFailures } from './report.ts';
 import type { GateFailure } from './report.ts';
 
@@ -30,6 +31,9 @@ type GateWiring = {
     /** Whether a larry.config.ts holds the gates, so `larry check` runs them. */
     larry: boolean;
 };
+
+/** `npm run <script>`, or `npm -w <workspace> run <script>` for a workspace's own. */
+export const NPM_RUN = /\bnpm\s+(?:-w\s+(\S+)\s+)?run\s+([\w:@./-]+)/g;
 
 /** `larry check` with no gate named, so every gate runs. The CLI run from its own source (`larry.ts`) counts too. */
 const LARRY_CHECK = /\blarry(?:\.[jt]s)?[^\S\n]+check(?:[^\S\n]+--[\w-]+)*[^\S\n]*(?:$|&&|\|\||;)/m;
@@ -94,9 +98,7 @@ export function inspectGateWiring(input: GateWiringInput): GateWiring {
     }
 
     if (larryConfig !== undefined) {
-        const larryScript = Object.entries(scripts).find(([, cmd]) => LARRY_CHECK.test(String(cmd)))?.[0];
-        const runsLarry = (text: string): boolean =>
-            LARRY_CHECK.test(text) || (larryScript !== undefined && npmRuns(larryScript).test(text));
+        const runsLarry = (text: string): boolean => runsCommand(text, scripts, LARRY_CHECK);
         if (!runsLarry(ciCheck)) {
             fail(
                 'package.json',
@@ -114,6 +116,53 @@ export function inspectGateWiring(input: GateWiringInput): GateWiring {
     }
 
     return { problems, gateScripts: gateScripts.length, larry: larryConfig !== undefined };
+}
+
+/**
+ * Each workspace's scripts, by its path and by its package name, the two `npm -w` takes,
+ * and by its folder's name.
+ */
+export function workspaceScripts(root: string): Map<string, Record<string, unknown>> {
+    const byName = new Map<string, Record<string, unknown>>();
+    const rootManifest = path.join(root, 'package.json');
+    if (!fs.existsSync(rootManifest)) return byName;
+    for (const ws of stringsAt(readJson(rootManifest), 'workspaces')) {
+        const manifest = path.join(root, ws, 'package.json');
+        if (!fs.existsSync(manifest)) continue;
+        const pkg = readJson(manifest);
+        const scripts = recordAt(pkg, 'scripts');
+        byName.set(ws, scripts);
+        byName.set(path.basename(ws), scripts);
+        const name = stringAt(pkg, 'name');
+        if (name !== undefined && name !== '') byName.set(name, scripts);
+    }
+    return byName;
+}
+
+/**
+ * Whether `text`, a script or CI's steps, runs `command`: itself, or through the
+ * `npm run` scripts it calls, however deep. Given `workspaces`, an
+ * `npm -w <workspace> run` is followed into that workspace's scripts.
+ */
+export function runsCommand(
+    text: string,
+    scripts: Record<string, unknown>,
+    command: RegExp,
+    workspaces: ReadonlyMap<string, Record<string, unknown>> = new Map(),
+): boolean {
+    const seen = new Set<string>();
+    const runs = (body: string, owner: string, own: Record<string, unknown>): boolean => {
+        if (command.test(body)) return true;
+        return [...body.matchAll(NPM_RUN)].some(([, ws, name]) => {
+            const where = ws ?? owner;
+            const named = ws === undefined ? own : workspaces.get(ws);
+            if (name === undefined || named === undefined || seen.has(`${where} ${name}`)) return false;
+            seen.add(`${where} ${name}`);
+            const script = named[name];
+            return typeof script === 'string' && runs(script, where, named);
+        });
+    };
+    return runs(text, '.', scripts);
 }
 
 /** Matches `npm run <script>` and not a longer name it begins: `npm run check` is not `npm run check:package`. */

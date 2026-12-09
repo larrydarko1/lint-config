@@ -429,6 +429,31 @@ test('a full-stack project scans its workspaces', (t) => {
     assert.match(read(root, 'larry.config.ts'), /'code-style': \{ scan: \['web', 'api'\] \}/);
 });
 
+test('an app that depends on React names it in larry.config.ts, where ESLint reads it, and duplication reads its .tsx', (t) => {
+    const react = { name: 'app', type: 'module', dependencies: { 'react': '^19.2.0', 'react-dom': '^19.2.0' } };
+    const spa = repo(t, { 'package.json': JSON.stringify(react), 'src/main.tsx': 'export {};\n' });
+    assert.equal(larry(spa, 'init', 'spa', '--distribution', 'closed').code, 0);
+    assert.doesNotMatch(read(spa, 'eslint.config.js'), /frontend/);
+    assert.match(read(spa, 'larry.config.ts'), /^ {4}frontend: 'react',$/m);
+    assert.match(read(spa, 'larry.config.ts'), /ceilings: \{ typescript: 2, tsx: 2 \}/);
+    assert.deepEqual(JSON.parse(read(spa, '.jscpd.json')).format, ['typescript', 'tsx']);
+
+    // A full-stack app's frontend lists its dependencies in its own workspace.
+    const workspaces = { name: 'app', type: 'module', workspaces: ['frontend', 'api'] };
+    const fullstack = repo(t, {
+        'package.json': JSON.stringify(workspaces),
+        'frontend/package.json': JSON.stringify({ name: 'frontend', devDependencies: { react: '^19.2.0' } }),
+    });
+    assert.equal(larry(fullstack, 'init', 'fullstack', '--distribution', 'closed').code, 0);
+    assert.match(read(fullstack, 'larry.config.ts'), /^ {4}frontend: 'react',$/m);
+
+    const vue = repo(t, { 'src/main.ts': 'export {};\n' });
+    assert.equal(larry(vue, 'init', 'spa', '--distribution', 'closed').code, 0);
+    assert.doesNotMatch(read(vue, 'eslint.config.js'), /frontend/);
+    assert.doesNotMatch(read(vue, 'larry.config.ts'), /frontend/);
+    assert.deepEqual(JSON.parse(read(vue, '.jscpd.json')).format, ['typescript', 'vue']);
+});
+
 test('the package.json without "type": "module" is reported, not changed', (t) => {
     const root = repo(t, { 'package.json': JSON.stringify({ name: 'app' }) });
     const result = larry(root, 'init', 'api', '--distribution', 'closed');
@@ -493,7 +518,7 @@ test('every family: the files are formatted, the pipeline gate passes, and larry
     }
 });
 
-test('every family: the larry.config.ts init writes type-checks, with no required gate left out', (t) => {
+test('every family, and a React app: the larry.config.ts init writes type-checks, with no required gate left out', (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'larry-init-types-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     for (const family of FAMILIES) {
@@ -501,6 +526,10 @@ test('every family: the larry.config.ts init writes type-checks, with no require
         assert.equal(larry(root, 'init', family, '--distribution', 'closed', ...runtimeFor(family)).code, 0, family);
         fs.copyFileSync(path.join(root, 'larry.config.ts'), path.join(dir, `${family}.ts`));
     }
+    const react = { name: 'app', type: 'module', dependencies: { react: '^19.2.0' } };
+    const spa = repo(t, { 'package.json': JSON.stringify(react) });
+    assert.equal(larry(spa, 'init', 'spa', '--distribution', 'closed').code, 0);
+    fs.copyFileSync(path.join(spa, 'larry.config.ts'), path.join(dir, 'spa-react.ts'));
     fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ type: 'module' }));
     fs.writeFileSync(
         path.join(dir, 'tsconfig.json'),
@@ -513,7 +542,7 @@ test('every family: the larry.config.ts init writes type-checks, with no require
                     '@larrydarko/lint-config/knip': [path.join(REPO, 'src/knip.ts')],
                 },
             },
-            include: FAMILIES.map((family) => `${family}.ts`),
+            include: [...FAMILIES.map((family) => `${family}.ts`), 'spa-react.ts'],
         }),
     );
     const tsc = spawnSync(process.execPath, [path.join(REPO, 'node_modules/typescript/bin/tsc'), '-p', dir], {

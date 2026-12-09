@@ -1200,6 +1200,21 @@ test('a frontend module calling the axios instance directly is reported; the cli
     );
 });
 
+test('a React component calling the axios instance directly is reported; its suite may', (t) => {
+    const component = `import { api } from '@/api/client';\n\nexport async function load() {\n    return api.get<Video[]>('/videos');\n}\n`;
+    const root = tree(
+        t,
+        contracted({
+            'frontend/src/views/Videos.tsx': component,
+            'frontend/src/views/Videos.test.tsx': component,
+        }),
+    );
+    assert.deepEqual(
+        run(root, CONTRACT_OPTIONS).problems.map((problem) => `${problem.file} ${problem.what}`),
+        ['frontend/src/views/Videos.tsx:4 calls `api` directly'],
+    );
+});
+
 const VALIDATOR = `import { droppedKeys } from '@acme/shared';
 
 export function validate(schemas) {

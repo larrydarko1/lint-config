@@ -115,6 +115,36 @@ test('larry.config.ts joins the entries the root workspace names, or the ones kn
     });
 });
 
+test("i18next-cli's config, which only the CLI loads, is a development entry beside larry.config.ts", (t) => {
+    const config = "export default { locales: ['en'], extract: { input: [], output: '' } };\n";
+    const own = { ...OWN, project: ['src/**/*.ts', '*.{js,ts}'] };
+    assert.ok(run(t, own, { 'i18next.config.ts': config }).files.includes('i18next.config.ts'));
+    assert.deepEqual(run(t, (root) => knip(own, root), { 'i18next.config.ts': config }).files, []);
+
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'knip-i18next-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    fs.writeFileSync(path.join(root, 'i18next.config.mjs'), config);
+    assert.deepEqual(knip(OWN, root).entry, ['src/index.ts', 'i18next.config.mjs']);
+    fs.writeFileSync(path.join(root, 'larry.config.ts'), LARRY_CONFIG['larry.config.ts']);
+    assert.deepEqual(knip(OWN, root).entry, ['src/index.ts', 'larry.config.ts!', 'i18next.config.mjs']);
+});
+
+test("a workspace's i18next-cli config is an entry of that workspace", (t) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'knip-i18next-ws-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    fs.mkdirSync(path.join(root, 'frontend'));
+    fs.writeFileSync(path.join(root, 'frontend', 'i18next.config.ts'), 'export default {};\n');
+    const config = knip(
+        { workspaces: { '.': { entry: 'scripts/*.ts!' }, 'frontend': { entry: ['index.html!'] }, 'api': {} } },
+        root,
+    );
+    assert.deepEqual(config.workspaces, {
+        '.': { entry: 'scripts/*.ts!' },
+        'frontend': { entry: ['index.html!', 'i18next.config.ts'] },
+        'api': {},
+    });
+});
+
 test('packageEntries reads the sources back from every entry point the manifest names', (t) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'knip-entries-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));

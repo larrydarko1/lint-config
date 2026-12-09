@@ -13,34 +13,36 @@
  *   9. Inbound events are validated (a parse in the listener, or a schema named
  *      after the event) and rate limited.
  *  10. The frontend: one client, listeners torn down (`onScopeDispose` or
- *      `onUnmounted`), the socket dropped on sign-out. Skipped with `frontend: false`.
+ *      `onUnmounted` in Vue, the cleanup a `useEffect` returns in React), the socket
+ *      dropped on sign-out. Skipped in an api project, whose clients live elsewhere.
  *  11. Outbound payloads have schemas (opt-in: `events`): the shared event table
  *      lists exactly the events the gateway emits, and the gateway reads it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
+import type { Frontend } from '../eslint/frontend.ts';
 import { walkFiles } from './lib/files.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, plural, type GateFailure } from './lib/report.ts';
+import { listenerTeardownProblems } from './lib/socket-listeners.ts';
 import { braceBlock, callSites, declaredBody, propertyValue } from './lib/source.ts';
 import { stripComments } from './lib/strip-comments.ts';
 
 export type WsStandardsOptions = WsServerOptions & WsClientOptions;
 
 /**
- * The frontend half (rule 10). An API on its own passes `frontend: false`: its clients
- * connect from other repositories, so there is no client module here to hold to it.
+ * The frontend half (rule 10), for a project whose frontend is in the repository. An api
+ * project's clients connect from other repositories, so it names neither.
  */
-type WsClientOptions =
-    | {
-          frontend?: true;
-          /** The one frontend socket client module. */
-          client: string;
-          /** Frontend directories swept for second connections and leaked listeners. */
-          clientDirs: string | string[];
-      }
-    | { frontend: false; client?: never; clientDirs?: never };
+type WsClientOptions = {
+    /** The one frontend socket client module. */
+    client?: string;
+    /** Frontend directories swept for second connections and leaked listeners. */
+    clientDirs?: string | string[];
+    /** The project's framework, from larry.config.ts: null for an api project, which has no frontend here. */
+    frontend: Frontend | null;
+};
 
 type WsServerOptions = {
     /** Repository root. Defaults to the nearest ancestor holding a package.json. */
@@ -120,9 +122,25 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
         sessionTeardown,
         events,
     } = input;
-    const { client, clientDirs } = input.frontend === false ? { client: null, clientDirs: [] } : input;
-
+    const { frontend } = input;
     const { problems, fail } = collectFailures();
+
+    if (frontend === null && (input.client !== undefined || input.clientDirs !== undefined)) {
+        fail(
+            null,
+            '`client` set in a project with no frontend',
+            'An api project’s clients connect from other repositories, so there is no client module here to check: delete `client` and `clientDirs`.',
+        );
+    }
+    if (frontend !== null && (input.client === undefined || input.clientDirs === undefined)) {
+        fail(
+            null,
+            'no `client` or `clientDirs`',
+            'The frontend is in this repository, so name its one socket client module in `client`, and the folders it is swept from in `clientDirs`.',
+        );
+    }
+    const client = frontend === null ? null : (input.client ?? null);
+    const clientDirs = frontend === null ? [] : (input.clientDirs ?? []);
 
     const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8');
     const exists = (rel: string): boolean => fs.existsSync(path.join(root, rel));
@@ -138,7 +156,7 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
         exclude: (rel): boolean => rel.includes('__tests__'),
     });
     const clientFiles = walkFiles(root, clientDirs, {
-        match: /\.(ts|vue)$/,
+        match: /\.(tsx?|vue)$/,
         exclude: (rel): boolean => rel.includes('__tests__'),
     });
 
@@ -601,32 +619,9 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
         }
     }
 
-    for (const rel of clientFiles) {
-        if (rel === client) continue;
-        const src = code(rel);
-        const listeners = [...src.matchAll(/socket\.on\(\s*'([^']+)'/g)].map((match) => match[1] ?? '');
-        if (listeners.length === 0) continue;
-
-        // Either hook; `onScopeDispose` also fires for a manual effectScope.
-        const hooks = [src.indexOf('onScopeDispose('), src.indexOf('onUnmounted(')].filter((at) => at !== -1);
-        if (hooks.length === 0) {
-            fail(
-                rel,
-                'registers a socket listener with no teardown hook',
-                'A listener left behind keeps firing into dead state, and re-registers on every remount so it fires twice, then three times. Clean up in `onScopeDispose` (or `onUnmounted` in a component).',
-            );
-            continue;
-        }
-        const teardown = src.slice(Math.min(...hooks));
-        for (const event of listeners) {
-            if (!new RegExp(String.raw`\.off\(\s*'${RegExp.escape(event)}'`).test(teardown)) {
-                fail(
-                    rel,
-                    `listens for \`${event}\` but never removes it`,
-                    'Remove every listener the composable added — `socket.off(event, handler)` in the teardown hook, with the same handler reference it was added with.',
-                );
-            }
-        }
+    if (frontend !== null) {
+        const files = clientFiles.filter((rel) => rel !== client).map((rel) => ({ rel, source: code(rel) }));
+        for (const { file, what, why } of listenerTeardownProblems(frontend, files)) fail(file, what, why);
     }
 
     return { problems, counts: { outbound: outbound.size, inbound: inbound.length, documented: documented.size } };
@@ -649,7 +644,7 @@ export function checkWsStandards(options: WsStandardsOptions): void {
             `WebSocket architecture OK — one server on the existing HTTP listener, ${adapter}, ` +
             `upgrade origin checked, handshake auth pinned and the rate limit ahead of it, hop count mirrored, emits confined to the gateway; ` +
             `${plural(counts.outbound, 'outbound event')} and ${plural(counts.inbound, 'inbound event')} all matching the header contract${
-                options.frontend === false ? '.' : `, frontend on one client module with every listener cleaned up.`
+                options.frontend === null ? '.' : `, frontend on one client module with every listener cleaned up.`
             }`,
         notMachineChecked:
             'Whether a given feature should be a socket at all rather than REST, whether a payload is small enough to push, whether the connection bucket’s capacity is the right number, or whether a reconnect resubscribes to everything it was watching.',

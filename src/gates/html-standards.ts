@@ -82,7 +82,7 @@ export const HEAD_CHECKS: Record<HeadRequirement, HeadCheck> = {
     appMount: {
         what: '<div id="app">',
         re: /<div[^>]+id="app"/i,
-        why: 'The mount point `main.ts` calls `.mount("#app")` on. Rename it and the app renders nothing, with no error.',
+        why: 'The element the entry module mounts the app on: `.mount("#app")` in Vue, `createRoot(document.getElementById("app"))` in React. Rename it and the page stays blank.',
     },
     viewport: {
         what: '<meta name="viewport">',

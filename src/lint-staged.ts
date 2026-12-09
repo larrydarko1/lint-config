@@ -15,7 +15,7 @@ export function lintStaged(options: LintStagedOptions = {}): Record<string, stri
 
     return {
         // Prettier first, so ESLint judges the lines as they will be committed; again after, to lay out what ESLint fixed.
-        '*.{ts,vue}': ['prettier --write', 'eslint --fix', 'prettier --write'],
+        '*.{ts,tsx,vue}': ['prettier --write', 'eslint --fix', 'prettier --write'],
         ...(stylelint ? { '*.{scss,vue}': ['stylelint --fix'] } : {}),
         '*.{scss,json,md}': ['prettier --write'],
         ...tasks,

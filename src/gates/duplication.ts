@@ -104,8 +104,8 @@ type DuplicationInspection = {
 /** Directories whose contents are not this repo's own source. */
 const DEFAULT_IGNORE_DIRS = ['__tests__', 'tests', 'node_modules', 'dist'];
 
-/** Where the standard keeps icons: one component per icon, in this folder. */
-const ICON_FILE = /(^|\/)components\/icons\/[^/]+\.vue$/;
+/** Where the standard keeps icons: one component per icon, in this folder, Vue or React. */
+const ICON_FILE = /(^|\/)components\/icons\/[^/]+\.(vue|tsx)$/;
 
 /**
  * What an icon draws, as a string two copies of one drawing share. The viewBox and the
@@ -113,10 +113,13 @@ const ICON_FILE = /(^|\/)components\/icons\/[^/]+\.vue$/;
  * is two icons. The stroke's width and its caps and joins are not: those are what a
  * caller overrides (`<IconImage stroke-width="1.5" />`), so two files differing only
  * there are one icon at two weights. Attribute order, whitespace and `<x></x>` vs
- * `<x />` are spelling. Null when the file holds no `<svg>`.
+ * `<x />` are spelling, and so is JSX's `x={2}` for `x="2"`. Null when the file holds no `<svg>`.
  */
 export function iconDrawing(source: string): string | null {
-    const svg = /<svg\b([^>]*)>([\s\S]*)<\/svg>/.exec(source);
+    const markup = source
+        .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, '')
+        .replace(/=\{\s*(?:"([^"]*)"|'([^']*)'|`([^`$]*)`|(-?[\d.]+))\s*\}/g, '="$1$2$3$4"');
+    const svg = /<svg\b([^>]*)>([\s\S]*)<\/svg>/.exec(markup);
     if (svg === null) return null;
 
     const attrs = (raw: string): string[] =>
@@ -161,7 +164,7 @@ export function exportedTypes(
 
     for (const scanRoot of scan) {
         const files = walkFiles(root, scanRoot, {
-            match: (rel): boolean => /\.(ts|vue)$/.test(rel) && !/\.(test|spec)\.ts$|\.d\.ts$/.test(rel),
+            match: (rel): boolean => /\.(tsx?|vue)$/.test(rel) && !/\.(test|spec)\.tsx?$|\.d\.ts$/.test(rel),
             exclude: excluded,
         });
 

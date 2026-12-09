@@ -3,8 +3,9 @@
  * sanitizer's output. Anything else can carry `<img src=x onerror=…>`, and the page runs it.
  * The sinks: `innerHTML`, `outerHTML` and `srcdoc` assigned (`+=` included),
  * `insertAdjacentHTML`, a document's `write` and `writeln`, `createContextualFragment` and
- * `setHTMLUnsafe`. `import()` runs the module a string names, so it takes only what the
- * project wrote: escaping HTML says nothing about a path.
+ * `setHTMLUnsafe`, and React's `dangerouslySetInnerHTML`, as a JSX attribute or a props key.
+ * `import()` runs the module a string names, so it takes only what the project wrote: escaping
+ * HTML says nothing about a path.
  * Safe: a literal; a template, `+`, `?:`, `||`, `??` or `&&` whose every piece is safe; a call
  * of `escapeHtml`, `DOMPurify.sanitize` or a sanitizer the project names, as a tag too; a
  * `const` bound to any of these. A sanitizer is known by its name: whether it escapes is for
@@ -15,7 +16,7 @@ import { AST_NODE_TYPES, type TSESLint, type TSESTree } from '@typescript-eslint
 import { type Node, propertyName } from './notify-bindings.ts';
 import { dottedName, type Judge, unsafePart, unwrap } from './safe-values.ts';
 
-type MessageId = 'html' | 'import';
+type MessageId = 'html' | 'import' | 'react';
 type Options = {
     /** Calls beyond `escapeHtml` and `DOMPurify.sanitize` whose output is safe HTML, as written: `renderInline`, `marked.parseInline`. */
     sanitizers?: string[];
@@ -35,6 +36,9 @@ const HTML_METHODS = new Map([
     ['setHTMLUnsafe', 0],
 ]);
 
+/** React's prop whose `__html` it sets as `innerHTML`. */
+const REACT_HTML_PROP = 'dangerouslySetInnerHTML';
+
 /** The last step to a document: `document`, `win.document`, `frame.contentDocument`, `el.ownerDocument`. */
 const DOCUMENT_NAMES = new Set(['document', 'contentDocument', 'ownerDocument']);
 
@@ -52,12 +56,14 @@ const noUnsanitizedHtml: TSESLint.RuleModule<MessageId, [Options]> = {
         ],
         messages: {
             html: "`{{text}}` reaches {{sink}} without escaping, so the browser reads any markup in it as the page's own, and an `<img onerror>` in it runs. Set `textContent` instead, or pass the value through `escapeHtml()` or `DOMPurify.sanitize()`. A function of the project's own whose output is safe goes in `security.sanitizers`, with why. Markup the project writes itself can stay a literal, or a `const` bound to one.",
+            react: "`{{text}}` reaches `dangerouslySetInnerHTML`, which React hands to the browser as markup, so an `<img onerror>` in it runs. Render it as a child instead — `<p>{text}</p>`, which React escapes — or pass it through `DOMPurify.sanitize()`: `{ __html: DOMPurify.sanitize(html) }`. A function of the project's own whose output is safe goes in `security.sanitizers`, with why. Write the `{ __html }` object where the prop is set, or in a `const`, so its value can be read.",
             import: "`{{text}}` decides what `import()` loads, and the page runs whatever module that is. Import a literal path — `import('./views/Home.vue')` — or choose between literal paths with `?:`. An escaped string is still any path.",
         },
     },
     create(context): TSESLint.RuleListener {
         const { sourceCode } = context;
         const judge = htmlJudge(new Set([...BUILT_IN_SANITIZERS, ...(context.options[0].sanitizers ?? [])]));
+        const propJudge = reactPropJudge(judge);
         const text = (node: Node): string => sourceCode.getText(node).replace(/\s+/g, ' ').slice(0, 60);
 
         /** Reports the sink once, naming the first piece of its values that is not safe. */
@@ -69,6 +75,10 @@ const noUnsanitizedHtml: TSESLint.RuleModule<MessageId, [Options]> = {
                 return;
             }
         };
+        const checkProp = (sink: Node, value: Node): void => {
+            const part = unsafePart(sourceCode, value, propJudge);
+            if (part !== null) context.report({ node: sink, messageId: 'react', data: { text: text(part) } });
+        };
 
         return {
             AssignmentExpression(node): void {
@@ -79,6 +89,17 @@ const noUnsanitizedHtml: TSESLint.RuleModule<MessageId, [Options]> = {
             CallExpression(node): void {
                 const parsed = htmlArguments(node);
                 if (parsed !== null) check(node, parsed.values, parsed.sink);
+            },
+            JSXAttribute(node): void {
+                if (node.name.type !== AST_NODE_TYPES.JSXIdentifier || node.name.name !== REACT_HTML_PROP) return;
+                if (node.value?.type !== AST_NODE_TYPES.JSXExpressionContainer) return;
+                if (node.value.expression.type !== AST_NODE_TYPES.JSXEmptyExpression) {
+                    checkProp(node, node.value.expression);
+                }
+            },
+            Property(node): void {
+                if (node.parent.type !== AST_NODE_TYPES.ObjectExpression || keyName(node) !== REACT_HTML_PROP) return;
+                checkProp(node, node.value);
             },
             ImportExpression(node): void {
                 const part = unsafePart(sourceCode, node.source, htmlJudge(NO_SANITIZERS));
@@ -123,6 +144,24 @@ function htmlJudge(sanitizers: ReadonlySet<string>): Judge {
                 return node;
         }
     };
+}
+
+/** `{ __html }` is safe when the markup in it is; anything else in its place is judged as markup. */
+function reactPropJudge(html: Judge): Judge {
+    return (node, walk): Node | null => {
+        if (node.type !== AST_NODE_TYPES.ObjectExpression) return html(node, walk);
+        // A spread may carry an `__html` this walk cannot see.
+        if (node.properties.some((member) => member.type === AST_NODE_TYPES.SpreadElement)) return node;
+        const markup = node.properties.find((member) => keyName(member) === '__html');
+        return markup?.type === AST_NODE_TYPES.Property ? walk([markup.value]) : null;
+    };
+}
+
+/** A property's key as written, `name` or `'name'`; null when it is computed or a spread. */
+function keyName(member: TSESTree.Property | TSESTree.SpreadElement): string | null {
+    if (member.type !== AST_NODE_TYPES.Property || member.computed) return null;
+    if (member.key.type === AST_NODE_TYPES.Identifier) return member.key.name;
+    return typeof member.key.value === 'string' ? member.key.value : null;
 }
 
 /** Whether `callee` names a sanitizer, as written or as a method on `this`. */
