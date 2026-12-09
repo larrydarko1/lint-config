@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { CONFIG_FILES } from '../../config.ts';
+import { readJson, recordAt, stringAt, stringsAt } from './json.ts';
 import { collectFailures } from './report.ts';
 import type { GateFailure } from './report.ts';
 
@@ -30,6 +31,9 @@ type GateWiring = {
     /** Whether a larry.config.ts holds the gates, so `larry check` runs them. */
     larry: boolean;
 };
+
+/** `npm run <script>`, or `npm -w <workspace> run <script>` for a workspace's own. */
+export const NPM_RUN = /\bnpm\s+(?:-w\s+(\S+)\s+)?run\s+([\w:@./-]+)/g;
 
 /** `larry check` with no gate named, so every gate runs. The CLI run from its own source (`larry.ts`) counts too. */
 const LARRY_CHECK = /\blarry(?:\.[jt]s)?[^\S\n]+check(?:[^\S\n]+--[\w-]+)*[^\S\n]*(?:$|&&|\|\||;)/m;
@@ -112,6 +116,27 @@ export function inspectGateWiring(input: GateWiringInput): GateWiring {
     }
 
     return { problems, gateScripts: gateScripts.length, larry: larryConfig !== undefined };
+}
+
+/**
+ * Each workspace's scripts, by its path and by its package name, the two `npm -w` takes,
+ * and by its folder's name.
+ */
+export function workspaceScripts(root: string): Map<string, Record<string, unknown>> {
+    const byName = new Map<string, Record<string, unknown>>();
+    const rootManifest = path.join(root, 'package.json');
+    if (!fs.existsSync(rootManifest)) return byName;
+    for (const ws of stringsAt(readJson(rootManifest), 'workspaces')) {
+        const manifest = path.join(root, ws, 'package.json');
+        if (!fs.existsSync(manifest)) continue;
+        const pkg = readJson(manifest);
+        const scripts = recordAt(pkg, 'scripts');
+        byName.set(ws, scripts);
+        byName.set(path.basename(ws), scripts);
+        const name = stringAt(pkg, 'name');
+        if (name !== undefined && name !== '') byName.set(name, scripts);
+    }
+    return byName;
 }
 
 /**

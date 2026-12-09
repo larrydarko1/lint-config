@@ -194,6 +194,8 @@ Run each step, then `npm run ci:check` at the end.
   `.mount`, and no longer says a missing one fails without an error: React throws.
 - The `i18n` gate accepts a three-letter locale file, such as `fil.json`. Filipino has no two-letter
   code, so the browser's language part is `fil`, and the gate refused the one name that is selected.
+- The `pipeline` gate finds a workspace in a subfolder by its path, as npm does:
+  `npm -w packages/shared run build` was reported as naming no workspace.
 - The `pipeline` gate finds `larry check` however many scripts deep `ci:check` or CI reaches it
   (`ci:check` runs `npm run verify`, which runs `npm run check`). Before, it followed one script, and
   failed a project that wired it through two.

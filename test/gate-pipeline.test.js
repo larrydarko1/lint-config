@@ -473,6 +473,20 @@ test('16. `npm -w <ws> run` is resolved in that workspace, by folder or by packa
     assert.match(run(noSuchWs).err, /there is no `worker` workspace/);
 });
 
+test('16. a workspace in a subfolder is resolved by its path, as npm takes it', (t) => {
+    const files = {
+        'package.json': JSON.stringify({ ...PKG, workspaces: ['packages/shared'] }, null, 4),
+        'packages/shared/package.json': JSON.stringify({ name: '@app/shared', scripts: { build: 'tsc' } }, null, 4),
+    };
+    const byPath = patched(
+        t,
+        '      - run: npm ci',
+        '      - run: npm ci\n      - run: npm -w packages/shared run build',
+        files,
+    );
+    assert.equal(run(byPath).failed, false, run(byPath).err);
+});
+
 // ── 17 ───────────────────────────────────────────────────────────────────────
 
 test('17. a gate script wired to nothing is reported at each of the three levels', (t) => {
