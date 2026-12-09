@@ -181,8 +181,10 @@ support only for packages the project lists itself, and a project using this pac
 of them. Without the helper, knip reports every config file above as unused. `knip()` turns that
 support back on and tells knip which CLIs are installed. It also makes `larry.config.ts` an entry
 point, since nothing imports it: `larry check` loads it by path. A React app's `i18next.config.ts`
-is one too, for the same reason: i18next-cli loads it, and knip has no plugin for it yet. When your
-config names no `entry`, knip's default entries are kept alongside it. Options you pass win.
+is one too, for the same reason: i18next-cli loads it, and knip has no plugin for it yet. It is an
+entry of the workspace that holds it, so a full-stack app's `frontend/i18next.config.ts` belongs to
+`frontend`. When your config names no `entry`, knip's default entries are kept alongside it. Options
+you pass win.
 
 A library's entry points are the files behind its `exports`. `packageEntries()` reads them back
 from `package.json` (`./dist/gates/audit.js` is `src/gates/audit.ts`), so the list can't drift
@@ -1177,7 +1179,9 @@ locale file names, the plurals, placeholders and arrays, and `createI18n`'s opti
 is react-i18next, whose own CLI, [i18next-cli](https://github.com/i18next/i18next-cli), checks the
 keys and placeholders, so the gate holds the arrays and `i18next.init`'s options
 (`interpolation: { escapeValue: false }`, `fallbackLng`, `supportedLngs`), and makes sure the CLI
-runs. That takes an `i18next.config.ts` (or `.js`, `.mjs`, `.cjs`) at the root:
+runs. That takes an `i18next.config.ts` (or `.js`, `.mjs`, `.cjs`) beside the package.json of
+the app it reads: the root of an SPA, `frontend/` in a full-stack app, the nearest folder above the
+`configFile` with a package.json:
 
 ```ts
 import { defineConfig } from 'i18next-cli';
@@ -1205,6 +1209,9 @@ and both checks in `ci:check`, directly or through a script:
 "i18n:check": "i18next-cli extract --ci --dry-run && i18next-cli lint",
 "ci:check": "npm run lint && npm run i18n:check && …"
 ```
+
+In a full-stack app the script is the frontend's, and the root's `ci:check` runs it with
+`npm -w frontend run i18n:check`; the gate follows `npm -w` into that workspace's scripts.
 
 `extract --ci --dry-run` fails on a key missing from a locale file, or one no code uses, and writes
 nothing. `lint` fails on text written into a component rather than through `t()`, and, with

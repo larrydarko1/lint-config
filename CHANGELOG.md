@@ -113,10 +113,12 @@ Run each step, then `npm run ci:check` at the end.
 - The `i18n` gate reads a React app's react-i18next setup: `i18next.init` sets
   `interpolation: { escapeValue: false }`, `fallbackLng` and `supportedLngs`, and `ci:check` runs
   i18next-cli's `extract --ci --dry-run` and `lint`, with `checkTranslationPlaceholders: 'error'`
-  in its `i18next.config.ts`. The README's `frontend` section shows the config. Before, the gate
-  read vue-i18n's `createI18n` only, and failed every React app.
-- `knip()` makes `i18next.config.ts` (or `.js`, `.mjs`, `.cjs`) an entry point, as it does
-  `larry.config.ts`: i18next-cli loads it, so nothing imports it, and `dead-code` called it unused.
+  in its `i18next.config.ts`, beside the package.json of the app (a full-stack app's
+  `frontend/`, followed through `npm -w frontend run …`). The README's `frontend` section shows the
+  config. Before, the gate read vue-i18n's `createI18n` only, and failed every React app.
+- `knip()` makes `i18next.config.ts` (or `.js`, `.mjs`, `.cjs`) an entry point of the workspace
+  that holds it, as it does `larry.config.ts` at the root: i18next-cli loads it, so nothing imports
+  it, and `dead-code` called it unused.
 
 ### Changed
 

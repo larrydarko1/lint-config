@@ -343,6 +343,64 @@ test('NEGATIVE: ci:check must run i18next-cli extract, checking only, and its li
     assert.equal(none.errors.length, 2);
 });
 
+/**
+ * A full-stack app: react-i18next in the `frontend` workspace, i18next-cli's config and the
+ * script running it in that workspace's package, and the root's ci:check running `ciCheck`.
+ */
+const runWorkspace = (ciCheck, files = {}) => {
+    const root = mkdtempSync(path.join(tmpdir(), 'lint-config-i18n-ws-'));
+    try {
+        const all = {
+            'package.json': JSON.stringify({ workspaces: ['frontend'], scripts: { 'ci:check': ciCheck } }),
+            'frontend/package.json': JSON.stringify({
+                name: '@app/frontend',
+                scripts: { 'i18n:check': 'i18next-cli extract --ci --dry-run && i18next-cli lint' },
+            }),
+            'frontend/i18next.config.ts': CLI_CONFIG,
+            'frontend/src/i18n/index.ts': GOOD_INIT,
+            'frontend/src/i18n/locales/en.json': JSON.stringify({ a: 'A' }),
+            ...files,
+        };
+        for (const [name, body] of Object.entries(all)) {
+            if (body === null) continue;
+            mkdirSync(path.join(root, path.dirname(name)), { recursive: true });
+            writeFileSync(path.join(root, name), body);
+        }
+        return inspectI18n({
+            root,
+            localeDir: 'frontend/src/i18n/locales',
+            configFile: 'frontend/src/i18n/index.ts',
+            frontend: 'react',
+        }).errors;
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+};
+
+test("a full-stack app's i18next-cli config sits beside its frontend's package.json, run through the workspace", () => {
+    assert.deepEqual(runWorkspace('npm run lint && npm -w frontend run i18n:check'), []);
+    // npm -w takes the package's name as well as its folder.
+    assert.deepEqual(runWorkspace('npm -w @app/frontend run i18n:check'), []);
+
+    assert.match(
+        runWorkspace('npm -w frontend run i18n:check', {
+            'frontend/i18next.config.ts': null,
+            'i18next.config.ts': CLI_CONFIG,
+        }).join('\n'),
+        /^\[frontend\/i18next\.config\.ts\] not found/,
+    );
+    assert.match(
+        runWorkspace('npm -w frontend run i18n:check', {
+            'frontend/i18next.config.ts': CLI_CONFIG.replace("'error'", "'warn'"),
+        }).join('\n'),
+        /^\[frontend\/i18next\.config\.ts\] does not set/,
+    );
+    // The script is the frontend's: the root has none of that name, and no workspace is named api.
+    for (const ciCheck of ['npm run i18n:check', 'npm -w api run i18n:check']) {
+        assert.equal(runWorkspace(ciCheck).length, 2, ciCheck);
+    }
+});
+
 test("FATAL: a React app's moved i18next setup is reported by its own name", () => {
     const res = runReact({ en: { a: 'A' } }, { config: null });
     assert.match(res.fatal ?? '', /i18next\.init config not found at i18n\.ts/);

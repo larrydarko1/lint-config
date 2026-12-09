@@ -141,21 +141,28 @@ export function workspaceScripts(root: string): Map<string, Record<string, unkno
 
 /**
  * Whether `text`, a script or CI's steps, runs `command`: itself, or through the
- * `npm run` scripts it calls, however deep.
+ * `npm run` scripts it calls, however deep. Given `workspaces`, an
+ * `npm -w <workspace> run` is followed into that workspace's scripts.
  */
 export function runsCommand(
     text: string,
     scripts: Record<string, unknown>,
     command: RegExp,
-    seen = new Set<string>(),
+    workspaces: ReadonlyMap<string, Record<string, unknown>> = new Map(),
 ): boolean {
-    if (command.test(text)) return true;
-    return [...text.matchAll(/\bnpm run ([\w:.-]+)/g)].some(([, name]) => {
-        if (name === undefined || seen.has(name)) return false;
-        seen.add(name);
-        const body = scripts[name];
-        return typeof body === 'string' && runsCommand(body, scripts, command, seen);
-    });
+    const seen = new Set<string>();
+    const runs = (body: string, owner: string, own: Record<string, unknown>): boolean => {
+        if (command.test(body)) return true;
+        return [...body.matchAll(NPM_RUN)].some(([, ws, name]) => {
+            const where = ws ?? owner;
+            const named = ws === undefined ? own : workspaces.get(ws);
+            if (name === undefined || named === undefined || seen.has(`${where} ${name}`)) return false;
+            seen.add(`${where} ${name}`);
+            const script = named[name];
+            return typeof script === 'string' && runs(script, where, named);
+        });
+    };
+    return runs(text, '.', scripts);
 }
 
 /** Matches `npm run <script>` and not a longer name it begins: `npm run check` is not `npm run check:package`. */

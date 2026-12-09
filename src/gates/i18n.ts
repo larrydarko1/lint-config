@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import type { Frontend } from '../eslint/frontend.ts';
-import { runsCommand } from './lib/gate-wiring.ts';
+import { runsCommand, workspaceScripts } from './lib/gate-wiring.ts';
 import { readJson, recordAt, stringAt } from './lib/json.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 
@@ -114,7 +114,7 @@ const SETUPS: Record<Frontend, { call: string; options: RequiredOption[] }> = {
     react: { call: 'i18next.init', options: I18NEXT_OPTIONS },
 };
 
-/** Where i18next-cli looks for its config, at the root. */
+/** The names i18next-cli looks for its config under, beside the app's package.json. */
 export const I18NEXT_CONFIGS = ['i18next.config.ts', 'i18next.config.js', 'i18next.config.mjs', 'i18next.config.cjs'];
 
 /** On its default, `'warn'`, the placeholder check prints and passes. */
@@ -226,7 +226,7 @@ export function inspectI18n(options: I18nGateOptions): I18nGateResult {
     }
 
     // ── 5. i18next-cli ──────────────────────────────────────────────────────────
-    if (!vue) errors.push(...cliProblems(root));
+    if (!vue) errors.push(...cliProblems(root, configFile));
 
     const keyCount = Object.keys(ref).filter((k) => !k.endsWith('[]')).length;
     return { errors, locales, keyCount, fatal: null };
@@ -335,24 +335,40 @@ function shapeMismatches(compared: {
     return errors;
 }
 
+/**
+ * The folder of the package whose i18n `configFile` sets up: the nearest at or above it,
+ * within the root, with a package.json. A full-stack app's frontend workspace, or the root.
+ */
+function appDir(root: string, configFile: string): string {
+    const inside = path.relative(root, path.resolve(root, configFile));
+    if (inside.startsWith('..') || path.isAbsolute(inside)) return '.';
+    for (let dir = path.dirname(inside); dir !== '.'; dir = path.dirname(dir)) {
+        if (fs.existsSync(path.join(root, dir, 'package.json'))) return dir;
+    }
+    return '.';
+}
+
 /** Rule 5: i18next-cli's config fails on a dropped placeholder, and `ci:check` runs its two checks. */
-function cliProblems(root: string): string[] {
+function cliProblems(root: string, configFile: string): string[] {
     const errors: string[] = [];
-    const config = I18NEXT_CONFIGS.find((file) => fs.existsSync(path.join(root, file)));
+    const app = appDir(root, configFile);
+    const rel = (name: string): string => path.posix.join(app.split(path.sep).join('/'), name);
+    const config = I18NEXT_CONFIGS.find((file) => fs.existsSync(path.join(root, app, file)));
     if (config === undefined) {
         errors.push(
-            "[i18next.config.ts] not found — i18next-cli reads it for where the code and the locale files are, and it must set `lint: { checkTranslationPlaceholders: 'error' }`.",
+            `[${rel('i18next.config.ts')}] not found — i18next-cli reads it for where the code and the locale files are, and it must set \`lint: { checkTranslationPlaceholders: 'error' }\`.`,
         );
-    } else if (!PLACEHOLDERS_FAIL.test(fs.readFileSync(path.join(root, config), 'utf8'))) {
+    } else if (!PLACEHOLDERS_FAIL.test(fs.readFileSync(path.join(root, app, config), 'utf8'))) {
         errors.push(
-            `[${config}] does not set \`lint: { checkTranslationPlaceholders: 'error' }\` — on its default, \`'warn'\`, a translation that drops or renames a \`{{placeholder}}\` prints a warning and \`i18next-cli lint\` still passes.`,
+            `[${rel(config)}] does not set \`lint: { checkTranslationPlaceholders: 'error' }\` — on its default, \`'warn'\`, a translation that drops or renames a \`{{placeholder}}\` prints a warning and \`i18next-cli lint\` still passes.`,
         );
     }
     const manifest = path.join(root, 'package.json');
     const scripts = fs.existsSync(manifest) ? recordAt(readJson(manifest), 'scripts') : {};
     const ciCheck = stringAt(scripts, 'ci:check') ?? '';
+    const workspaces = workspaceScripts(root);
     for (const { what, re, why } of CLI_RUNS) {
-        if (!runsCommand(ciCheck, scripts, re)) {
+        if (!runsCommand(ciCheck, scripts, re, workspaces)) {
             errors.push(`[package.json] \`ci:check\` does not run \`${what}\`, directly or through a script — ${why}`);
         }
     }

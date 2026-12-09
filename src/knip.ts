@@ -90,22 +90,32 @@ export function packageEntries(options: PackageEntriesOptions = {}): string[] {
 }
 
 /**
- * The config with each file only a CLI loads made an entry of the root workspace, when the
- * project has it: nothing imports one, so knip would read it as unused. larry.config.ts is a
- * production entry, since what it imports from the project is used; i18next-cli's config, which
- * the i18n gate asks a React app for, is a development one.
+ * The config with each file only a CLI loads made an entry of the workspace that holds it:
+ * nothing imports one, so knip would read it as unused. larry.config.ts, at the root, is a
+ * production entry, since what it imports from the project is used; i18next-cli's config,
+ * which the i18n gate asks a React app for beside its package.json, is a development one.
  */
 function withConfigEntries(config: KnipConfiguration, root: string): KnipConfiguration {
-    const found = (names: readonly string[]): string[] =>
-        names.filter((name) => fs.existsSync(path.join(root, name))).slice(0, 1);
-    const files = [...found(CONFIG_FILES).map((file) => `${file}!`), ...found(I18NEXT_CONFIGS)];
-    if (files.length === 0) return config;
+    const found = (dir: string, names: readonly string[]): string[] =>
+        names.filter((name) => fs.existsSync(path.join(root, dir, name))).slice(0, 1);
+    const rootFiles = [...found('.', CONFIG_FILES).map((file) => `${file}!`), ...found('.', I18NEXT_CONFIGS)];
     const addEntry = <TWorkspace extends { entry?: string | string[] | undefined }>(
         workspace: TWorkspace,
-    ): TWorkspace => ({
-        ...workspace,
-        entry: [...(workspace.entry === undefined ? KNIP_DEFAULT_ENTRY : [workspace.entry].flat()), ...files],
-    });
-    if (config.workspaces === undefined) return addEntry(config);
-    return { ...config, workspaces: { ...config.workspaces, '.': addEntry(config.workspaces['.'] ?? {}) } };
+        files: string[],
+    ): TWorkspace =>
+        files.length === 0
+            ? workspace
+            : {
+                  ...workspace,
+                  entry: [...(workspace.entry === undefined ? KNIP_DEFAULT_ENTRY : [workspace.entry].flat()), ...files],
+              };
+    if (config.workspaces === undefined) return addEntry(config, rootFiles);
+    const workspaces = Object.fromEntries(
+        Object.entries(config.workspaces).map(([dir, workspace]) => [
+            dir,
+            dir === '.' ? workspace : addEntry(workspace, found(dir, I18NEXT_CONFIGS)),
+        ]),
+    );
+    if (rootFiles.length > 0) workspaces['.'] = addEntry(config.workspaces['.'] ?? {}, rootFiles);
+    return { ...config, workspaces };
 }
