@@ -102,7 +102,8 @@ Run each step, then `npm run ci:check` at the end.
 - The gates read a React app's `.tsx` files: `declaration-order` (parsing JSX as JSX), `testing`
   (a `.test.tsx` is a suite), `duplication`'s exported types, and the frontend checks of
   `error-handling`, `ws-standards` and `api-standards`. Before, they read `.ts` and `.vue` only,
-  so a React component passed them unread.
+  so a React component passed them unread. `code-style`'s reason for a `none` header names a
+  React component's `Props` type beside Vue's `defineProps`.
 - A `base` project with code in a browser can name its framework in `larry.config.ts`, as an app
   does. With `frontend: 'react'`, React's own rules cover its `paths.browser`; with `'vue'`, `.vue`
   files are parsed without `larry({ vue: true })`. Left out, it has none, as before.

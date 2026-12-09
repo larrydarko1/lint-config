@@ -943,7 +943,7 @@ on, as a project runs, that last one quietly becomes `any`.
 
 **Headers.** Each of `code-style`'s `headers` rules matches files by their repo-relative path and says
 what their opening comment must be: `jsdoc` (a `/** */` block), `comment` (any comment), `none` (no
-header, for SFCs), `rustdoc` (a `//!` block), or `owns`. The first rule that matches a file wins, so
+header, for components), `rustdoc` (a `//!` block), or `owns`. The first rule that matches a file wins, so
 list narrower rules first. A `.ts` or `.rs` module inside a `services/` directory is business logic,
 and owes `owns` with no rule naming it; a rule asking one for less fails, as an entry in
 `larry.config.ts`. Point `owns` at any other business logic too. The file's first `/** */` block then
