@@ -177,6 +177,8 @@ Run each step, then `npm run ci:check` at the end.
   Electron one also failed an imported `escapeRegex(…)`, and the API one failed a pattern held in a
   `const` but passed anything with `escapeRegex(` somewhere in its arguments. A `$regex` handed to
   Mongo stays in the `security-drift` gate, which now accepts `RegExp.escape(…)` as well.
+- knip, which runs the `dead-code` gate, is 6.55.0 (from 6.42.1). Its Angular plugin reads the
+  unit-test builder's `setupFiles`, so a test setup file is no longer reported unused.
 
 ### Removed
 
