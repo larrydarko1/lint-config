@@ -66,6 +66,9 @@ Run each step, then `npm run ci:check` at the end.
 15. In an api project's `larry.config.ts`, delete `frontend: false` from `error-handling/fullstack`
     and `ws-standards`: the family says its frontend is in another repository. `npx larry check`
     names each line.
+16. Run `npx eslint .`. Where it refuses a UI framework's import in an Electron app's main process
+    or shared schemas (`vue-router`, `pinia`, `vue-i18n` were allowed in main), or in a full-stack
+    app's backend or shared code, move the code that needs it into the frontend.
 
 ### Added
 
@@ -179,6 +182,10 @@ Run each step, then `npm run ci:check` at the end.
   Mongo stays in the `security-drift` gate, which now accepts `RegExp.escape(…)` as well.
 - knip, which runs the `dead-code` gate, is 6.55.0 (from 6.42.1). Its Angular plugin reads the
   unit-test builder's `setupFiles`, so a test setup file is no longer reported unused.
+- **Breaking:** every boundary between a UI and the code that must not import one bans the same
+  list of frameworks, Angular included: a full-stack app's backend and shared code, and an
+  Electron app's main process and shared schemas. Before, each list was written out on its own,
+  and Electron's main process could import `vue-router`, `pinia` and `vue-i18n`.
 
 ### Removed
 

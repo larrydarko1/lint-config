@@ -1,21 +1,10 @@
-import { bannedPackages } from '../rules/banned-packages.ts';
+import { bannedPackages, UI_FRAMEWORKS } from '../rules/banned-packages.ts';
 
 export const sharedPackageBannedImports = {
     patterns: [
         bannedPackages(
-            [
-                'vue',
-                '@vue',
-                'vue-router',
-                'pinia',
-                'vue-i18n',
-                'react',
-                'react-dom',
-                'react-router',
-                'react-i18next',
-                '@tanstack/react-query',
-            ],
-            'The shared package is framework-neutral — api and worker import it, so it must not load Vue or React. `import type` passes: it is erased before anything runs.',
+            UI_FRAMEWORKS,
+            'The shared package is framework-neutral — api and worker import it, so it must not load Vue, React or Angular. `import type` passes: it is erased before anything runs.',
         ),
         bannedPackages(
             ['express', '@types/express', 'mongodb', 'bullmq', 'ioredis'],

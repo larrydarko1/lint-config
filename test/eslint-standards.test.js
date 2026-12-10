@@ -360,14 +360,18 @@ test('a package ban covers the package and its subpaths, not a local module of t
         ],
         [
             electron.schemasBannedImports.patterns,
-            ['vue', '@vue/reactivity', 'electron-log/main'],
-            ['@/renderer/vue', 'vue-demi'],
+            ['vue', '@vue/reactivity', 'electron-log/main', '@angular/core', '@jsverse/transloco'],
+            ['@/renderer/vue', 'vue-demi', '@/renderer/angular', 'rxjs'],
         ],
-        [electron.mainBannedImports.patterns, ['vue', '@/renderer/App.vue'], ['@/main/vue-bridge']],
+        [
+            electron.mainBannedImports.patterns,
+            ['vue', 'pinia', '@/renderer/App.vue', '@angular/common/http', 'react-dom/client'],
+            ['@/main/vue-bridge', 'angular-json-parser'],
+        ],
         [
             fullstack.sharedPackageBannedImports.patterns,
-            ['mongodb', 'mongodb/lib/x', 'vue-router', '@types/express'],
-            ['@/lib/mongodb', './express', 'vue-demi'],
+            ['mongodb', 'mongodb/lib/x', 'vue-router', '@types/express', '@angular/core', '@jsverse/transloco'],
+            ['@/lib/mongodb', './express', 'vue-demi', 'rxjs'],
         ],
         [fullstack.noStoreLibraryPatterns, ['pinia', 'vuex/dist/vuex'], ['@/composables/pinia']],
     ];
