@@ -711,8 +711,8 @@ templates, every one an error. Its processor hands ESLint each component's inlin
 the `.html` file it would otherwise be, so an inline template is held to the same rules.
 `index.html` is the page the app boots in, not a template, so ESLint skips it and `html-standards`
 reads it. The template rules ask for the built-in control flow (`@if`, `@for`) over `*ngIf` and
-`*ngFor`, `[class.x]` over `ngClass`, a `track` on every `@for`, `alt` text, button types and the
-rest of its accessibility set. The package's own Angular rules are `larry/no-raw-text`,
+`*ngFor`, `[class.x]` over `ngClass`, `alt` text, button types and the rest of its accessibility
+set. The package's own Angular rules are `larry/no-raw-text`,
 `larry/no-html-binding` and `larry/angular-imports`, above. An Angular SPA has been linted with it;
 no real project uses Angular yet.
 
