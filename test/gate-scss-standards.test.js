@@ -94,6 +94,7 @@ const good = (overrides = {}) => ({
 
 const OPTIONS = {
     styles: 'src/styles',
+    frontend: 'vue',
     src: 'src',
     mainScript: 'src/main.ts',
     viteConfigs: ['vite.config.ts'],
@@ -756,4 +757,123 @@ test('json-presets: an empty preset directory fails', (t) => {
 test('json-presets: a :root fallback out of step with the presets fails', (t) => {
     const result = run(t, presetTree({ 'src/styles/_theme.scss': ':root {\n    --bg: #000;\n}\n' }), presetOptions);
     assert.match(whats(result), /the fallback layer has no value for text/);
+});
+
+// ── Angular: angular.json wires the stylesheets, components `@use` the tokens ──
+const ANGULAR_JSON = (build = {}) =>
+    JSON.stringify({
+        projects: {
+            app: {
+                architect: {
+                    build: {
+                        options: {
+                            styles: ['src/styles/index.scss'],
+                            stylePreprocessorOptions: { includePaths: ['src/styles'] },
+                            ...build,
+                        },
+                    },
+                },
+            },
+        },
+    });
+
+/** The Angular layout: no Vite config, main.ts imports no stylesheet. */
+const angularGood = (overrides = {}) => {
+    const files = good({
+        'angular.json': ANGULAR_JSON(),
+        'src/main.ts': "import { bootstrapApplication } from '@angular/platform-browser';\n",
+        'src/styles/index.scss': "@use 'theme';\n@use 'base';\n",
+        'src/app/app.scss': "@use 'variables' as *;\n\n.a {\n    color: $color-bg;\n}\n",
+        ...overrides,
+    });
+    delete files['vite.config.ts'];
+    delete files['src/App.vue'];
+    return files;
+};
+
+const ANGULAR = { frontend: 'angular', viteConfigs: [], injectedSpecifier: 'variables' };
+
+test('angular: a clean tree has no problems', (t) => {
+    const result = run(t, angularGood(), ANGULAR);
+    assert.equal(result.problems.length, 0, whats(result));
+});
+
+test('angular: main.ts importing a stylesheet fails', (t) => {
+    const result = run(t, angularGood({ 'src/main.ts': "import './styles/index.scss';\n" }), ANGULAR);
+    assert.match(whats(result), /src\/main\.ts: imports a stylesheet/);
+});
+
+test('angular: no angular.json above the source tree fails', (t) => {
+    const files = angularGood();
+    delete files['angular.json'];
+    assert.match(whats(run(t, files, ANGULAR)), /src: has no angular\.json above it/);
+});
+
+test('angular: an angular.json with no build target fails', (t) => {
+    const result = run(t, angularGood({ 'angular.json': JSON.stringify({ projects: { app: {} } }) }), ANGULAR);
+    assert.match(whats(result), /angular\.json: has no build target/);
+});
+
+test('angular: a second global stylesheet beside the entry fails', (t) => {
+    const json = ANGULAR_JSON({ styles: ['src/styles/index.scss', 'src/extra.css'] });
+    const result = run(t, angularGood({ 'angular.json': json }), ANGULAR);
+    assert.match(whats(result), /lists `src\/styles\/index\.scss`, `src\/extra\.css` in `styles`/);
+});
+
+test('angular: no global stylesheet fails, and the `{ input }` form counts as one', (t) => {
+    const none = run(t, angularGood({ 'angular.json': ANGULAR_JSON({ styles: [] }) }), ANGULAR);
+    assert.match(whats(none), /lists no global stylesheet in `styles`/);
+    const input = ANGULAR_JSON({ styles: [{ input: 'src/styles/index.scss', bundleName: 'styles' }] });
+    const result = run(t, angularGood({ 'angular.json': input }), ANGULAR);
+    assert.equal(result.problems.length, 0, whats(result));
+});
+
+test('angular: paths are read from the folder that holds angular.json', (t) => {
+    const files = Object.fromEntries(Object.entries(angularGood()).map(([rel, body]) => [`web/${rel}`, body]));
+    const result = run(t, files, {
+        ...ANGULAR,
+        styles: 'web/src/styles',
+        src: 'web/src',
+        mainScript: 'web/src/main.ts',
+        themes: {
+            ...OPTIONS.themes,
+            file: 'web/src/styles/_variables.scss',
+            emitFile: 'web/src/styles/_theme.scss',
+            mixinFile: 'web/src/styles/_theme.scss',
+        },
+    });
+    assert.equal(result.problems.length, 0, whats(result));
+});
+
+test('angular: a load path without the styles folder fails', (t) => {
+    const json = ANGULAR_JSON({ stylePreprocessorOptions: { includePaths: ['src/app/'] } });
+    const result = run(t, angularGood({ 'angular.json': json }), ANGULAR);
+    assert.match(whats(result), /`stylePreprocessorOptions\.includePaths` does not list `src\/styles`/);
+});
+
+test('angular: a specifier that is not _variables.scss fails', (t) => {
+    const result = run(t, angularGood(), { ...ANGULAR, injectedSpecifier: 'index' });
+    assert.match(whats(result), /_variables\.scss: is not what `index` resolves to/);
+});
+
+test('angular: a component stylesheet loading another module fails, sass: built-ins pass', (t) => {
+    const component = "@use 'sass:math';\n@use 'variables' as *;\n@use 'base';\n\n.a {\n    color: $color-bg;\n}\n";
+    const result = run(t, angularGood({ 'src/app/app.scss': component }), ANGULAR);
+    assert.match(whats(result), /app\.scss: loads `base`, but a component stylesheet loads only `variables`/);
+    assert.equal(result.problems.length, 1, whats(result));
+});
+
+test('angular: a global partial may load what it likes', (t) => {
+    const result = run(t, angularGood({ 'src/styles/_base.scss': "@use 'variables' as *;\n@use 'theme';\n" }), ANGULAR);
+    assert.doesNotMatch(whats(result), /_base\.scss/);
+});
+
+test('angular: an entry that @forwards names angular.json, not Vite', (t) => {
+    const result = run(
+        t,
+        angularGood({ 'src/styles/index.scss': "@forward 'variables';\n@use 'theme';\n@use 'base';\n" }),
+        ANGULAR,
+    );
+    const problem = result.problems.find((p) => p.what.includes('@forward'));
+    assert.match(problem?.why ?? '', /angular\.json `styles` loads this file/);
 });

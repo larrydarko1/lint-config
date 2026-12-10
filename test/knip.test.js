@@ -145,6 +145,20 @@ test("a workspace's i18next-cli config is an entry of that workspace", (t) => {
     });
 });
 
+test("Transloco's keys manager config, which only its CLI loads, is a development entry too", (t) => {
+    const config = "export default { rootTranslationsPath: 'src/i18n/locales/', langs: ['en'] };\n";
+    const own = { ...OWN, project: ['src/**/*.ts', '*.{js,ts}'] };
+    assert.ok(run(t, own, { 'transloco.config.ts': config }).files.includes('transloco.config.ts'));
+    assert.deepEqual(run(t, (root) => knip(own, root), { 'transloco.config.ts': config }).files, []);
+
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'knip-transloco-ws-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    fs.mkdirSync(path.join(root, 'web'));
+    fs.writeFileSync(path.join(root, 'web', 'transloco.config.js'), config);
+    const workspaces = knip({ workspaces: { '.': {}, 'web': { entry: ['src/main.ts'] } } }, root).workspaces;
+    assert.deepEqual(workspaces, { '.': {}, 'web': { entry: ['src/main.ts', 'transloco.config.js'] } });
+});
+
 test('packageEntries reads the sources back from every entry point the manifest names', (t) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'knip-entries-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));

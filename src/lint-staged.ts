@@ -16,6 +16,8 @@ export function lintStaged(options: LintStagedOptions = {}): Record<string, stri
     return {
         // Prettier first, so ESLint judges the lines as they will be committed; again after, to lay out what ESLint fixed.
         '*.{ts,tsx,vue}': ['prettier --write', 'eslint --fix', 'prettier --write'],
+        // Angular templates; index.html, which no ESLint config parses, is skipped without a warning.
+        '*.html': ['prettier --write', 'eslint --fix --no-warn-ignored', 'prettier --write'],
         ...(stylelint ? { '*.{scss,vue}': ['stylelint --fix'] } : {}),
         '*.{scss,json,md}': ['prettier --write'],
         ...tasks,

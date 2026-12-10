@@ -1,7 +1,7 @@
 /**
  * `error-handling/fullstack` rule 8: the frontend translates an error code once, in the HTTP
- * client's interceptor, through its i18n library (vue-i18n in Vue, i18next in React), and
- * falls back to `errors.INTERNAL` for a code with no translation.
+ * client's interceptor, through its i18n library (vue-i18n in Vue, i18next in React, Transloco
+ * in Angular), and falls back to `errors.INTERNAL` for a code with no translation.
  */
 import type { Frontend } from '../../eslint/frontend.ts';
 import type { GateFailure } from './report.ts';
@@ -10,6 +10,8 @@ import type { GateFailure } from './report.ts';
 const TRANSLATION: Record<Frontend, { exists: RegExp; fallback: RegExp }> = {
     vue: { exists: /\bi18n\.global\.te\(/, fallback: /\bi18n\.global\.t\('errors\.INTERNAL'\)/ },
     react: { exists: /\b(?:i18next|i18n)\.exists\(/, fallback: /\b(?:i18next|i18n)\.t\('errors\.INTERNAL'\)/ },
+    // Transloco has no `exists`: the active language's loaded translation is looked up by key.
+    angular: { exists: /\.getTranslation\(/, fallback: /\.translate\('errors\.INTERNAL'\)/ },
 };
 
 /**

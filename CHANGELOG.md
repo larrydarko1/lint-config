@@ -122,6 +122,45 @@ Run each step, then `npm run ci:check` at the end.
 - `knip()` makes `i18next.config.ts` (or `.js`, `.mjs`, `.cjs`) an entry point of the workspace
   that holds it, as it does `larry.config.ts` at the root: i18next-cli loads it, so nothing imports
   it, and `dead-code` called it unused.
+- `frontend: 'angular'` in `larry.config.ts`, for an app built with Angular in the `electron`,
+  `fullstack`, `spa` and `tauri` families. Its code and its `.html` templates get
+  [angular-eslint](https://github.com/angular-eslint/angular-eslint)'s rules, every one an error,
+  and an inline `template` is linted as the `.html` file it would otherwise be. The shared rules
+  read it too: `notify` is the `Notifications` service from `@/app/shared/ui/notifications`
+  (`larry/notify-usage` takes `{ folder: 'shared' }`), `notify.error`'s message is Transloco's
+  `translate`, `app.html` renders `<app-notification-center>` once outside every `@if`, `@for`,
+  `@switch`, `@defer` and `<ng-template>`, `larry/catch-reports` counts `set` or `update` on a
+  signal and follows `this.method()` calls, and icons live in `shared/icons/` as components whose
+  host is the `<svg>`, where `duplication` finds two that draw one picture. An Angular SPA has been linted with it; no real project uses Angular yet.
+- Three rules for Angular: `larry/no-raw-text` (a template writes no copy, in text or in an
+  attribute a person reads), `larry/no-html-binding` (no `[innerHTML]` or `[outerHTML]`, unless
+  `security.vHtmlAllowed` names the template) and `larry/angular-imports` (no `@Injectable`,
+  `NgModule`, zone.js, `@angular/forms` or `HttpTestingController`, which the standard replaced).
+- `larry/no-unsanitized-html` checks Angular's `DomSanitizer.bypassSecurityTrust*`: the value it
+  is given must be markup the project wrote or a sanitizer's output, as for `innerHTML`.
+- The gates read an Angular app's angular.json, where a Vite app keeps what they need in its Vite
+  config and `main.ts`. `html-standards` takes the entry from the build target's `browser`, and asks
+  for `<app-root>` and no `<script>` in `index.html`. `scss-standards` wants the entry stylesheet
+  alone in `styles`, the styles folder in `stylePreprocessorOptions.includePaths`, and each
+  component stylesheet to load the tokens and nothing else. `testing` takes `config: 'angular.json'`
+  and reads the `@angular/build:unit-test` target's coverage thresholds, excludes, reporters and
+  DOM.
+- The `i18n` gate reads an Angular app's Transloco setup: each ICU message parses, has an `other`
+  and only its language's plural forms; each translation keeps the first locale's `{{name}}`
+  placeholders; `provideTransloco` sets `availableLangs`, `fallbackLang`,
+  `missingHandler: { useFallbackTranslation: true }` and `reRenderOnLangChange: true`; and
+  `ci:check` runs `transloco-keys-manager find --emit-error-on-extra-keys`. The README's
+  `frontend` section shows the config.
+- The `error-handling/fullstack` and `ws-standards` gates read an Angular frontend: the interceptor
+  translates codes through Transloco, and a socket listener is removed in `DestroyRef.onDestroy`
+  or `ngOnDestroy`.
+- `knip()` makes `transloco.config.ts` (or `.js`, `.mjs`, `.cjs`, `.json`) an entry point of the
+  workspace that holds it, as it does i18next-cli's config.
+- `larry init` writes `frontend: 'angular'` for an app that depends on `@angular/core`, and has
+  `duplication` read its `.html` templates as `markup`.
+- `prettierConfig` formats an Angular template with Angular's parser, which keeps the contents of
+  an `@if` or `@for` block indented; `index.html` keeps the HTML parser. `lintStaged()` formats and
+  lints staged `.html` files, and passes over one no ESLint config reads.
 - The `licenses` gate accepts the Unicode data licences (`Unicode-3.0`, `Unicode-DFS-2016`), which
   the CLDR plural rules an i18n library ships carry.
 

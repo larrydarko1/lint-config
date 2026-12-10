@@ -11,7 +11,7 @@ export type Frontend = (typeof FRONTENDS)[number];
 /** A family that ships a frontend, so one that chooses its framework. */
 export type AppFamily = (typeof APP_FAMILIES)[number];
 
-const FRONTENDS = ['vue', 'react'] as const;
+const FRONTENDS = ['vue', 'react', 'angular'] as const;
 
 export const APP_FAMILIES = ['electron', 'fullstack', 'spa', 'tauri'] as const satisfies readonly PresetName[];
 
@@ -27,8 +27,9 @@ export function frameworkOf(family: PresetName, stated: unknown): { frontend: Fr
         };
     }
     if (stated !== undefined && !isFrontend(stated)) {
+        const names = FRONTENDS.map((name) => `'${name}'`);
         return {
-            problem: `frontend is ${FRONTENDS.map((name) => `'${name}'`).join(' or ')}, not ${JSON.stringify(stated)}.`,
+            problem: `frontend is ${names.slice(0, -1).join(', ')} or ${names.at(-1)}, not ${JSON.stringify(stated)}.`,
         };
     }
     return { frontend: stated ?? (isAppFamily(family) ? 'vue' : null) };
@@ -47,8 +48,10 @@ export function resolveFrontend(
     const framework = frameworkOf(preset, config?.frontend);
     if ('problem' in framework) throw new Error(`${config?.file ?? 'larry.config.ts'}: ${framework.problem}`);
     const { frontend } = framework;
-    if (frontend === 'react' && vue === true) {
-        throw new Error('larry({ vue: true }) parses `.vue` files, and a React app has none: leave `vue` out.');
+    if (frontend !== null && frontend !== 'vue' && vue === true) {
+        throw new Error(
+            `larry({ vue: true }) parses \`.vue\` files, and ${frontend === 'react' ? 'a React' : 'an Angular'} app has none: leave \`vue\` out.`,
+        );
     }
     return { frontend, vue: vue ?? frontend === 'vue' };
 }

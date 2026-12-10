@@ -12,7 +12,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 
-import { exportedTypes, iconDrawing, iconDrawings, inspectDuplication } from '../src/gates/duplication.ts';
+import { exportedTypes, inspectDuplication } from '../src/gates/duplication.ts';
+import { iconDrawings } from '../src/gates/lib/icon-drawings.ts';
 
 const ROOT = '/repo';
 
@@ -430,36 +431,48 @@ test('an icon drawn once is fine, and the count of icons is reported for the sum
     assert.equal(result.icons, 2);
 });
 
-test('iconDrawing: spelling is not a difference — attribute order, whitespace, self-closing, comments', () => {
+/** What each of `sources` draws, as icon files in a folder of their own: one key per distinct drawing. */
+const drawings = (...sources) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'icon-drawings-'));
+    try {
+        sources.forEach((source, at) => {
+            fs.mkdirSync(path.join(root, 'src/components/icons'), { recursive: true });
+            fs.writeFileSync(path.join(root, `src/components/icons/Icon${at}.vue`), source);
+        });
+        return [...iconDrawings(root, ['src']).keys()];
+    } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+    }
+};
+const same = (a, b) => drawings(a, b).length === 1;
+
+test('an icon drawing: spelling is not a difference — attribute order, whitespace, self-closing, comments', () => {
     const a = icon(STROKED, CROSS);
     const b = icon(
         'stroke="currentColor" fill="none" viewBox="0 0 24 24"',
         '<!-- x --><line y2="18" x2="6" y1="6" x1="18"></line><line x1="6"   y1="6" x2="18" y2="18"/>',
     );
-    assert.equal(iconDrawing(a), iconDrawing(b));
+    assert.ok(same(a, b));
 });
 
-test('iconDrawing: a stroke weight or cap is not a different icon — callers override those', () => {
-    assert.equal(iconDrawing(icon(STROKED, CROSS)), iconDrawing(icon(STROKED.replace('"2"', '"1.5"'), CROSS)));
-    assert.equal(
-        iconDrawing(icon(STROKED, CROSS)),
-        iconDrawing(icon(STROKED.replace(' stroke-linecap="round"', ''), CROSS)),
-    );
+test('an icon drawing: a stroke weight or cap is not a different icon — callers override those', () => {
+    assert.ok(same(icon(STROKED, CROSS), icon(STROKED.replace('"2"', '"1.5"'), CROSS)));
+    assert.ok(same(icon(STROKED, CROSS), icon(STROKED.replace(' stroke-linecap="round"', ''), CROSS)));
 });
 
-test('iconDrawing: the viewBox, fill and stroke ARE the picture', () => {
-    const base = iconDrawing(icon(STROKED, CROSS));
-    assert.notEqual(base, iconDrawing(icon(STROKED.replace('0 0 24 24', '0 0 16 16'), CROSS)));
-    assert.notEqual(base, iconDrawing(icon(STROKED.replace('fill="none"', 'fill="currentColor"'), CROSS)));
-    assert.notEqual(base, iconDrawing(icon(STROKED.replace('stroke="currentColor"', 'stroke="red"'), CROSS)));
+test('an icon drawing: the viewBox, fill and stroke ARE the picture', () => {
+    const base = icon(STROKED, CROSS);
+    assert.ok(!same(base, icon(STROKED.replace('0 0 24 24', '0 0 16 16'), CROSS)));
+    assert.ok(!same(base, icon(STROKED.replace('fill="none"', 'fill="currentColor"'), CROSS)));
+    assert.ok(!same(base, icon(STROKED.replace('stroke="currentColor"', 'stroke="red"'), CROSS)));
 });
 
-test('iconDrawing: a different shape is a different icon, however small the change', () => {
-    assert.notEqual(iconDrawing(icon(STROKED, CROSS)), iconDrawing(icon(STROKED, CROSS.replace('x1="18"', 'x1="19"'))));
+test('an icon drawing: a different shape is a different icon, however small the change', () => {
+    assert.ok(!same(icon(STROKED, CROSS), icon(STROKED, CROSS.replace('x1="18"', 'x1="19"'))));
 });
 
-test('iconDrawing: a file with no <svg> draws nothing', () => {
-    assert.equal(iconDrawing('<template><span /></template>'), null);
+test('an icon drawing: a file with no <svg> draws nothing', () => {
+    assert.deepEqual(drawings('<template><span /></template>'), []);
 });
 
 test('iconDrawings groups the icons folder of every scan root, and nothing outside it', () => {
@@ -503,6 +516,37 @@ test('iconDrawings reads React icons too: a JSX value in braces is the same draw
         [
             ['spa/src/components/icons/IconClose.tsx', 'spa/src/components/icons/IconCross.tsx'],
             ['spa/src/components/icons/IconPlay.tsx'],
+        ],
+    );
+});
+
+test('iconDrawings reads Angular icons: the template is the drawing, and host holds the root attributes', () => {
+    const ngIcon = (host, template) =>
+        `import { Component } from '@angular/core';\n\n@Component({\n    selector: 'svg[appIconX]',\n    template: ${template},\n    host: {\n${host}\n        'aria-hidden': 'true',\n    },\n})\nexport class IconX {}\n`;
+    const HOST =
+        "        'viewBox': '0 0 24 24',\n        'fill': 'none',\n        'stroke': 'currentColor',\n        'stroke-width': '2',";
+    write('web/src/app/shared/icons/icon-close.ts', ngIcon(HOST, `'<svg:path d="M18 6 6 18M6 6l12 12"></svg:path>'`));
+    // The same picture: a self-closed path, a backtick template, another stroke weight, keys without quotes.
+    write(
+        'web/src/app/shared/icons/icon-cross.ts',
+        ngIcon(
+            HOST.replace("'2'", "'1.5'").replace("'viewBox'", 'viewBox'),
+            '`\n        <svg:path d="M18 6 6 18M6 6l12 12" />\n    `',
+        ),
+    );
+    write(
+        'web/src/app/shared/icons/icon-close-filled.ts',
+        ngIcon(HOST.replace("'none'", "'currentColor'"), `'<svg:path d="M18 6 6 18M6 6l12 12"></svg:path>'`),
+    );
+    // Its suite is not an icon.
+    write('web/src/app/shared/icons/__tests__/icon-close.test.ts', `it('draws', () => {});\n`);
+
+    const groups = [...iconDrawings(tmp, ['web/src']).values()];
+    assert.deepEqual(
+        groups.sort((a, b) => b.length - a.length),
+        [
+            ['web/src/app/shared/icons/icon-close.ts', 'web/src/app/shared/icons/icon-cross.ts'],
+            ['web/src/app/shared/icons/icon-close-filled.ts'],
         ],
     );
 });

@@ -365,6 +365,26 @@ else { data.error = i18next.t('errors.INTERNAL'); }
     assert.match(fullstack(noFallback, { frontend: 'react' }).err, /no fallback for an unknown code/);
 });
 
+test('fullstack: an Angular frontend translates through Transloco, and is held to it', () => {
+    const transloco = {
+        'frontend/src/api/client.ts': `
+const key = \`errors.\${code}\`;
+const translation = transloco.getTranslation(transloco.getActiveLang())[key];
+if (translation !== undefined) { data.error = transloco.translate(key); }
+else { data.error = transloco.translate('errors.INTERNAL'); }
+`,
+    };
+    const passing = fullstack(transloco, { frontend: 'angular' });
+    assert.equal(passing.failed, false, passing.err);
+    // vue-i18n's calls in an Angular app translate nothing.
+    assert.match(fullstack({}, { frontend: 'angular' }).err, /the interceptor does not localise/);
+    assert.match(fullstack(transloco).err, /the interceptor does not localise/);
+    const noFallback = {
+        'frontend/src/api/client.ts': transloco['frontend/src/api/client.ts'].replace(/else.*\n/, ''),
+    };
+    assert.match(fullstack(noFallback, { frontend: 'angular' }).err, /no fallback for an unknown code/);
+});
+
 test('fullstack NEGATIVE: the interceptor contract is checked in both halves', () => {
     const noLocalise = fullstack({ 'frontend/src/api/client.ts': `data.error = data.error;\n` });
     assert.match(noLocalise.err, /the interceptor does not localise `data\.error`/);

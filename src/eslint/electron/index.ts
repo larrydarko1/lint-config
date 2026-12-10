@@ -6,6 +6,7 @@
  * re-exported individually below.
  */
 import { familyStandards, type FamilyStandards } from '../family.ts';
+import { angularTemplates } from '../framework-plugins.ts';
 import type { ElectronLayout } from '../presets.ts';
 import { appStandards } from '../rules/app.ts';
 import { envStandards } from '../rules/env.ts';
@@ -51,10 +52,11 @@ export function electronStandards(options: ElectronStandardsOptions = {}): Famil
         /** The renderer's components, and everything that runs in the window. */
         const vue = [`${layout.renderer}/**/*.vue`];
         const renderer = [`${layout.renderer}/**/*.{ts,tsx,vue}`];
+        const templates = framework === 'angular' ? angularTemplates(renderer) : [];
         const testFiles = [...tests, '**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}'];
 
         return [
-            ...securityStandards({ code: source, vue, browser: renderer, tests: testFiles }, security),
+            ...securityStandards({ code: source, vue, templates, browser: renderer, tests: testFiles }, security),
             ...loggingStandards(source),
             ...errorHandlingStandards([`${layout.main}/**/*.ts`, `${layout.preload}/**/*.ts`]),
             ...typescriptStandards({ source, code: [...source, ...tests], defaultExportAllowed: [] }),
@@ -62,7 +64,7 @@ export function electronStandards(options: ElectronStandardsOptions = {}): Famil
             ...(framework === 'vue'
                 ? htmlStandards({ vue, globalStylesheet: [`${layout.renderer}/App.vue`] }, html)
                 : []),
-            ...appStandards(framework, { vue, frontend: renderer }),
+            ...appStandards(framework, { vue, templates, frontend: renderer }),
             ...(i18n === false
                 ? []
                 : i18nStandards(

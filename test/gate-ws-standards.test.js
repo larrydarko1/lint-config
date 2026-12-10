@@ -1308,6 +1308,66 @@ test('a Vue project is not satisfied by a useEffect cleanup', (t) => {
     assert.deepEqual(whats(tree(t, reactFiles(REACT_HOOK))), ['registers a socket listener with no teardown hook']);
 });
 
+// ─── 10d. Listener cleanup in Angular ────────────────────────────────────────
+
+const NG_SERVICE = `import { DestroyRef, inject, Service, signal } from '@angular/core';
+
+import { SocketService } from '@/app/api/socket';
+
+@Service()
+export class NotificationsService {
+    readonly items = signal<unknown[]>([]);
+
+    constructor() {
+        const { socket } = inject(SocketService);
+        const onNew = (payload: unknown): void => this.items.update((list) => [...list, payload]);
+        socket.on('notification:new', onNew);
+        inject(DestroyRef).onDestroy(() => socket.off('notification:new', onNew));
+    }
+}
+`;
+
+const NG_COMPONENT = `export class Bell implements OnDestroy {
+    private readonly onNew = (payload: unknown): void => this.push(payload);
+
+    constructor() {
+        this.socket.on('notification:new', this.onNew);
+    }
+
+    ngOnDestroy(): void {
+        this.socket.off('notification:new', this.onNew);
+    }
+}
+`.replaceAll('this.socket', 'socket');
+
+const ngFiles = (source) => {
+    const files = good({ 'frontend/src/app/notifications/notifications.ts': source });
+    delete files['frontend/src/composables/useNotifications.ts'];
+    return files;
+};
+const ngWhats = (t, source) => whats(tree(t, ngFiles(source)), { frontend: 'angular' });
+
+test('Angular: a listener removed in a DestroyRef.onDestroy or in ngOnDestroy passes', (t) => {
+    assert.deepEqual(ngWhats(t, NG_SERVICE), []);
+    assert.deepEqual(ngWhats(t, NG_COMPONENT), []);
+});
+
+test('Angular: a listener with no teardown is told where one goes', (t) => {
+    const bare = NG_SERVICE.replace(/ {8}inject\(DestroyRef\).*\n/, '');
+    assert.deepEqual(ngWhats(t, bare), ['registers a socket listener with no teardown hook']);
+    const why = whys(tree(t, ngFiles(bare)), { frontend: 'angular' }).join('\n');
+    assert.match(why, /DestroyRef\)\.onDestroy/);
+});
+
+test('Angular: an onDestroy that never removes the listener is reported', (t) => {
+    const leaky = NG_SERVICE.replace("socket.off('notification:new', onNew)", 'socket.disconnect()');
+    assert.deepEqual(ngWhats(t, leaky), ['listens for `notification:new` but never removes it']);
+});
+
+test('a Vue project is not satisfied by an Angular onDestroy', (t) => {
+    assert.deepEqual(whats(tree(t, ngFiles(NG_SERVICE))), ['registers a socket listener with no teardown hook']);
+});
+
 // ─── 11. Every outbound event has a payload schema ───────────────────────────
 
 const EVENTS = `import { z } from 'zod';

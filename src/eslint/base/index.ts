@@ -34,7 +34,10 @@ export function baseStandards(options: BaseStandardsOptions = {}): FamilyStandar
         const code = [...paths.source, ...paths.tests];
 
         return [
-            ...securityStandards({ code, vue: paths.vue, browser: paths.browser, tests: paths.tests }, security),
+            ...securityStandards(
+                { code, vue: paths.vue, templates: [], browser: paths.browser, tests: paths.tests },
+                security,
+            ),
             ...typescriptStandards({
                 source: paths.source,
                 // `explicit-module-boundary-types` needs types to read, so only what a tsconfig covers.

@@ -8,7 +8,7 @@
  *   4. No exported type name declared in two roots.
  *   5. No two icon components draw the same picture.
  * - Rules 3 and 4 say nothing in a single-root repo, rule 5 nothing in one with no
- * `components/icons/`. `perRoot` also holds each root to the ceilings on its own.
+ * `components/icons/` (Angular's `shared/icons/`). `perRoot` also holds each root to the ceilings on its own.
  * jscpd matches tokens, not intent: raise a ceiling with a reason rather than contort
  * the code.
  */
@@ -19,6 +19,7 @@ import path from 'node:path';
 
 import { packageBin } from './lib/bin.ts';
 import { walkFiles } from './lib/files.ts';
+import { iconDrawings } from './lib/icon-drawings.ts';
 import { isRecord, toRecord } from './lib/json.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { createGateReport, plural, type GateFailure } from './lib/report.ts';
@@ -103,55 +104,6 @@ type DuplicationInspection = {
 
 /** Directories whose contents are not this repo's own source. */
 const DEFAULT_IGNORE_DIRS = ['__tests__', 'tests', 'node_modules', 'dist'];
-
-/** Where the standard keeps icons: one component per icon, in this folder, Vue or React. */
-const ICON_FILE = /(^|\/)components\/icons\/[^/]+\.(vue|tsx)$/;
-
-/**
- * What an icon draws, as a string two copies of one drawing share. The viewBox and the
- * root's `fill`/`stroke` are part of the picture — the same star filled and outlined
- * is two icons. The stroke's width and its caps and joins are not: those are what a
- * caller overrides (`<IconImage stroke-width="1.5" />`), so two files differing only
- * there are one icon at two weights. Attribute order, whitespace and `<x></x>` vs
- * `<x />` are spelling, and so is JSX's `x={2}` for `x="2"`. Null when the file holds no `<svg>`.
- */
-export function iconDrawing(source: string): string | null {
-    const markup = source
-        .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, '')
-        .replace(/=\{\s*(?:"([^"]*)"|'([^']*)'|`([^`$]*)`|(-?[\d.]+))\s*\}/g, '="$1$2$3$4"');
-    const svg = /<svg\b([^>]*)>([\s\S]*)<\/svg>/.exec(markup);
-    if (svg === null) return null;
-
-    const attrs = (raw: string): string[] =>
-        [...raw.matchAll(/([:@\w.-]+)(?:\s*=\s*"([^"]*)")?/g)].map(([, name = '', value]) =>
-            value === undefined ? name : `${name}="${value}"`,
-        );
-    const root = attrs(svg[1] ?? '')
-        .filter((a) => /^(viewBox|fill|stroke)=/.test(a))
-        .sort();
-    const body = (svg[2] ?? '')
-        .replace(/<!--[\s\S]*?-->/g, '')
-        .replace(/<([\w:-]+)([^>]*?)>\s*<\/\1>/g, '<$1$2/>')
-        .replace(
-            /<([\w:-]+)([^>]*?)\s*(\/?)>/g,
-            (_, tag: string, raw: string, close: string) => `${[`<${tag}`, ...attrs(raw).sort()].join(' ')}${close}>`,
-        )
-        .replace(/\s+/g, ' ')
-        .replace(/>\s+</g, '><')
-        .trim();
-    return `${root.join(' ')}|${body}`;
-}
-
-/** Every icon component under the scan roots, grouped by what it draws. */
-export function iconDrawings(root: string, scan: string[]): Map<string, string[]> {
-    const groups = new Map<string, string[]>();
-    for (const rel of walkFiles(root, scan, { match: ICON_FILE })) {
-        const drawing = iconDrawing(fs.readFileSync(path.join(root, rel), 'utf8'));
-        if (drawing === null) continue;
-        groups.set(drawing, [...(groups.get(drawing) ?? []), rel]);
-    }
-    return groups;
-}
 
 /** Every exported type and interface name, and where it was declared. */
 export function exportedTypes(

@@ -1,15 +1,20 @@
 /**
- * Icons live in one place: `components/icons/`, one component per icon, imported where
- * it is drawn. Two rules hold both sides of that:
+ * Icons live in one place: `components/icons/` (Angular's `shared/icons/`), one component per
+ * icon, imported where it is drawn. Two rules hold both sides of that:
  * - `no-inline-svg` — outside that folder, an `<svg>` that draws a fixed picture is an
  *   icon in the wrong place. One drawn from data (a chart's bound `d`, a `v-for` of bars,
  *   a `<slot>`) is not an icon and stays.
  * - `icon-component` — inside it, a file is one `<svg>`, hidden from screen readers,
- *   with no fixed `id` to collide when it renders twice.
- * Both read a Vue template or React's JSX. Which files are which is the config's business:
- * `appStandards()` aims each rule.
+ *   with no fixed `id` to collide when it renders twice. An Angular icon is a component whose
+ *   selector is an attribute on `<svg>`, so the rule reads its `@Component` and, apart, the
+ *   inline template the processor hands it.
+ * They read a Vue template, React's JSX, or an Angular component and template. Which files are
+ * which is the config's business: `appStandards()` aims each rule.
  */
 import { AST_NODE_TYPES, type TSESLint, type TSESTree } from '@typescript-eslint/utils';
+
+import { isAngularTemplate } from './angular.ts';
+import { importsAngular, ngIconComponent, ngIconTemplate, type NgIconMessage, ngNoInlineSvg } from './icons-angular.ts';
 
 /** The few template nodes these rules read. vue-eslint-parser's own types are not a dependency here. */
 type VIdentifier = { name: string };
@@ -32,7 +37,7 @@ type TemplateServices = {
 
 type Jsx = TSESTree.JSXElement | TSESTree.JSXFragment;
 
-type IconMessage = 'oneSvg' | 'ariaHidden' | 'fixedId';
+type IconMessage = 'oneSvg' | 'ariaHidden' | NgIconMessage;
 
 /** What each message says to a Vue file and to a React one. */
 const WORDING = {
@@ -40,10 +45,12 @@ const WORDING = {
     jsx: { ext: 'tsx', data: 'a `{…}` value, a `.map()`, `children`', holder: 'a component returning' },
 };
 
+/** How Vue and React give one icon a unique `id` when a gradient or clip path needs one. */
+const UNIQUE_ID = { bind: 'Bind one from `useId()`' };
 /** Directives that only choose WHICH fixed drawing shows — they do not make it one drawn from data. */
 const CHOOSING = new Set(['if', 'else', 'else-if', 'show']);
 
-const noInlineSvg: TSESLint.RuleModule<'inlineIcon'> = {
+const noInlineSvg: TSESLint.RuleModule<'inlineIcon' | 'inlineIconAngular'> = {
     meta: {
         defaultOptions: [],
         type: 'suggestion',
@@ -52,9 +59,13 @@ const noInlineSvg: TSESLint.RuleModule<'inlineIcon'> = {
         messages: {
             inlineIcon:
                 'This `<svg>` draws a fixed picture, so it is an icon: move it to `components/icons/IconName.{{ext}}` and use `<IconName />` here. One icon drawn inline in two places is how they drift apart. An SVG drawn from data ({{data}}) stays inline.',
+            inlineIconAngular:
+                "This `<svg>` draws a fixed picture, so it is an icon: move it to `shared/icons/icon-name.ts` as a component with `selector: 'svg[appIconName]'`, and write `<svg appIconName></svg>` here. One icon drawn inline in two places is how they drift apart. An SVG drawn from data (a bound attribute, an interpolation, `@for`, `<ng-content>`) stays inline.",
         },
     },
     create(context): TSESLint.RuleListener {
+        const ng: unknown = context.sourceCode.parserServices;
+        if (isAngularTemplate(ng)) return ngNoInlineSvg(context, ng);
         const services = templateServices(context);
         if (services === null) {
             return {
@@ -84,10 +95,21 @@ const iconComponent: TSESLint.RuleModule<IconMessage> = {
             ariaHidden:
                 'An icon is decorative: give its `<svg>` `aria-hidden="true"`. Where an icon is the whole control, label the control (`<button aria-label="Close">`), not the drawing.',
             fixedId:
-                'A fixed `id` repeats every time this icon renders twice on one page, and the second `url(#…)` points at the first. Bind one from `useId()` if a gradient or clip path needs it.',
+                'A fixed `id` repeats every time this icon renders twice on one page, and the second `url(#…)` points at the first. {{bind}} if a gradient or clip path needs it.',
+            angularShape:
+                'An icon file is one `@Component` with its drawing in an inline `template`: an icon is a few lines of markup and no logic, so a separate `.html` would only scatter it.',
+            angularSelector:
+                "An icon's selector is an attribute on `<svg>`, `svg[appIconName]`, so it adds no wrapper element and the caller's `class` lands on the `<svg>` itself.",
+            hostAriaHidden:
+                "An icon is decorative: give its `host` `'aria-hidden': 'true'`. Where an icon is the whole control, label the control (`<button aria-label=\"Close\">`), not the drawing.",
+            svgPrefix:
+                "An icon's template holds only what it draws, each element with the `svg:` prefix (`<svg:path>`). The `<svg>` is the host the caller writes, so the template is not inside one of its own, and without the prefix Angular creates an HTML element, which draws nothing.",
         },
     },
     create(context): TSESLint.RuleListener {
+        const ng: unknown = context.sourceCode.parserServices;
+        if (isAngularTemplate(ng)) return ngIconTemplate(context, ng);
+        if (importsAngular(context.sourceCode.ast)) return ngIconComponent(context);
         const services = templateServices(context);
         if (services === null) return jsxIconComponent(context);
         return services.defineTemplateBodyVisitor({
@@ -107,7 +129,7 @@ const iconComponent: TSESLint.RuleModule<IconMessage> = {
 
                 const visit = (node: VElement): void => {
                     if (staticAttribute(node, 'id') !== undefined) {
-                        context.report({ loc: node.startTag.loc, messageId: 'fixedId' });
+                        context.report({ loc: node.startTag.loc, messageId: 'fixedId', data: UNIQUE_ID });
                     }
                     node.children.filter(isElement).forEach(visit);
                 };
@@ -151,7 +173,7 @@ function jsxIconComponent(context: Readonly<TSESLint.RuleContext<IconMessage, []
             }
             const visit = (node: Jsx): void => {
                 if (node.type === AST_NODE_TYPES.JSXElement && fixedValue(jsxAttribute(node, 'id')) !== undefined) {
-                    context.report({ loc: node.openingElement.loc, messageId: 'fixedId' });
+                    context.report({ loc: node.openingElement.loc, messageId: 'fixedId', data: UNIQUE_ID });
                 }
                 jsxChildren(node).forEach(visit);
             };

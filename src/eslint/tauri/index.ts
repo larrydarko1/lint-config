@@ -7,6 +7,7 @@
  * `no-restricted-syntax` blocks are re-exported individually below.
  */
 import { familyStandards, type FamilyStandards } from '../family.ts';
+import { angularTemplates } from '../framework-plugins.ts';
 import type { TauriLayout } from '../presets.ts';
 import { appStandards } from '../rules/app.ts';
 import { envStandards } from '../rules/env.ts';
@@ -47,13 +48,14 @@ export function tauriStandards(options: TauriStandardsOptions = {}): FamilyStand
         /** The webview's own code: what ships, and everything that runs in the webview. */
         const source = [`${layout.src}/**/*.{ts,tsx,vue}`];
         const vue = [`${layout.src}/**/*.vue`];
+        const templates = framework === 'angular' ? angularTemplates(source) : [];
         /** The only code that imports `@tauri-apps/*`. */
         const bridge = [`${layout.bridge}/**/*.ts`];
         const tests = [`${layout.tests}/**/*.{ts,tsx}`, 'vitest.setup.ts'];
         const testFiles = [...tests, '**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}'];
 
         return [
-            ...securityStandards({ code: source, vue, browser: source, tests: testFiles }, security),
+            ...securityStandards({ code: source, vue, templates, browser: source, tests: testFiles }, security),
             { files: source, ignores: bridge, rules: { 'larry/no-tauri-outside-bridge': 'error' } },
             // A rejection from Rust or a plugin is English that can name a path on the user's disk.
             { files: bridge, rules: { 'larry/no-caught-message-leak': 'error' } },
@@ -72,7 +74,7 @@ export function tauriStandards(options: TauriStandardsOptions = {}): FamilyStand
                       },
                       i18n,
                   )),
-            ...appStandards(framework, { vue, frontend: source }),
+            ...appStandards(framework, { vue, templates, frontend: source }),
             ...(framework === 'vue' ? htmlStandards({ vue, globalStylesheet: [] }, html) : []),
             ...refactoringStandards(
                 {

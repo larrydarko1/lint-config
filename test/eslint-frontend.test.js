@@ -1,8 +1,8 @@
 /**
  * `frontend` in larry.config.ts, as `larry()` reads it: the framework an app's frontend is
- * built with. What is worth testing is that a React app keeps every rule that is not Vue's
- * own, gets none that are, and that a value the family cannot take, or one ESLint cannot
- * read without running the file, fails the config instead of linting as Vue.
+ * built with. What is worth testing is that a React or Angular app keeps every rule that is
+ * not Vue's own, gets none that are, and that a value the family cannot take, or one ESLint
+ * cannot read without running the file, fails the config instead of linting as Vue.
  */
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -150,6 +150,118 @@ test('a hook called conditionally is reported once, by the React team’s plugin
     ]);
 });
 
+const ANGULAR_ROOT = rootWith("export default { frontend: 'angular' };\n");
+
+/** Each app family as an Angular app: a component, its template, and a component test. */
+const ANGULAR_APPS = [
+    ['electron', electronStandards, 'src/renderer/app/notes/note-list', 'tests/renderer/app/notes/note-list.test.ts'],
+    [
+        'fullstack',
+        fullstackStandards,
+        'frontend/src/app/notes/note-list',
+        'frontend/src/app/notes/__tests__/note-list.test.ts',
+    ],
+    ['spa', spaStandards, 'src/app/notes/note-list', 'src/app/notes/__tests__/note-list.test.ts'],
+    ['tauri', tauriStandards, 'src/app/notes/note-list', 'tests/app/notes/note-list.test.ts'],
+];
+
+const angularConfig = (preset, standards) => larry({ preset, rootDir: ANGULAR_ROOT, standards: standards() });
+const resolveAngular = (config, file) => resolve(config, file, ANGULAR_ROOT);
+const on = (rules, rule) => rules[rule]?.[0] === 2;
+
+test('an Angular app keeps the app rules, with the notification service in shared/', async () => {
+    for (const [preset, standards, component] of ANGULAR_APPS) {
+        const { rules } = await resolveAngular(angularConfig(preset, standards), `${component}.ts`);
+        for (const rule of ['larry/no-native-dialog', 'larry/catch-reports', 'larry/notify-translated']) {
+            assert.ok(on(rules, rule), `${preset} ${rule}`);
+        }
+        assert.deepEqual(rules['larry/notify-usage'], [2, { folder: 'shared' }], preset);
+    }
+});
+
+test('an Angular app gets angular-eslint on its code and its templates, and no Vue or React rule', async () => {
+    for (const [preset, standards, component, componentTest] of ANGULAR_APPS) {
+        const config = angularConfig(preset, standards);
+        const code = (await resolveAngular(config, `${component}.ts`)).rules;
+        for (const rule of [
+            '@angular-eslint/prefer-signals',
+            '@angular-eslint/prefer-on-push-component-change-detection',
+            '@angular-eslint/prefer-service-decorator',
+            'larry/angular-imports',
+        ]) {
+            assert.ok(on(code, rule), `${preset} ${rule}`);
+        }
+        const template = (await resolveAngular(config, `${component}.html`)).rules;
+        for (const rule of [
+            '@angular-eslint/template/prefer-control-flow',
+            '@angular-eslint/template/alt-text',
+            '@angular-eslint/template/button-has-type',
+            'larry/no-raw-text',
+            'larry/no-html-binding',
+            'larry/no-inline-svg',
+        ]) {
+            assert.ok(on(template, rule), `${preset} ${rule}`);
+        }
+        for (const file of [`${component}.ts`, `${component}.html`, componentTest]) {
+            const { rules } = await resolveAngular(config, file);
+            const foreign = Object.entries(rules)
+                .filter(([, [severity]]) => severity > 0)
+                .map(([rule]) => rule)
+                .filter((rule) => /^(?:vue|@intlify\/vue-i18n|a11y|react-hooks|@eslint-react)\//.test(rule));
+            assert.deepEqual(foreign, [], `${preset} ${file}`);
+        }
+    }
+});
+
+test("an Angular app's index.html is the page it boots in, not a template ESLint reads", async () => {
+    const eslint = new ESLint({
+        overrideConfigFile: true,
+        baseConfig: angularConfig('spa', spaStandards),
+        cwd: ANGULAR_ROOT,
+    });
+    assert.equal(await eslint.isPathIgnored(`${ANGULAR_ROOT}/src/index.html`), true);
+    assert.equal(await eslint.isPathIgnored(`${ANGULAR_ROOT}/src/app/app.html`), false);
+});
+
+test("a component's inline template is linted as a template, through angular-eslint's processor", async () => {
+    const root = rootWith("export default { frontend: 'angular' };\n");
+    mkdirSync(path.join(root, 'src/app'), { recursive: true });
+    writeFileSync(
+        path.join(root, 'tsconfig.json'),
+        JSON.stringify({ compilerOptions: { strict: true }, include: ['src'] }),
+    );
+    writeFileSync(
+        path.join(root, 'src/app/banner.ts'),
+        [
+            "import { ChangeDetectionStrategy, Component, input } from '@angular/core';",
+            '',
+            '@Component({',
+            "    selector: 'app-banner',",
+            '    changeDetection: ChangeDetectionStrategy.OnPush,',
+            '    template: `<div *ngIf="html()" [innerHTML]="html()"></div><p>Welcome back</p>`,',
+            '})',
+            'export class Banner {',
+            '    readonly html = input<string>();',
+            '}',
+            '',
+        ].join('\n'),
+    );
+    const eslint = new ESLint({
+        overrideConfigFile: true,
+        baseConfig: larry({ preset: 'spa', rootDir: root, standards: spaStandards() }),
+        cwd: root,
+    });
+    const [result] = await eslint.lintFiles(['src/app/banner.ts']);
+    const found = result.messages.map(({ line, ruleId }) => `${line} ${ruleId}`);
+    for (const expected of [
+        '6 @angular-eslint/template/prefer-control-flow',
+        '6 larry/no-html-binding',
+        '6 larry/no-raw-text',
+    ]) {
+        assert.ok(found.includes(expected), `${expected} in ${found.join(', ')}`);
+    }
+});
+
 test('a Vue app is the default, and keeps its notification module among its composables', async () => {
     const config = larry({ preset: 'spa', rootDir: ROOT, standards: spaStandards() });
     const { rules } = await resolve(config, 'src/composables/useFeed.ts');
@@ -164,7 +276,7 @@ test('a frontend is refused where the family has none, or the framework is unkno
         /^Error: larry\.config\.ts: frontend is for a family that ships one: .* A api project has none/,
     );
     const svelte = rootWith("export default { frontend: 'svelte' };\n");
-    assert.throws(() => larry({ preset: 'spa', rootDir: svelte }), /'vue' or 'react', not "svelte"/);
+    assert.throws(() => larry({ preset: 'spa', rootDir: svelte }), /'vue', 'react' or 'angular', not "svelte"/);
     assert.throws(() => larry({ preset: 'spa', rootDir: REACT_ROOT, vue: true }), /a React app has none/);
 });
 

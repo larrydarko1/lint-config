@@ -181,8 +181,8 @@ support only for packages the project lists itself, and a project using this pac
 of them. Without the helper, knip reports every config file above as unused. `knip()` turns that
 support back on and tells knip which CLIs are installed. It also makes `larry.config.ts` an entry
 point, since nothing imports it: `larry check` loads it by path. A React app's `i18next.config.ts`
-is one too, for the same reason: i18next-cli loads it, and knip has no plugin for it yet. It is an
-entry of the workspace that holds it, so a full-stack app's `frontend/i18next.config.ts` belongs to
+and an Angular app's `transloco.config.ts` are entries too, for the same reason: their CLIs load
+them, and knip has no plugin for either yet. Each is an entry of the workspace that holds it, so a full-stack app's `frontend/i18next.config.ts` belongs to
 `frontend`. When your config names no `entry`, knip's default entries are kept alongside it. Options
 you pass win.
 
@@ -257,8 +257,9 @@ standards functions with a frontend accept the same options: `security.vHtmlAllo
 
 **HTML sinks fail in the code that runs in a page.** `larry/no-unsanitized-html` checks every value
 handed to `innerHTML`, `outerHTML`, `srcdoc`, `insertAdjacentHTML`, `document.write`,
-`createContextualFragment` or `setHTMLUnsafe`, and the `__html` given to React's
-`dangerouslySetInnerHTML`. A literal passes, and so does a call to `escapeHtml`
+`createContextualFragment` or `setHTMLUnsafe`, the `__html` given to React's
+`dangerouslySetInnerHTML`, and the value given to Angular's `DomSanitizer.bypassSecurityTrust*`,
+which turns Angular's sanitizer off for it. A literal passes, and so does a call to `escapeHtml`
 or `DOMPurify.sanitize`. A template literal, a `+`, a `?:` or a `||` passes when every piece of it
 does, and a `const` passes when what it holds does: after `const icon = '<svg>…</svg>'`,
 `el.innerHTML = icon` passes. Anything else fails, so a value from outside never reaches the HTML
@@ -273,6 +274,10 @@ The rule checks `import()` too, since the page runs the module it loads: its pat
 rule covers the Electron renderer, `src/` in the SPA and Tauri families, the full-stack frontend and
 base's `browser` paths. Tests are left out, since they never ship, and so is Node code, where
 `import()` of a computed path is how a tool loads a plugin.
+
+An Angular template binds no `[innerHTML]` or `[outerHTML]` (`larry/no-html-binding`), as a Vue
+template has no `v-html`. Angular sanitizes the value, but what is left is still markup the project
+did not write. The templates `security.vHtmlAllowed` names may.
 
 **A RegExp is built from a pattern the project wrote, or from escaped text.**
 `larry/no-unescaped-regexp` checks the pattern handed to every `new RegExp(…)` and `RegExp(…)`,
@@ -362,8 +367,9 @@ bans (crypto, a store library) and the relative-path ban refuse a type import to
 
 The backend gates take their paths as options rather than assuming the workspace folders. Two of
 them also check the frontend in a full-stack repository: `error-handling/fullstack` the interceptor
-that translates codes, through vue-i18n or i18next, and `ws-standards` the one socket client and
-its listeners' teardown (`onScopeDispose` in Vue, the cleanup a `useEffect` returns in React). An
+that translates codes, through vue-i18n, i18next or Transloco, and `ws-standards` the one socket
+client and its listeners' teardown (`onScopeDispose` in Vue, the cleanup a `useEffect` returns in
+React, `DestroyRef.onDestroy` or `ngOnDestroy` in Angular). An
 api project skips both halves, since its clients live in their own repositories, and names no
 `client` for `ws-standards`.
 
@@ -536,10 +542,13 @@ whole-file exception at the very top.
 - `larry/no-inline-svg` — an `<svg>` that draws a fixed picture belongs in `components/icons/`; one drawn from
   data (a binding, a `v-for`, an interpolation, a `<slot>`; in JSX a computed value, a `.map()`, `children`) stays
   inline. Choosing between fixed drawings (`v-if`, `{open && <path … />}`) does not make it data. On every
-  component, `.vue` or `.tsx`, in every family.
+  component, `.vue` or `.tsx`, in every family. In Angular the folder is `shared/icons/`, and the rule reads
+  every template, inline ones included; there, an `@for`, an `<ng-content>` or a bound attribute is data.
 - `larry/icon-component` — a file in `components/icons/` is one root `<svg>`, `aria-hidden="true"`, with no
-  static `id`: a Vue template holding it, or a React component returning it. `duplication` adds the cross-file
-  half: no two icon files draw the same picture.
+  static `id`: a Vue template holding it, or a React component returning it. An Angular icon in `shared/icons/`
+  is a component whose host is the `<svg>`: `selector: 'svg[appIconName]'`, `aria-hidden` in its `host`, and a
+  template of `svg:` elements only. `duplication` adds the cross-file half: no two icon files draw the same
+  picture.
 - `larry/no-native-dialog` — no `alert()`, `confirm()` or `prompt()`, bare or through `window`, `globalThis` or
   `self`. They freeze the window and ignore the app's theme, and Electron does not implement `prompt()`. The
   user is told through the app's notification function, and asked through its own dialog. A binding the module
@@ -548,20 +557,26 @@ whole-file exception at the very top.
 - `larry/notify-usage` — `notify` and `useNotifications` are imported from `@/composables/ui/useNotifications`
   (under any `@/` prefix, so `@/renderer/…` too), and `notify` is called as `notify.error` or `notify.dismiss`,
   nothing else. A module of that name anywhere else is refused, so a notifications feature (an inbox) takes a name
-  of its own. A `notify` the file declares, or imports from another module, is not the app's and passes. On
-  everything that runs in the Vue app, in every family.
-- `larry/notify-translated` — `notify.error`'s message is a call of vue-i18n's `t`, under whatever local name:
-  destructured from `useI18n()` or `i18n.global`, read off as `i18n.global.t`, or imported. A function the file
+  of its own. A `notify` the file declares, or imports from another module, is not the app's and passes. In
+  Angular, `notify` is the `Notifications` service from `@/app/shared/ui/notifications`, as `inject` gives it;
+  the center's own component may call the rest. On everything that runs in the app, in every family.
+- `larry/notify-translated` — `notify.error`'s message is a call of vue-i18n's or i18next's `t`, or Transloco's
+  `translate`, under whatever local name: destructured from `useI18n()` or `i18n.global`, read off as
+  `i18n.global.t`, imported, or called on a field (`this.transloco.translate(…)`). A function the file
   writes itself is not one. On with the i18n rules, so `i18n: false` turns it off; not in unit tests.
 - `larry/notification-center` — `App.vue` mounts `<NotificationCenter>`, and no other component does, once, outside
   every `v-if`, `v-else`, `v-show` and `v-for`, so a failure can appear on every screen. An `App.vue` without one
   fails: an app with nowhere to show a failure ends up only logging it. It reads the tag, not what the component
-  does; `dead-code` fails a notification module that nothing renders.
+  does; `dead-code` fails a notification module that nothing renders. In Angular, `app.html` renders
+  `<app-notification-center>`, once, outside every `@if`, `@for`, `@switch`, `@defer`, `<ng-template>` and
+  structural directive.
 - `larry/catch-reports` — a `catch`, a `.catch(fn)` or `.then(onDone, fn)` shows the failure or passes it on.
   Shown: a `notify` call, a write to a ref or a field (`error.value = …`), a React state setter (`setError(…)` from
-  `useState`, or a reducer's `dispatch`), an `emit` from `defineEmits`. Passed on:
+  `useState`, or a reducer's `dispatch`), `set` or `update` on an Angular component's signal
+  (`this.error.set(…)`), an `emit` from `defineEmits`. Passed on:
   a `throw` that leaves the function, a returned value, a call of one of the function's parameters (`reject`), a
-  push into a list declared outside the catch. It follows a call into a function declared in the same file, where
+  push into a list declared outside the catch. It follows a call into a function declared in the same file, or a
+  method of the same class called through `this`, where
   only a `notify`, an `emit`, an escaping `throw` or a write of a translated message counts, and not the helper's
   own catch blocks. A log call alone is neither. Where dropping a failure is safe, say why on the line above the
   `catch`: `// eslint-disable-next-line larry/catch-reports -- the theme is already applied locally`. It does not
@@ -571,7 +586,15 @@ whole-file exception at the very top.
   an `if (r.success)` that always returns. A success test with neither drops the failure, and fails. It reads a
   result that is awaited or passed in as a parameter, not a schema's `safeParse`, and only through an identifier
   (`r.success`, not `state.r.success` or a destructured `success`); a ternary or `&&` on it is not read. On
-  everything that runs in the browser app, Vue or React, in every family, outside unit tests.
+  everything that runs in the browser app, Vue, React or Angular, in every family, outside unit tests.
+- `larry/no-raw-text` — an Angular template writes no copy: text, and the attributes a person reads or hears
+  (`alt`, `title`, `placeholder`, `aria-label`…), come from the locale files through Transloco. Numbers,
+  punctuation and symbols pass, and so does what `i18n.ignoreText` lists, such as the app's name. Vue has
+  `@intlify/vue-i18n/no-raw-text` for this, and React has i18next-cli's `lint`. On with the i18n rules.
+- `larry/angular-imports` — none of the Angular APIs the standard replaced: `@Injectable` (a service is
+  `@Service()`), `NgModule`, `provideZoneChangeDetection` and zone.js (the app is zoneless), `@angular/forms`
+  (Signal Forms, from `@angular/forms/signals`), and `HttpTestingController` (tests answer HTTP with MSW). On an
+  Angular app's code.
 - `larry/no-tauri-outside-bridge` — `@tauri-apps/*` is imported in `src/bridge/` and nowhere else, types
   included, and nothing else reads `window.__TAURI__` or `__TAURI_INTERNALS__`, or tests for them with `in`. A local
   module whose path merely contains `tauri` passes. On the Tauri webview outside its bridge.
@@ -645,20 +668,20 @@ their messages.
 default taken from inside this package would point at the package, and every type-aware rule would
 quietly find no tsconfig.
 
-| Option             | Default      | What it is for                                                                                                                     |
-| ------------------ | ------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `preset`           | —            | `'api'`, `'base'`, `'electron'`, `'fullstack'`, `'library'`, `'spa'`, `'tauri'` or `'vs-extension'`                                |
-| `rootDir`          | —            | the project root; **required**                                                                                                     |
-| `workspaces`       | the four     | full-stack only: which workspace plays which role                                                                                  |
-| `layout`           | the family's | every family but full-stack and base: where each role lives                                                                        |
-| `paths`            | the preset's | override `source`, `tests`, `browser`, `node`, `ignores`, …; for `base`, **required**                                              |
-| `vue`              | `true`       | load the Vue plugin and parse `.vue` files; `false` for React, for base unless it names Vue, and for the families with no frontend |
-| `importExtensions` | `false`      | enforce import specifiers; `{ nodeRun }` for folders Node runs directly                                                            |
-| `testProject`      | none         | a dedicated tsconfig for tests, such as `./tsconfig.test.json`                                                                     |
-| `testRules`        | `{}`         | extra relaxations for tests                                                                                                        |
-| `rules`            | `{}`         | extra rules on typed source                                                                                                        |
-| `standards`        | `[]`         | the family's standards blocks                                                                                                      |
-| `overrides`        | `[]`         | the project's own blocks, appended last before Prettier                                                                            |
+| Option             | Default      | What it is for                                                                                                                                 |
+| ------------------ | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `preset`           | —            | `'api'`, `'base'`, `'electron'`, `'fullstack'`, `'library'`, `'spa'`, `'tauri'` or `'vs-extension'`                                            |
+| `rootDir`          | —            | the project root; **required**                                                                                                                 |
+| `workspaces`       | the four     | full-stack only: which workspace plays which role                                                                                              |
+| `layout`           | the family's | every family but full-stack and base: where each role lives                                                                                    |
+| `paths`            | the preset's | override `source`, `tests`, `browser`, `node`, `ignores`, …; for `base`, **required**                                                          |
+| `vue`              | `true`       | load the Vue plugin and parse `.vue` files; `false` for React and Angular, for base unless it names Vue, and for the families with no frontend |
+| `importExtensions` | `false`      | enforce import specifiers; `{ nodeRun }` for folders Node runs directly                                                                        |
+| `testProject`      | none         | a dedicated tsconfig for tests, such as `./tsconfig.test.json`                                                                                 |
+| `testRules`        | `{}`         | extra relaxations for tests                                                                                                                    |
+| `rules`            | `{}`         | extra rules on typed source                                                                                                                    |
+| `standards`        | `[]`         | the family's standards blocks                                                                                                                  |
+| `overrides`        | `[]`         | the project's own blocks, appended last before Prettier                                                                                        |
 
 **The framework comes from `larry.config.ts`**, where `larry check` reads it too (see
 [Frontend](#frontend)), so a project names it once. ESLint builds its config without running
@@ -680,6 +703,18 @@ because `larry/no-unsanitized-html` decides, and `no-unstable-context-value` bec
 hand-written `useMemo` the compiler replaces. A React SPA has been linted with it, and so have
 trial React frontends in the electron, fullstack and tauri families, but no real project of those
 families uses React yet.
+
+**`frontend: 'angular'`** keeps the same shared rules, with `notify` from the `Notifications`
+service in `@/app/shared/ui/notifications` and icons in `shared/icons/`, and adds
+[angular-eslint](https://github.com/angular-eslint/angular-eslint)'s rules on the code and on the
+templates, every one an error. Its processor hands ESLint each component's inline `template` as
+the `.html` file it would otherwise be, so an inline template is held to the same rules.
+`index.html` is the page the app boots in, not a template, so ESLint skips it and `html-standards`
+reads it. The template rules ask for the built-in control flow (`@if`, `@for`) over `*ngIf` and
+`*ngFor`, `[class.x]` over `ngClass`, a `track` on every `@for`, `alt` text, button types and the
+rest of its accessibility set. The package's own Angular rules are `larry/no-raw-text`,
+`larry/no-html-binding` and `larry/angular-imports`, above. An Angular SPA has been linted with it;
+no real project uses Angular yet.
 
 Order matters. In flat config the last matching block wins, and a block with no `files` matches
 everything. That is why the catch-all block comes first and the test relaxations come after the
@@ -718,8 +753,9 @@ some projects follow and others do not.
 | `bodyMaxLineLength` | `400`    | longest allowed body line                                            |
 | `rules`             | `{}`     | extra commitlint rules, merged last                                  |
 
-**lint-staged.** It runs Prettier, `eslint --fix`, then Prettier again on staged `.ts`, `.tsx`
-and `.vue` files, and Prettier on `.scss`, `.json` and `.md` files. ESLint runs on Prettier's
+**lint-staged.** It runs Prettier, `eslint --fix`, then Prettier again on staged `.ts`, `.tsx`,
+`.vue` and `.html` files, and Prettier on `.scss`, `.json` and `.md` files. An `.html` file no
+ESLint config reads, such as `index.html`, is skipped without a warning. ESLint runs on Prettier's
 layout because the brace rule measures the line Prettier laid out, so with ESLint first a commit
 could pass the hook and fail CI. Pass `stylelint: true` to also run Stylelint on `.scss` and `.vue`
 files, and `tasks` to add more glob → command entries.
@@ -811,13 +847,13 @@ its source roots, its services, and exceptions it has approved, each with a stat
 | `declaration-order`        | all                      | the order of imports, types, constants and functions; Rust items and `use`s        |
 | `duplication`              | all                      | copy-paste ceilings and a clone-size cap (jscpd); no icon drawn twice              |
 | `html-standards`           | all with a UI            | `index.html`: shell, CSP, entry module, remote resources, reduced motion           |
-| `i18n`                     | all with a UI            | locale files agree; the setup's options; i18next-cli in `ci:check` for React       |
+| `i18n`                     | all with a UI            | locale files agree; the setup's options; the key checker in `ci:check`             |
 | `licenses`                 | all                      | every production dependency's licence suits an `open` or `closed` app              |
 | `overrides`                | all                      | every npm override has a reason and a review date, and still changes something     |
 | `package-json`             | all                      | manifest fields, version scheme, ranges, one Node major, the toolchain rule below  |
 | `pipeline`                 | all                      | every gate runs in CI; timeouts, permissions, SHA-pinned actions, …                |
 | `refactoring`              | all                      | no deferral markers; no todo.md or Claude Code config committed; its local layout  |
-| `scss-standards`           | all with a UI            | the entry, Vite injection, theme parity, self-hosted fonts                         |
+| `scss-standards`           | all with a UI            | the entry, how the tokens reach components, theme parity, self-hosted fonts        |
 | `secrets`                  | all                      | no keys, tokens, env files or keystores in anything git would commit               |
 | `testing`                  | all but base and library | suite layout, `.only`/`.skip`, coverage ratchet, E2E server-error wiring           |
 | `tsconfigs`                | all                      | compiler flags stay at the standard; one ES year; Vite builds at the browser floor |
@@ -1170,9 +1206,22 @@ The families that ship a frontend take it: `electron`, `fullstack`, `spa` and `t
 `base` project with code in a browser, with no default: it names the framework, and React's rules
 then cover what its `paths.browser` lists (`larry()` fails a React one that lists nothing there).
 On any other family it is a type error in the editor, and `larry check` refuses it, as it refuses a
-framework other than `'vue'` or `'react'`. `larry init` writes `frontend: 'react'`
-when package.json depends on `react` (a full-stack app's, or its frontend workspace's), and points
-`duplication` at `.tsx` rather than `.vue`.
+framework other than `'vue'`, `'react'` or `'angular'`. `larry init` writes `frontend: 'react'`
+when package.json depends on `react` (a full-stack app's, or its frontend workspace's), and
+`frontend: 'angular'` when it depends on `@angular/core`, and points `duplication` at `.tsx`, or at
+Angular's `.html` templates as jscpd's `markup`, rather than `.vue`.
+
+**An Angular app keeps in angular.json what a Vite app keeps in its Vite config and `main.ts`**,
+and the gates read it there, from the nearest angular.json above the folder they are given.
+`html-standards` takes the entry module from the build target's `browser`, wants no `<script>` in
+`index.html` (the builder adds it), and asks for `<app-root>` where `appMount` asks a Vue or React
+app for `<div id="app">`. `scss-standards` wants the build target's `styles` to list the entry
+stylesheet alone, `stylePreprocessorOptions.includePaths` to hold the styles folder, and each
+component stylesheet to load `variables` and nothing else, since Angular compiles each on its own
+and anything a module emits would ship once per component; `viteConfigs` is `[]`. `testing` takes
+`config: 'angular.json'` and reads the `test` target of `@angular/build:unit-test`, which runs
+Vitest: `coverageThresholds`, `coverageExclude`, `coverageReporters`, the DOM from `browsers` or
+the `runnerConfig`, and the summary under `coverage/<project>/`.
 
 **`i18n` reads the library the framework uses.** A Vue app's is vue-i18n: the gate holds the
 locale file names, the plurals, placeholders and arrays, and `createI18n`'s options. A React app's
@@ -1217,6 +1266,38 @@ In a full-stack app the script is the frontend's, and the root's `ci:check` runs
 nothing. `lint` fails on text written into a component rather than through `t()`, and, with
 `checkTranslationPlaceholders: 'error'`, on a translation whose `{{placeholders}}` differ from the
 first locale's. On its default, `'warn'`, that one prints and passes.
+
+An Angular app's is [Transloco](https://jsverse.gitbook.io/transloco), with
+`@jsverse/transloco-messageformat` for plurals. The gate holds what it holds for Vue, with ICU
+messages in place of `|` segments: each message parses, has an `other`, and uses only the plural
+forms its language has; each translation uses the same `{{name}}` placeholders and ICU arguments as
+the first locale's. It holds `provideTransloco`'s options too: `availableLangs`, `fallbackLang`,
+`missingHandler: { useFallbackTranslation: true }` (without it a single missing key shows the key,
+not the fallback language's text) and `reRenderOnLangChange: true`. Its keys are checked by
+[transloco-keys-manager](https://github.com/jsverse/transloco-keys-manager), whose config is a
+`transloco.config.ts` (or `.js`, `.mjs`, `.cjs`, `.json`) beside the app's package.json:
+
+```ts
+import type { TranslocoGlobalConfig } from '@jsverse/transloco-utils';
+
+const config: TranslocoGlobalConfig = {
+    rootTranslationsPath: 'src/i18n/locales/',
+    langs: ['en', 'it'],
+    keysManager: { input: ['src/app'], unflat: true, sort: false },
+};
+
+export default config;
+```
+
+and its `find` in `ci:check`, with `--emit-error-on-extra-keys` so a key no code uses fails too:
+
+```json
+"i18n:check": "transloco-keys-manager find --emit-error-on-extra-keys",
+"ci:check": "npm run lint && npm run i18n:check && …"
+```
+
+A key the code builds rather than writes, such as an error code the API sends, is listed for it in
+a comment: `/** t(errors.NOT_FOUND, errors.VALIDATION_FAILED) */`.
 
 ## Response schemas
 

@@ -1,9 +1,11 @@
 /**
  * `larry/no-unsanitized-html`, run through ESLint's RuleTester. The values it follows are the
  * ones apps really hand a sink: an SVG icon kept in a `const`, a `?:` between two of them, a
- * template built from escaped pieces. Where it is switched on is in eslint-standards.test.js.
+ * template built from escaped pieces. Then `larry/no-html-binding` on Angular templates. Where
+ * each is switched on is in eslint-standards.test.js.
  */
 import { describe, it } from 'node:test';
+import * as templateParser from '@angular-eslint/template-parser';
 import { RuleTester } from 'eslint';
 import ts from 'typescript-eslint';
 
@@ -151,5 +153,56 @@ jsxTester.run('no-unsanitized-html, React', htmlSinkRules['no-unsanitized-html']
             errors: [react('text')],
         },
         { code: "createElement('div', { 'dangerouslySetInnerHTML': { __html: text } });", errors: [react('text')] },
+    ],
+});
+
+/** The problem for `text` handed to `sink`, which turns Angular's sanitizer off. */
+const bypass = (text, sink = 'bypassSecurityTrustHtml') => ({ messageId: 'angular', data: { text, sink } });
+
+tester.run('no-unsanitized-html, Angular', htmlSinkRules['no-unsanitized-html'], {
+    valid: [
+        "this.sanitizer.bypassSecurityTrustHtml('<svg/>');",
+        'sanitizer.bypassSecurityTrustHtml(DOMPurify.sanitize(note.body));',
+        "const ICON = '<b>x</b>';\nsanitizer.bypassSecurityTrustResourceUrl(ICON);",
+        {
+            code: 'sanitizer.bypassSecurityTrustHtml(renderMarkdown(text));',
+            options: [{ sanitizers: ['renderMarkdown'] }],
+        },
+        // Another method of that name stem is not the sanitizer's.
+        'sanitizer.bypassSecurityTrustEverything(text);',
+    ],
+    invalid: [
+        { code: 'this.sanitizer.bypassSecurityTrustHtml(note.body);', errors: [bypass('note.body')] },
+        {
+            code: 'sanitizer.bypassSecurityTrustUrl(`javascript:${code}`);',
+            errors: [bypass('code', 'bypassSecurityTrustUrl')],
+        },
+        { code: 'sanitizer.bypassSecurityTrustStyle(css);', errors: [bypass('css', 'bypassSecurityTrustStyle')] },
+        { code: 'sanitizer.bypassSecurityTrustScript(src);', errors: [bypass('src', 'bypassSecurityTrustScript')] },
+        {
+            code: 'sanitizer.bypassSecurityTrustResourceUrl(url);',
+            errors: [bypass('url', 'bypassSecurityTrustResourceUrl')],
+        },
+    ],
+});
+
+const templateTester = new RuleTester({ languageOptions: { parser: templateParser } });
+
+templateTester.run('no-html-binding', htmlSinkRules['no-html-binding'], {
+    valid: [
+        { code: '<p>{{ note.body }}</p>', filename: 'note.html' },
+        { code: '<p [textContent]="note.body" [title]="note.title"></p>', filename: 'note.html' },
+    ],
+    invalid: [
+        {
+            code: '<div [innerHTML]="note.body"></div>',
+            filename: 'note.html',
+            errors: [{ messageId: 'binding', data: { name: 'innerHTML', interpolation: '{{ value }}' } }],
+        },
+        {
+            code: '@if (open) { <div [outerHTML]="html"></div> }',
+            filename: 'note.html',
+            errors: [{ messageId: 'binding', data: { name: 'outerHTML', interpolation: '{{ value }}' } }],
+        },
     ],
 });

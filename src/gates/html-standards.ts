@@ -3,7 +3,8 @@
  * ––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––
  *   1. The head tags this kind of document owes (`head` picks keys from HEAD_CHECKS),
  *      plus the zoom ban.
- *   2. The entry module resolves.
+ *   2. The entry module resolves: the shell's `<script type="module">`, or in an Angular
+ *      app, which writes no script into it, angular.json's `browser`.
  *   3. A meta-tag CSP, where `csp` is set: a renderer over `file://` has no server
  *      to send the header.
  *   4. No remote subresources: only `<link>` rels that fetch count.
@@ -14,6 +15,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import type { Frontend } from '../eslint/frontend.ts';
+import { angularTargets, findAngularJson } from './lib/angular-workspace.ts';
+import { stringAt } from './lib/json.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, plural, type GateFailure } from './lib/report.ts';
 
@@ -21,6 +25,8 @@ export type HtmlStandardsOptions = {
     root?: string;
     /** The document shell, relative to the repo root. */
     indexHtml: string;
+    /** The app's framework, from larry.config.ts: Angular mounts on `<app-root>` and names its entry in angular.json. */
+    frontend: Frontend;
     /** The stylesheet that owns the global reduced-motion override. Omit to skip that check. */
     baseScss?: string;
     /** The head requirements this document owes. */
@@ -68,7 +74,7 @@ type HtmlStandardsInspection = {
 };
 
 /** A matcher per head requirement. A project passes the keys it owes. */
-export const HEAD_CHECKS: Record<HeadRequirement, HeadCheck> = {
+export const HEAD_CHECKS: Record<HeadRequirement | 'ngAppMount', HeadCheck> = {
     lang: {
         what: '<html lang="…">',
         re: /<html[^>]+\blang="[a-z]{2}[^"]*"/i,
@@ -83,6 +89,11 @@ export const HEAD_CHECKS: Record<HeadRequirement, HeadCheck> = {
         what: '<div id="app">',
         re: /<div[^>]+id="app"/i,
         why: 'The element the entry module mounts the app on: `.mount("#app")` in Vue, `createRoot(document.getElementById("app"))` in React. Rename it and the page stays blank.',
+    },
+    ngAppMount: {
+        what: '<app-root>',
+        re: /<app-root[\s>]/i,
+        why: "The element Angular bootstraps the root component into: the `App` component's `selector`. Rename it and the page stays blank.",
     },
     viewport: {
         what: '<meta name="viewport">',
@@ -204,7 +215,8 @@ export function entryPath(src: string, indexHtml: string): string {
 
 /** Every problem in one document shell, without printing anything. */
 export function inspectHtmlStandards(input: HtmlStandardsInput): HtmlStandardsInspection {
-    const { root, indexHtml, baseScss, require: required = [], csp = false, placeholderOrigin } = input;
+    const { root, indexHtml, frontend, baseScss, require: required = [], csp = false, placeholderOrigin } = input;
+    const angular = frontend === 'angular';
 
     const { problems, fail } = collectFailures();
     const warnings: string[] = [];
@@ -214,7 +226,7 @@ export function inspectHtmlStandards(input: HtmlStandardsInput): HtmlStandardsIn
     for (const key of required) {
         // A plain-JS config can name a key the type would refuse.
         if (!Object.hasOwn(HEAD_CHECKS, key)) throw new Error(`Unknown head requirement '${key}'.`);
-        const { what, re, why, value } = HEAD_CHECKS[key];
+        const { what, re, why, value } = HEAD_CHECKS[angular && key === 'appMount' ? 'ngAppMount' : key];
         if (re.test(html)) continue;
         // A tag that is there with the wrong value is not missing, and saying so sends the reader looking for it.
         if (value?.tag.test(html) === true) fail(indexHtml, `has ${what}, but ${value.wrong}`, why);
@@ -232,7 +244,11 @@ export function inspectHtmlStandards(input: HtmlStandardsInput): HtmlStandardsIn
 
     // ── 2. The entry module resolves ────────────────────────────────────────
     const src = /<script[^>]+type="module"[^>]+src="([^"]+)"/.exec(html)?.[1];
-    if (src === undefined) {
+    if (angular) {
+        for (const problem of angularEntryProblems(root, indexHtml, html)) {
+            fail(problem.file, problem.what, problem.why);
+        }
+    } else if (src === undefined) {
         fail(
             indexHtml,
             'has no `<script type="module" src="…">`',
@@ -362,4 +378,49 @@ export function checkHtmlStandards(options: HtmlStandardsOptions): void {
     if (report.count === 0) {
         for (const warning of warnings) console.warn(`\n⚠ ${warning}`);
     }
+}
+
+/**
+ * Rule 2 for an Angular app: the shell holds no `<script>`, since the builder adds the entry it
+ * names in angular.json, and that entry exists. The angular.json is the nearest at or above the shell.
+ */
+function angularEntryProblems(root: string, indexHtml: string, html: string): GateFailure[] {
+    const problems: GateFailure[] = [];
+    if (/<script\b/i.test(html)) {
+        problems.push({
+            file: indexHtml,
+            what: 'has a `<script>`',
+            why: "Angular's builder adds the entry module it builds from angular.json's `browser`. A script written into the shell is loaded outside the build: never bundled, never type-checked, and refused by a `script-src 'self'` that names no hash for it.",
+        });
+    }
+    const manifest = findAngularJson(root, path.posix.dirname(indexHtml));
+    if (manifest === undefined) {
+        return [
+            ...problems,
+            {
+                file: indexHtml,
+                what: 'has no angular.json above it',
+                why: 'It names the entry module the builder adds to this page.',
+            },
+        ];
+    }
+    const entries = angularTargets(root, manifest, 'build').flatMap(({ dir, options }) => {
+        const browser = stringAt(options, 'browser');
+        return browser === undefined ? [] : [path.posix.join(dir, browser)];
+    });
+    if (entries.length === 0) {
+        problems.push({
+            file: manifest,
+            what: 'names no `browser` entry in a build target',
+            why: 'It is the single entry the builder builds the graph from. Without it the built page loads nothing.',
+        });
+    }
+    for (const entry of entries.filter((rel) => !fs.existsSync(path.join(root, rel)))) {
+        problems.push({
+            file: manifest,
+            what: `entry \`${entry}\` does not exist`,
+            why: 'Nothing typechecks this path. Point `browser` at the real entry module.',
+        });
+    }
+    return problems;
 }

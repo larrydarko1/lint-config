@@ -23,7 +23,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { inspectCoverageConfig, type CoverageThresholds } from './lib/coverage-config.ts';
+import { defaultCoverageSummary, inspectCoverageConfig, type CoverageThresholds } from './lib/coverage-config.ts';
 import {
     e2eSummary,
     inspectE2eLayout,
@@ -37,6 +37,7 @@ import { inspectMockServers, replacedClient } from './lib/mock-server.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, plural, type GateFailure } from './lib/report.ts';
 import { stripComments } from './lib/strip-comments.ts';
+import { configuredEnvironment, type DomEnvironment } from './lib/test-environment.ts';
 
 export { replacedClient } from './lib/mock-server.ts';
 
@@ -56,6 +57,7 @@ export type TestingOptions = {
     thresholds?: CoverageThresholds;
     /** Every path the coverage config may exclude, mapped to why it is not a coverage gap. */
     excludes?: Record<string, string>;
+    /** The `json-summary` report, repo-relative. Defaults to where the reporter writes it. */
     coverageSummary?: string;
     domEnvironment?: DomEnvironment;
     /** Sites reading a component through `wrapper.vm`, as a ratchet. Raise it with a reason. */
@@ -81,15 +83,6 @@ type TestLayout =
           /** The `src/` directories it mirrors one-for-one. Omit to allow any. */
           areas?: string[];
       };
-
-type DomEnvironment = {
-    /** The environment the standard names, e.g. `jsdom`. */
-    name: string;
-    /** The config that sets it. */
-    config: string;
-    /** A named Vitest project inside that config, where the config has more than one. */
-    project?: string;
-};
 
 type TestingInput = TestingOptions & { root: string };
 
@@ -182,7 +175,7 @@ export function inspectTesting(input: TestingInput): TestingInspection {
         e2e = false,
         thresholds = { statements: 80, branches: 80, functions: 80, lines: 80 },
         excludes = {},
-        coverageSummary = 'coverage/coverage-summary.json',
+        coverageSummary: summaryOption,
         domEnvironment,
         vmBaseline = 0,
         serverErrors,
@@ -191,6 +184,7 @@ export function inspectTesting(input: TestingInput): TestingInspection {
 
     const { problems, fail } = collectFailures();
     const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8');
+    const coverageSummary = summaryOption ?? defaultCoverageSummary(config, read);
     const exists = (rel: string): boolean => fs.existsSync(path.join(root, rel));
 
     const files = repoFiles(root);
@@ -357,10 +351,7 @@ export function inspectTesting(input: TestingInput): TestingInspection {
     // ── 9. The DOM environment named by the standard ────────────────────────
     if (domEnvironment !== undefined) {
         const { name, config: envConfig, project } = domEnvironment;
-        const envSrc = read(envConfig);
-        // Works for a named project's block and for a single-project config alike.
-        const projectBlock = project === undefined ? '' : `name:\\s*'${RegExp.escape(project)}',[\\s\\S]{0,200}?`;
-        const found = new RegExp(`${projectBlock}environment:\\s*'([\\w-]+)'`).exec(envSrc);
+        const found = configuredEnvironment(root, domEnvironment);
         const where = project === undefined ? 'tests' : `${project} tests`;
         if (found === null) {
             fail(
@@ -368,10 +359,10 @@ export function inspectTesting(input: TestingInput): TestingInspection {
                 `could not read the ${where} \`environment\``,
                 'This gate can no longer tell which DOM implementation the suite runs on.',
             );
-        } else if (found[1] !== name) {
+        } else if (found !== name) {
             fail(
                 envConfig,
-                `${where} run on \`${found[1]}\`, but the standard names \`${name}\``,
+                `${where} run on \`${found}\`, but the standard names \`${name}\``,
                 'Switch it back, or change the standard and `domEnvironment` here together. They are one decision — when they disagree, the config wins silently for as long as nobody reads both files on the same day.',
             );
         }

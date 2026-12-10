@@ -18,3 +18,11 @@ test('stylelint and extra tasks are added without touching the script-file order
     assert.deepEqual(config['*.{scss,vue}'], ['stylelint --fix']);
     assert.equal(config['*.sh'], 'shellcheck');
 });
+
+test('templates are formatted and linted like scripts, and index.html is skipped quietly', () => {
+    assert.deepEqual(lintStaged()['*.html'], [
+        'prettier --write',
+        'eslint --fix --no-warn-ignored',
+        'prettier --write',
+    ]);
+});

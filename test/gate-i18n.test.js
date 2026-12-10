@@ -410,3 +410,118 @@ test('a Vue app is not asked for i18next-cli', () => {
     const res = run({ en: { a: 'A' } });
     assert.deepEqual(res.errors, []);
 });
+
+// ── An Angular app: Transloco with ICU messages, checked with transloco-keys-manager ──
+
+/** A provideTransloco call with every option the gate requires. */
+const GOOD_TRANSLOCO = `
+provideTransloco({
+    config: {
+        availableLangs: ['en', 'it'],
+        fallbackLang: 'en',
+        missingHandler: { useFallbackTranslation: true },
+        reRenderOnLangChange: true,
+    },
+});
+`;
+
+/** The keys manager's config, and a ci:check that runs it through a script. */
+const TKM_WIRED = {
+    'transloco.config.ts': "export default { rootTranslationsPath: 'locales/', langs: ['en', 'it'] };\n",
+    'package.json': JSON.stringify({
+        scripts: {
+            'i18n:check': 'transloco-keys-manager find --emit-error-on-extra-keys',
+            'ci:check': 'npm run lint && npm run i18n:check',
+        },
+    }),
+};
+
+const runAngular = (locales, opts = {}) =>
+    run(locales, { config: GOOD_TRANSLOCO, frontend: 'angular', ...opts, files: { ...TKM_WIRED, ...opts.files } });
+
+test("an Angular app's ICU plurals and Transloco params agree, and vue-i18n's `|` is not judged", () => {
+    const res = runAngular({
+        en: { items: '{count, plural, one {# item} other {# items}}', hi: 'Hi {{ name }}', or: 'a | b' },
+        // Italian has `many`, so it may use it; word order is the translator's.
+        it: {
+            items: '{count, plural, one {# elemento} many {# elementi} other {# elementi}}',
+            hi: 'Ciao {{name}}',
+            or: 'a o b',
+        },
+    });
+    assert.deepEqual(res.errors, []);
+    assert.equal(res.fatal, null);
+});
+
+test('NEGATIVE: an ICU message that does not parse is reported, in the reference locale too', () => {
+    const res = runAngular({ en: { items: '{count, plural, one {# item} other {# items}' }, it: { items: 'x' } });
+    assert.match(res.errors.join('\n'), /^\[en\] items: not a valid ICU message, so it throws when it renders — /m);
+});
+
+test('NEGATIVE: a plural form the language does not have is reported', () => {
+    // English has no `few`.
+    const res = runAngular({ en: { items: '{count, plural, one {#} few {#} other {#}}' } });
+    assert.match(res.errors.join('\n'), /^\[en\] items: not a valid ICU message/);
+});
+
+test('NEGATIVE: a choice without `other` is reported', () => {
+    const res = runAngular({ en: { role: '{role, select, admin {Admin} user {User}}' } });
+    assert.deepEqual(res.errors, [
+        '[en] role: `{role, select, …}` has no `other` — a value no other case matches throws when it renders.',
+    ]);
+});
+
+test('NEGATIVE: a dropped Transloco param or ICU argument is reported against the reference', () => {
+    const res = runAngular({
+        en: { hi: 'Hi {{name}}', items: '{count, plural, one {#} other {#}}' },
+        it: { hi: 'Ciao', items: '{n, plural, one {#} other {#}}' },
+    });
+    assert.deepEqual(res.errors, ['[it] hi: placeholders [] ≠ en [name]', '[it] items: placeholders [n] ≠ en [count]']);
+});
+
+test('NEGATIVE: a locale named with a region is reported, as for Vue', () => {
+    const res = runAngular({ 'en': { a: 'A' }, 'pt-BR': { a: 'A' } });
+    assert.match(res.errors.join('\n'), /^\[pt-BR\] filename is not a language code/);
+});
+
+test('NEGATIVE: each required provideTransloco option is reported when absent', () => {
+    for (const [option, line] of [
+        ['availableLangs', "availableLangs: ['en', 'it'],"],
+        ['fallbackLang', "fallbackLang: 'en',"],
+        ['missingHandler: { useFallbackTranslation: true }', 'missingHandler: { useFallbackTranslation: true },'],
+        ['reRenderOnLangChange: true', 'reRenderOnLangChange: true,'],
+    ]) {
+        const res = runAngular({ en: { a: 'A' } }, { config: GOOD_TRANSLOCO.replace(line, '') });
+        assert.deepEqual(
+            res.errors.map((e) => e.split(' — ')[0]),
+            [`[i18n.ts] provideTransloco is missing \`${option}\``],
+            option,
+        );
+    }
+});
+
+test('NEGATIVE: transloco-keys-manager needs its config, and ci:check must run it failing on extra keys', () => {
+    const missing = runAngular({ en: { a: 'A' } }, { files: { 'transloco.config.ts': null } });
+    assert.match(missing.errors.join('\n'), /^\[transloco\.config\.ts\] not found/);
+    const json = runAngular(
+        { en: { a: 'A' } },
+        { files: { 'transloco.config.ts': null, 'transloco.config.json': '{}' } },
+    );
+    assert.deepEqual(json.errors, []);
+
+    const scripts = (runs) => ({ 'package.json': JSON.stringify({ scripts: { 'ci:check': runs } }) });
+    const problems = (runs) => runAngular({ en: { a: 'A' } }, { files: scripts(runs) }).errors.join('\n');
+    assert.equal(problems('npx transloco-keys-manager find --emit-error-on-extra-keys'), '');
+    for (const runs of ['transloco-keys-manager find', 'transloco-keys-manager extract --emit-error-on-extra-keys']) {
+        assert.match(
+            problems(runs),
+            /`ci:check` does not run `transloco-keys-manager find --emit-error-on-extra-keys`/,
+            runs,
+        );
+    }
+});
+
+test("FATAL: an Angular app's moved Transloco setup is reported by its own name", () => {
+    const res = runAngular({ en: { a: 'A' } }, { config: null });
+    assert.match(res.fatal ?? '', /provideTransloco config not found at i18n\.ts/);
+});
