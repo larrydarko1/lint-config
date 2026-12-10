@@ -96,6 +96,8 @@ const PERMISSIVE = new Set([
     'MIT-0',
     'PSF-2.0',
     'PYTHON-2.0',
+    'UNICODE-3.0',
+    'UNICODE-DFS-2016',
     'UNLICENSE',
     'UPL-1.0',
     'WTFPL',

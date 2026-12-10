@@ -2,34 +2,40 @@
  * Cross-locale consistency, which the ESLint rules cannot see:
  * –––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––
  *   0. Locale filenames      — a bare language code (`pt` or `fil`, not `pt-BR`).
- *   1. Plural-segment parity — the same number of `|` segments in every locale.
- *   2. Placeholder parity    — the same set of {named} tokens (order may differ).
+ *   1. Plural-segment parity — the same number of `|` segments in every locale;
+ *                              in an Angular app, ICU messages that parse, with
+ *                              `other` and only the plural forms the language has.
+ *   2. Placeholder parity    — the same set of {named} tokens (order may differ);
+ *                              Transloco's `{{name}}` and the ICU arguments.
  *   3. Array-length parity   — the same length, and never an array in one locale
  *                              and a string in another.
  *   4. Setup options         — createI18n's `escapeParameter`, `legacy` and
  *                              `fallbackLocale`; i18next's `escapeValue`,
- *                              `fallbackLng` and `supportedLngs`.
- *   5. i18next-cli           — a React app's config fails on a dropped placeholder,
- *                              and `ci:check` runs its `extract` and `lint`.
- * Rules 0 to 2 are vue-i18n's: a React app skips them, since i18next matches a
- * region to the file for its language, and i18next-cli's `lint` compares its
- * `{{name}}` placeholders and plural forms. Missing and unused keys are left to
- * the @intlify ESLint rules in a Vue app, and to `i18next-cli extract` in a React one.
+ *                              `fallbackLng` and `supportedLngs`; Transloco's
+ *                              `availableLangs`, `fallbackLang`,
+ *                              `useFallbackTranslation` and `reRenderOnLangChange`.
+ *   5. Key checker in ci:check — a React app's i18next-cli fails on a dropped
+ *                              placeholder, and `ci:check` runs its `extract` and
+ *                              `lint`; an Angular app's runs transloco-keys-manager.
+ * A React app skips rules 0 to 2, since i18next matches a region to the file for its
+ * language, and i18next-cli's `lint` compares its `{{name}}` placeholders and plural
+ * forms. Missing and unused keys are left to the @intlify ESLint rules in a Vue app,
+ * to `i18next-cli extract` in a React one, and to transloco-keys-manager in an Angular one.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
 import type { Frontend } from '../eslint/frontend.ts';
-import { runsCommand, workspaceScripts } from './lib/gate-wiring.ts';
-import { readJson, recordAt, stringAt } from './lib/json.ts';
+import { keyCheckerProblems } from './lib/i18n-key-checkers.ts';
+import { icuMessageProblems } from './lib/icu-messages.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 
 export type I18nGateOptions = {
     /** Locale folder, relative to `root`. */
     localeDir: string;
-    /** The file that sets the library up, relative to `root`: vue-i18n's `createI18n`, or i18next's `init`. */
+    /** The file that sets the library up, relative to `root`: vue-i18n's `createI18n`, i18next's `init`, or Transloco's `provideTransloco`. */
     configFile: string;
-    /** The app's framework, from larry.config.ts: a Vue app uses vue-i18n, a React app react-i18next. */
+    /** The app's framework, from larry.config.ts: a Vue app uses vue-i18n, a React app react-i18next, an Angular app Transloco. */
     frontend: Frontend;
     /** The locale every other one is compared against. Defaults to `'en'`. */
     reference?: string;
@@ -108,31 +114,40 @@ const I18NEXT_OPTIONS: RequiredOption[] = [
     },
 ];
 
+/** The Transloco options every Angular app must set, as `VUE_I18N_OPTIONS` are for Vue. Angular's `{{ }}` escapes every value, so there is no escaping option to hold. */
+const TRANSLOCO_OPTIONS: RequiredOption[] = [
+    {
+        key: 'availableLangs',
+        what: 'availableLangs',
+        re: /availableLangs:/,
+        why: 'It holds Transloco to the languages the app ships, so `setActiveLang` with any other fails instead of loading a file that is not there.',
+    },
+    {
+        key: 'fallbackLang',
+        what: 'fallbackLang',
+        re: /fallbackLang:/,
+        why: 'Without a fallback, a key missing from the active language renders as the raw key path to the user.',
+    },
+    {
+        key: 'useFallbackTranslation',
+        what: 'missingHandler: { useFallbackTranslation: true }',
+        re: /useFallbackTranslation:\s*true/,
+        why: "On its own, `fallbackLang` is used only when a whole language fails to load; this makes a single missing key read from it too, as vue-i18n's `fallbackLocale` does.",
+    },
+    {
+        key: 'reRenderOnLangChange',
+        what: 'reRenderOnLangChange: true',
+        re: /reRenderOnLangChange:\s*true/,
+        why: 'Transloco switches language at runtime, but on its default the pipes keep the language the page first rendered in, so a switch changes nothing on screen until a reload.',
+    },
+];
+
 /** Per framework: the call that sets the library up, and what it must be given. */
 const SETUPS: Record<Frontend, { call: string; options: RequiredOption[] }> = {
     vue: { call: 'createI18n', options: VUE_I18N_OPTIONS },
     react: { call: 'i18next.init', options: I18NEXT_OPTIONS },
+    angular: { call: 'provideTransloco', options: TRANSLOCO_OPTIONS },
 };
-
-/** The names i18next-cli looks for its config under, beside the app's package.json. */
-export const I18NEXT_CONFIGS = ['i18next.config.ts', 'i18next.config.js', 'i18next.config.mjs', 'i18next.config.cjs'];
-
-/** On its default, `'warn'`, the placeholder check prints and passes. */
-const PLACEHOLDERS_FAIL = /checkTranslationPlaceholders:\s*['"]error['"]/;
-
-/** The i18next-cli runs a React app's `ci:check` makes, each matched within one command. */
-const CLI_RUNS = [
-    {
-        what: 'i18next-cli extract --ci --dry-run',
-        re: /\bi18next-cli[^\S\n]+extract\b(?=[^\n&|;]*[^\S\n]--ci\b)(?=[^\n&|;]*[^\S\n]--dry-run\b)/,
-        why: 'It compares the keys the code uses with every locale file, and fails on a key missing from one or a key no code uses any more. `--ci` makes that a failure, and `--dry-run` leaves the files alone, so ci:check only checks.',
-    },
-    {
-        what: 'i18next-cli lint',
-        re: /\bi18next-cli[^\S\n]+lint\b/,
-        why: "It fails on text written into a component rather than through `t()`, and, with `checkTranslationPlaceholders: 'error'`, on a translation whose `{{placeholders}}` differ from the primary language's.",
-    },
-];
 
 /**
  * ISO 639: two letters, or three for a language with none (`fil`). A Vue app picks its locale
@@ -166,6 +181,8 @@ export function inspectI18n(options: I18nGateOptions): I18nGateResult {
     } = options;
     const vue = frontend === 'vue';
     const setup = SETUPS[frontend];
+    // Vue and Angular pick the locale file from the language part of the browser's locale.
+    const byLanguage = frontend !== 'react';
 
     const localePath = path.resolve(root, localeDir);
     const configPath = path.resolve(root, configFile);
@@ -195,7 +212,7 @@ export function inspectI18n(options: I18nGateOptions): I18nGateResult {
     const errors: string[] = [];
 
     // ── 0. Locale filenames ─────────────────────────────────────────────────────
-    for (const loc of vue ? locales : []) {
+    for (const loc of byLanguage ? locales : []) {
         if (!LOCALE_CODE.test(loc) && !customLocales.includes(loc)) {
             errors.push(
                 `[${loc}] filename is not a language code (\`pt\`, or \`fil\` for a language with no two-letter code) — the locale is picked from the language part of the browser's locale, which never carries a region, so this file is never selected. Rename it, or list it in \`customLocales\` if it is not a language.`,
@@ -210,6 +227,8 @@ export function inspectI18n(options: I18nGateOptions): I18nGateResult {
             errors.push(...shapeMismatches({ loc, key, refVal, cur, reference, vue }));
         }
     }
+    // An ICU message that does not parse throws when it renders, in the reference locale as in any other.
+    if (frontend === 'angular') errors.push(...icuMessageProblems(flat, reference));
 
     // ── 4. Setup options ────────────────────────────────────────────────────────
     if (!fs.existsSync(configPath)) {
@@ -225,8 +244,8 @@ export function inspectI18n(options: I18nGateOptions): I18nGateResult {
         }
     }
 
-    // ── 5. i18next-cli ──────────────────────────────────────────────────────────
-    if (!vue) errors.push(...cliProblems(root, configFile));
+    // ── 5. Key checker in ci:check ──────────────────────────────────────────────
+    errors.push(...keyCheckerProblems(frontend, root, configFile));
 
     const keyCount = Object.keys(ref).filter((k) => !k.endsWith('[]')).length;
     return { errors, locales, keyCount, fatal: null };
@@ -252,10 +271,12 @@ export function checkI18n(options: I18nGateOptions): void {
         return;
     }
 
-    const checked =
-        options.frontend === 'vue'
-            ? 'plural/placeholder/array shapes consistent, createI18n options intact'
-            : 'array shapes consistent, i18next.init options intact, i18next-cli in ci:check';
+    const checked = {
+        vue: 'plural/placeholder/array shapes consistent, createI18n options intact',
+        react: 'array shapes consistent, i18next.init options intact, i18next-cli in ci:check',
+        angular:
+            'ICU messages valid, placeholder/array shapes consistent, provideTransloco options intact, transloco-keys-manager in ci:check',
+    }[options.frontend];
     console.log(`✓ i18n check passed — ${locales.length} locales, ${keyCount} keys, ${checked}.`);
 }
 
@@ -332,45 +353,5 @@ function shapeMismatches(compared: {
     const rph = placeholders(refVal).join(',');
     const cph = placeholders(curVal).join(',');
     if (rph !== cph) errors.push(`[${loc}] ${key}: placeholders [${cph}] ≠ ${reference} [${rph}]`);
-    return errors;
-}
-
-/**
- * The folder of the package whose i18n `configFile` sets up: the nearest at or above it,
- * within the root, with a package.json. A full-stack app's frontend workspace, or the root.
- */
-function appDir(root: string, configFile: string): string {
-    const inside = path.relative(root, path.resolve(root, configFile));
-    if (inside.startsWith('..') || path.isAbsolute(inside)) return '.';
-    for (let dir = path.dirname(inside); dir !== '.'; dir = path.dirname(dir)) {
-        if (fs.existsSync(path.join(root, dir, 'package.json'))) return dir;
-    }
-    return '.';
-}
-
-/** Rule 5: i18next-cli's config fails on a dropped placeholder, and `ci:check` runs its two checks. */
-function cliProblems(root: string, configFile: string): string[] {
-    const errors: string[] = [];
-    const app = appDir(root, configFile);
-    const rel = (name: string): string => path.posix.join(app.split(path.sep).join('/'), name);
-    const config = I18NEXT_CONFIGS.find((file) => fs.existsSync(path.join(root, app, file)));
-    if (config === undefined) {
-        errors.push(
-            `[${rel('i18next.config.ts')}] not found — i18next-cli reads it for where the code and the locale files are, and it must set \`lint: { checkTranslationPlaceholders: 'error' }\`.`,
-        );
-    } else if (!PLACEHOLDERS_FAIL.test(fs.readFileSync(path.join(root, app, config), 'utf8'))) {
-        errors.push(
-            `[${rel(config)}] does not set \`lint: { checkTranslationPlaceholders: 'error' }\` — on its default, \`'warn'\`, a translation that drops or renames a \`{{placeholder}}\` prints a warning and \`i18next-cli lint\` still passes.`,
-        );
-    }
-    const manifest = path.join(root, 'package.json');
-    const scripts = fs.existsSync(manifest) ? recordAt(readJson(manifest), 'scripts') : {};
-    const ciCheck = stringAt(scripts, 'ci:check') ?? '';
-    const workspaces = workspaceScripts(root);
-    for (const { what, re, why } of CLI_RUNS) {
-        if (!runsCommand(ciCheck, scripts, re, workspaces)) {
-            errors.push(`[package.json] \`ci:check\` does not run \`${what}\`, directly or through a script — ${why}`);
-        }
-    }
     return errors;
 }

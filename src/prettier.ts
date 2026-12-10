@@ -17,6 +17,8 @@ export const prettierConfig: Config = {
     bracketSpacing: true,
     endOfLine: 'lf',
     singleAttributePerLine: true,
+    // An Angular template's `@if` and `@for` blocks need Angular's parser; the HTML one reads them as text and drops their indentation.
+    overrides: [{ files: '*.html', excludeFiles: 'index.html', options: { parser: 'angular' } }],
 };
 
 /** @alias The same config, for `export { default } from '@larrydarko/lint-config/prettier'`. */

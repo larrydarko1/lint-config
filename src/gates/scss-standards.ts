@@ -1,29 +1,36 @@
 /**
  * SCSS architecture. Two modules matter: the INJECTED one, `_variables.scss`
- * (`additionalData`, compiled once per SFC), and the ENTRY one, `index.scss`
- * (imported once by `main.ts`). Anything reachable from the injected module that
- * emits CSS ships once per component.
+ * (compiled once per component), and the ENTRY one, `index.scss` (loaded once
+ * per app). Anything reachable from the injected module that emits CSS ships once
+ * per component. Vue and React inject it through Vite's `additionalData` and
+ * import the entry from `main.ts`; Angular lists the entry in angular.json
+ * `styles` and each component stylesheet `@use`s the tokens through its
+ * `includePaths`.
  * –––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––
  *   1. The entry forwards nothing.
  *   2. The entry `@use`s every emitting module.
- *   3. main.ts imports exactly one stylesheet.
+ *   3. main.ts imports exactly one stylesheet (Angular: none, and angular.json
+ *      `styles` lists the entry alone).
  *   4. Nothing reachable from the injected module emits.
- *   5. The Vite injection is configured and guarded.
- *   6. No SFC manually `@use`s what Vite already injects.
+ *   5. The Vite injection is configured and guarded (Angular: `includePaths`
+ *      lists the styles folder).
+ *   6. No SFC manually `@use`s what Vite already injects (Angular: a component
+ *      stylesheet loads no module but the injected one).
  *   7. Theme parity, and every `var(--token)` resolves.
  *   8. No Sass colour function on a runtime `$color-*` token.
- *   9. No `@extend` inside an SFC.
+ *   9. No `@extend` inside a component's styles.
  *  10. Self-hosted fonts: no CDN, no `@fontsource`, bundled `@font-face`, LICENSE
  *      beside the woff2 (silent on a system font stack).
  * `themes.source` is the only switch: where the palettes live.
  */
-import fs from 'node:fs';
 import path from 'node:path';
 
-import { repoReader } from './lib/files.ts';
+import type { Frontend } from '../eslint/frontend.ts';
+import { repoReader, walkFiles } from './lib/files.ts';
 import { dependencyNames } from './lib/json.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, type GateFailure } from './lib/report.ts';
+import { angularWiringProblems, componentLoadProblems, viteWiringProblems } from './lib/style-wiring.ts';
 import { cssCustomProps, readPalettes, type ThemeSource } from './lib/theme-palettes.ts';
 
 export type { ThemeSource } from './lib/theme-palettes.ts';
@@ -36,11 +43,13 @@ export type ScssStandardsOptions = {
      * `_variables.scss` the injected module; neither name is configurable.
      */
     styles: string;
+    /** The app's framework: Angular wires the stylesheets in angular.json, Vue and React through main.ts and Vite. */
+    frontend: Frontend;
     /** The source tree swept for SFCs and stylesheets, repo-relative. */
     src: string;
     /** The script that imports the entry point, repo-relative. */
     mainScript: string;
-    /** Every Vite config that compiles these SFCs. More than one means more than one build target. */
+    /** Every Vite config that compiles these SFCs. More than one means more than one build target. Empty for Angular. */
     viteConfigs: string[];
     /** The specifier `additionalData` must inject, exactly as written there. It must resolve to `_variables.scss`. */
     injectedSpecifier: string;
@@ -66,7 +75,7 @@ export type ScssStandardsOptions = {
 
 type ScssStandardsInspection = {
     problems: GateFailure[];
-    /** Every `.scss` and `.vue` file swept, repo-relative. */
+    /** Every stylesheet and SFC swept, repo-relative. */
     styleFiles: string[];
     /** The palette names found, in the project's own vocabulary. */
     palettes: string[];
@@ -98,6 +107,7 @@ const REMOTE_ASSET =
 export function inspectScssStandards({
     root,
     styles,
+    frontend,
     src,
     mainScript,
     viteConfigs,
@@ -112,8 +122,9 @@ export function inspectScssStandards({
     packageJson,
 }: ScssStandardsInput): ScssStandardsInspection {
     const { problems, fail } = collectFailures();
-    const { abs, exists, read } = repoReader(root);
+    const { exists, read } = repoReader(root);
 
+    const angular = frontend === 'angular';
     const entryPath = `${styles}/index.scss`;
     const injectedPath = `${styles}/_variables.scss`;
 
@@ -121,12 +132,12 @@ export function inspectScssStandards({
         [
             'entry point',
             entryPath,
-            'It is the file `main.ts` imports; without it no global rule reaches the bundle at all.',
+            'It is the one global stylesheet; without it no global rule reaches the bundle at all.',
         ],
         [
             'injected module',
             injectedPath,
-            'It is what Vite prepends to every SFC style block; without it every `$`-token reference in the app is an undefined-variable error.',
+            'It is the one module every component compiles; without it every `$`-token reference in the app is an undefined-variable error.',
         ],
     ] as const) {
         if (!exists(rel)) fail(rel, `does not exist, but is this project's ${role}`, why);
@@ -135,14 +146,15 @@ export function inspectScssStandards({
     const entrySrc = exists(entryPath) ? read(entryPath) : '';
 
     // ── 1. The entry forwards nothing ───────────────────────────────────────
-    // A `@forward` only reaches a file that `@use`s this one, and nothing does:
-    // the SFCs get their tokens from the injection, and main.ts imports the entry
-    // as plain CSS.
+    // A `@forward` only reaches a file that `@use`s this one, and nothing `@use`s the entry.
+    const entryLoader = angular
+        ? 'Every component stylesheet `@use`s _variables.scss directly, and angular.json `styles` loads this file as plain CSS'
+        : 'Vite injects _variables.scss into every SFC directly, and main.ts imports this file as plain CSS';
     for (const [, spec = ''] of stripComments(entrySrc).matchAll(/@forward\s+['"]([^'"]+)['"]/g)) {
         fail(
             entryPath,
             `\`@forward\`s \`${spec}\`, but nothing \`@use\`s this file`,
-            'Vite injects _variables.scss into every SFC directly, and main.ts imports this file as plain CSS, where a `@forward` does nothing. It reads like the thing keeping the tokens in scope, so removing it looks dangerous when it is dead code.',
+            `${entryLoader}, where a \`@forward\` does nothing. It reads like the thing keeping the tokens in scope, so removing it looks dangerous when it is dead code.`,
         );
     }
 
@@ -153,16 +165,15 @@ export function inspectScssStandards({
         }
     }
 
-    // ── 3. main.ts imports exactly one stylesheet ───────────────────────────
-    const mainSrc = exists(mainScript) ? read(mainScript) : '';
-    const styleImports = [...mainSrc.matchAll(/import\s+['"][^'"]*\.scss['"]/g)];
-    if (styleImports.length === 0) {
+    // ── 3. main.ts imports exactly one stylesheet (Angular's is rule 5's) ───
+    const styleImports = [...(exists(mainScript) ? read(mainScript) : '').matchAll(/import\s+['"][^'"]*\.scss['"]/g)];
+    if (!angular && styleImports.length === 0) {
         fail(
             mainScript,
             'imports no stylesheet',
             "The entry point has exactly one importer, and it is this file: `import '…/index.scss'`.",
         );
-    } else if (styleImports.length > 1) {
+    } else if (!angular && styleImports.length > 1) {
         fail(
             mainScript,
             `imports ${styleImports.length} stylesheets`,
@@ -183,7 +194,7 @@ export function inspectScssStandards({
             fail(
                 rel,
                 `is reachable from the injected module and holds ${loud.length} loud comment(s) (${loud.reduce((n, m) => n + m[0].length, 0)} bytes)`,
-                'Sass preserves slash-star comments and this file is compiled once per SFC, so each one ships as many times as there are components. Use `//`, which Sass strips.',
+                'Sass preserves slash-star comments and this file is compiled once per component, so each one ships as many times as there are components. Use `//`, which Sass strips.',
             );
         }
 
@@ -193,7 +204,7 @@ export function inspectScssStandards({
             fail(
                 rel,
                 `is reachable from the injected module but emits CSS (\`${(emitted[0] ?? '').slice(0, 44)}…\`)`,
-                'Every SFC compiles this file in its own pass, so these rules ship once per component instead of once per app. Move them into a partial that only the entry point reaches.',
+                'Every component compiles this file in its own pass, so these rules ship once per component instead of once per app. Move them into a partial that only the entry point reaches.',
             );
         }
 
@@ -204,7 +215,7 @@ export function inspectScssStandards({
                 fail(
                     rel,
                     `loads \`${spec}\`, which resolves to no file`,
-                    'Sass cannot find the module, so every SFC fails to compile. If it moved, the specifier has to move with it.',
+                    'Sass cannot find the module, so every component fails to compile. If it moved, the specifier has to move with it.',
                 );
                 continue;
             }
@@ -230,66 +241,18 @@ export function inspectScssStandards({
 
     if (exists(injectedPath)) walkInjected(injectedPath);
 
-    // ── 5. The Vite injection ───────────────────────────────────────────────
-    for (const viteConfig of viteConfigs) {
-        if (!exists(viteConfig)) {
-            fail(
-                viteConfig,
-                'does not exist',
-                'It carries the injection that puts the tokens in scope inside every SFC.',
-            );
-            continue;
-        }
-        const configSrc = read(viteConfig);
-        const additionalData = /additionalData:\s*([\s\S]{0,400}?)\n\s*\},/.exec(configSrc);
-        if (!configSrc.includes('additionalData:')) {
-            fail(
-                viteConfig,
-                'has no `css.preprocessorOptions.scss.additionalData`',
-                'It is what prepends the token `@use` to every SFC style block. Without it every `$`-variable in every component is an undefined-variable error.',
-            );
-            continue;
-        }
-        if (resolveSpecifier(injectedSpecifier) !== injectedPath) {
-            fail(
-                viteConfig,
-                `injects \`${injectedSpecifier}\`, which is not ${injectedPath}`,
-                'Only _variables.scss is safe to prepend to every SFC, because it only declares. Inject the folder and Sass loads index.scss, which emits every global rule once per component.',
-            );
-        }
-        if (!new RegExp(String.raw`@use\s+['"]${RegExp.escape(injectedSpecifier)}['"]\s+as\s+\*`).test(configSrc)) {
-            fail(
-                viteConfig,
-                `additionalData does not inject \`@use '${injectedSpecifier}' as *\``,
-                'The `as *` is what puts the tokens in the SFC’s own namespace; without it every reference needs a prefix. And it must name the module this gate walked for purity — inject anything else and the emit-once-per-component rule above is checking the wrong file.',
-            );
-        }
-        const guard = (additionalData?.[1] ?? '').replaceAll(injectedSpecifier, '');
-        if (additionalData !== null && !guard.includes(injectionGuard)) {
-            fail(
-                viteConfig,
-                'additionalData does not exempt the styles directory',
-                `Vite hands the preprocessor the entry stylesheet as well as every SFC, so without a \`${injectionGuard}\` test the entry is given a \`@use\` of the module it already loads. Sass fails the whole build on the circular load, and the message points at the wrong file.`,
-            );
-        }
-    }
-
-    // ── 6. No SFC manually @uses what Vite already injects ──────────────────
-    const styleFiles = walk(src, (name) => name.endsWith('.scss') || name.endsWith('.vue'));
-    const sfcs = styleFiles.filter((rel) => rel.endsWith('.vue'));
-
-    const stray = sfcs.filter((rel) =>
-        new RegExp(String.raw`@use\s+['"]${RegExp.escape(injectedSpecifier)}`).test(read(rel)),
+    // ── 5. The tokens reach every component (lib/style-wiring.ts) ───────────
+    const resolves = resolveSpecifier(injectedSpecifier) === injectedPath;
+    const wiring = { root, src, styles, mainScript, injectedSpecifier, resolves };
+    problems.push(
+        ...(angular ? angularWiringProblems(wiring) : viteWiringProblems(wiring, viteConfigs, injectionGuard)),
     );
-    if (stray.length > 0) {
-        for (const rel of stray) {
-            fail(
-                rel,
-                'manually `@use`s the module Vite already injects',
-                'The injection puts it in scope in every SFC. A manual `@use` is redundant at best, and the day the file it names starts emitting, this component ships a second copy of it.',
-            );
-        }
-    }
+
+    // ── 6. What a component's styles load ───────────────────────────────────
+    const styleFiles = walkFiles(root, src, { match: /\.(?:scss|vue)$/ });
+    const sfcs = styleFiles.filter((rel) => (angular ? !rel.startsWith(`${styles}/`) : rel.endsWith('.vue')));
+    const components = sfcs.map((rel) => ({ rel, source: stripComments(read(rel)) }));
+    problems.push(...componentLoadProblems(angular, components, injectedSpecifier));
 
     // ── 7. Theme parity ─────────────────────────────────────────────────────
     const { palettes, reference, fallback, invariant, themeFile, emitPrefix } = readPalettes({
@@ -378,13 +341,13 @@ export function inspectScssStandards({
         }
     }
 
-    // ── 9. No @extend inside an SFC ─────────────────────────────────────────
+    // ── 9. No @extend inside a component's styles ───────────────────────────
     for (const rel of sfcs) {
         for (const [, target = ''] of read(rel).matchAll(/@extend\s+([^;]+);/g)) {
             fail(
                 rel,
                 `\`@extend ${target.trim()}\` inside a component`,
-                '@extend cannot cross the SFC boundary — each component compiles alone, so a %placeholder either fails to resolve or is duplicated into every component that extends it. Promote it to a real global class and put the class in the markup.',
+                '@extend cannot cross the component boundary — each component compiles alone, so a %placeholder either fails to resolve or is duplicated into every component that extends it. Promote it to a real global class and put the class in the markup.',
             );
         }
     }
@@ -433,16 +396,6 @@ export function inspectScssStandards({
     }
 
     return { problems, styleFiles, palettes: [...palettes.keys()], tokenCount: reference?.size ?? 0 };
-
-    function walk(dir: string, test: (name: string) => boolean, out: string[] = []): string[] {
-        if (!exists(dir)) return out;
-        for (const item of fs.readdirSync(abs(dir), { withFileTypes: true })) {
-            const rel = `${dir}/${item.name}`;
-            if (item.isDirectory()) walk(rel, test, out);
-            else if (test(item.name)) out.push(rel);
-        }
-        return out;
-    }
 }
 
 /** Run the gate and print. */
@@ -453,7 +406,7 @@ export function checkScssStandards({ root = REPO_ROOT, ...rest }: ScssStandardsO
     for (const { file, what, why } of problems) report.fail(file, what, why);
 
     report.done({
-        summary: `entry and injection intact with nothing emitting from the injected module, ${palettes.length} palettes agreeing on ${tokenCount} tokens, ${styleFiles.length} style files with no Sass maths on a token, no @extend in an SFC and no remote font.`,
+        summary: `entry and injection intact with nothing emitting from the injected module, ${palettes.length} palettes agreeing on ${tokenCount} tokens, ${styleFiles.length} style files with no Sass maths on a token, no @extend in a component and no remote font.`,
         notMachineChecked:
             'Whether a token is the RIGHT token, whether a palette is legible, whether a pattern had earned promotion to a partial, grid-vs-flex, line-height judgement. stylelint owns BEM, unit allow-lists and declaration-strict-value.',
     });

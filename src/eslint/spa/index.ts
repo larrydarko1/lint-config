@@ -6,6 +6,7 @@
  * its own `no-restricted-syntax` blocks are re-exported individually below.
  */
 import { familyStandards, type FamilyStandards } from '../family.ts';
+import { angularTemplates } from '../framework-plugins.ts';
 import { PRESETS } from '../presets.ts';
 import { appStandards } from '../rules/app.ts';
 import { testCodeSelectors } from '../rules/code-style.ts';
@@ -55,9 +56,10 @@ export function spaStandards(options: SpaStandardsOptions = {}): FamilyStandards
         /** The app's own code: what ships, and everything that runs in the app. */
         const source = [`${layout.src}/**/*.{ts,tsx,vue}`];
         const vue = [`${layout.src}/**/*.vue`];
+        const templates = framework === 'angular' ? angularTemplates(source) : [];
 
         return [
-            ...securityStandards({ code: source, vue, browser: source, tests: TESTS }, security),
+            ...securityStandards({ code: source, vue, templates, browser: source, tests: TESTS }, security),
             ...typescriptStandards({ source, code: [...source, ...E2E], defaultExportAllowed: [] }),
             ...envStandards([...TESTS, 'scripts/**/*.ts', '*.config.{js,ts}']),
             ...(i18n === false
@@ -72,7 +74,7 @@ export function spaStandards(options: SpaStandardsOptions = {}): FamilyStandards
                       },
                       i18n,
                   )),
-            ...appStandards(framework, { vue, frontend: source }),
+            ...appStandards(framework, { vue, templates, frontend: source }),
             ...(framework === 'vue' ? htmlStandards({ vue, globalStylesheet: [] }, html) : []),
             ...refactoringStandards(
                 { code: [...source, ...E2E], source, tests: TESTS, markerFiles: ['eslint.config.js'] },

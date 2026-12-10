@@ -1,0 +1,900 @@
+{
+    "@angular-eslint/computed-must-return": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "@angular-eslint/contextual-lifecycle": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "@angular-eslint/no-async-lifecycle-method": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "@angular-eslint/no-duplicates-in-metadata-arrays": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "@angular-eslint/no-empty-lifecycle-method": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "@angular-eslint/no-implicit-take-until-destroyed": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "@angular-eslint/no-input-rename": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": ["error",{"allowedNames":[]}] }
+    ],
+    "@angular-eslint/no-inputs-metadata-property": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "@angular-eslint/no-lifecycle-call": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "@angular-eslint/no-output-native": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "@angular-eslint/no-output-on-prefix": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "@angular-eslint/no-output-rename": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "@angular-eslint/no-outputs-metadata-property": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "@angular-eslint/no-queries-metadata-property": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "@angular-eslint/prefer-host-metadata-property": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "@angular-eslint/prefer-inject": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "@angular-eslint/prefer-on-push-component-change-detection": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": ["error",{"allowExplicitOnPush":true}] }
+    ],
+    "@angular-eslint/prefer-output-emitter-ref": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "@angular-eslint/prefer-output-readonly": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "@angular-eslint/prefer-service-decorator": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "@angular-eslint/prefer-signal-model": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": ["error",{"useTypeChecking":false}] }
+    ],
+    "@angular-eslint/prefer-signals": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": [
+                "error",
+                {"preferReadonlySignalProperties":true,"preferInputSignals":true,"preferQuerySignals":true,"useTypeChecking":false,"additionalSignalCreationFunctions":[]}
+            ] }
+    ],
+    "@angular-eslint/prefer-standalone": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": ["error",{"allowExplicitStandalone":true}] }
+    ],
+    "@angular-eslint/relative-url-prefix": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "@angular-eslint/template/alt-text": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": "error" }
+    ],
+    "@angular-eslint/template/banana-in-box": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": "error" }
+    ],
+    "@angular-eslint/template/button-has-type": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": ["error",{"ignoreWithDirectives":[]}] }
+    ],
+    "@angular-eslint/template/click-events-have-key-events": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": ["error",{"ignoreWithDirectives":[],"requireKeyCode":false,"allowedKeyCodes":[]}] }
+    ],
+    "@angular-eslint/template/elements-content": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": ["error",{"allowList":["aria-label","innerHtml","innerHTML","innerText","outerHTML","textContent","title"]}] }
+    ],
+    "@angular-eslint/template/eqeqeq": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": ["error",{"allowNullOrUndefined":false}] }
+    ],
+    "@angular-eslint/template/interactive-supports-focus": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": ["error",{"allowList":["form"]}] }
+    ],
+    "@angular-eslint/template/label-has-associated-control": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": [
+                "error",
+                {"controlComponents":["input","meter","output","progress","select","textarea"],"labelComponents":[{"inputs":["for","htmlFor"],"selector":"label"}],"checkIds":false}
+            ] }
+    ],
+    "@angular-eslint/template/mouse-events-have-key-events": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": "error" }
+    ],
+    "@angular-eslint/template/no-any": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": "error" }
+    ],
+    "@angular-eslint/template/no-autofocus": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": "error" }
+    ],
+    "@angular-eslint/template/no-distracting-elements": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": "error" }
+    ],
+    "@angular-eslint/template/no-duplicate-attributes": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": ["error",{"allowTwoWayDataBinding":true,"allowStylePrecedenceDuplicates":false,"ignore":[]}] }
+    ],
+    "@angular-eslint/template/no-empty-control-flow": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": "error" }
+    ],
+    "@angular-eslint/template/no-negated-async": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": "error" }
+    ],
+    "@angular-eslint/template/no-positive-tabindex": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": "error" }
+    ],
+    "@angular-eslint/template/prefer-class-binding": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": "error" }
+    ],
+    "@angular-eslint/template/prefer-control-flow": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": "error" }
+    ],
+    "@angular-eslint/template/prefer-style-binding": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": ["error",{"bindUnits":false}] }
+    ],
+    "@angular-eslint/template/role-has-required-aria": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": "error" }
+    ],
+    "@angular-eslint/template/table-scope": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": "error" }
+    ],
+    "@angular-eslint/template/valid-aria": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": "error" }
+    ],
+    "@angular-eslint/use-component-view-encapsulation": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "@angular-eslint/use-lifecycle-interface": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "@angular-eslint/use-pipe-transform-interface": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "@eslint-community/eslint-comments/disable-enable-pair": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"allowWholeFile":true}] }
+    ],
+    "@eslint-community/eslint-comments/no-aggregating-enable": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "@eslint-community/eslint-comments/no-duplicate-disable": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "@eslint-community/eslint-comments/no-unlimited-disable": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "@eslint-community/eslint-comments/no-unused-enable": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "@eslint-community/eslint-comments/require-description": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "@typescript-eslint/adjacent-overload-signatures": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/array-type": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/await-thenable": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/ban-ts-comment": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"minimumDescriptionLength":10}] },
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","eslint.config.js"], "entry": "error" }
+    ],
+    "@typescript-eslint/ban-tslint-comment": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/class-literal-property-style": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/consistent-generic-constructors": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/consistent-indexed-object-style": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/consistent-type-assertions": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/consistent-type-definitions": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error","type"] }
+    ],
+    "@typescript-eslint/consistent-type-exports": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/consistent-type-imports": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts"], "entry": ["error",{"prefer":"type-imports","fixStyle":"inline-type-imports"}] }
+    ],
+    "@typescript-eslint/explicit-function-return-type": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts"], "entry": ["error",{"allowTypedFunctionExpressions":false,"allowIIFEs":true}] }
+    ],
+    "@typescript-eslint/explicit-module-boundary-types": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/max-params": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"max":6}] }
+    ],
+    "@typescript-eslint/naming-convention": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": [
+                "error",
+                {"selector":"default","format":["camelCase"],"leadingUnderscore":"allow","trailingUnderscore":"forbid"},
+                {"selector":"variable","format":["camelCase","UPPER_CASE","PascalCase"],"leadingUnderscore":"allow","trailingUnderscore":"forbid"},
+                {"selector":"import","format":["camelCase","PascalCase"]},
+                {"selector":"function","format":["camelCase","PascalCase"]},
+                {"selector":"parameter","format":["camelCase"],"leadingUnderscore":"allow","trailingUnderscore":"forbid"},
+                {"selector":"property","format":["camelCase","UPPER_CASE"],"leadingUnderscore":"allow","trailingUnderscore":"forbid"},
+                {"selector":"property","modifiers":["requiresQuotes"],"format":null},
+                {"selector":"objectLiteralProperty","format":["camelCase","UPPER_CASE","PascalCase","snake_case"],"leadingUnderscore":"allow","trailingUnderscore":"forbid"},
+                {"selector":["objectLiteralProperty","objectLiteralMethod"],"modifiers":["requiresQuotes"],"format":null},
+                {"selector":"typeLike","format":["PascalCase"]},
+                {"selector":"enumMember","format":["UPPER_CASE"]},
+                {"selector":"typeParameter","format":["PascalCase"],"prefix":["T"]}
+            ] }
+    ],
+    "@typescript-eslint/no-array-constructor": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-array-delete": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-base-to-string": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-confusing-non-null-assertion": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-confusing-void-expression": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"ignoreArrowShorthand":true}] }
+    ],
+    "@typescript-eslint/no-deprecated": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-duplicate-enum-values": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-duplicate-type-constituents": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-dynamic-delete": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-empty-function": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts"], "entry": ["error",{"allow":["arrowFunctions"]}] }
+    ],
+    "@typescript-eslint/no-empty-object-type": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-explicit-any": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-extra-non-null-assertion": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-extraneous-class": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": ["error",{"allowWithDecorator":true}] },
+        { "files": ["e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-floating-promises": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"allowForKnownSafeCalls":[{"from":"package","package":"node:test","name":["test","it","describe","suite"]}]}] }
+    ],
+    "@typescript-eslint/no-for-in-array": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-generated-empty-object-type": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-implied-eval": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-inferrable-types": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-invalid-void-type": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-meaningless-void-operator": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-misused-new": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-misused-promises": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-misused-spread": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-mixed-enums": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-namespace": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-non-null-asserted-nullish-coalescing": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-non-null-asserted-optional-chain": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-non-null-assertion": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-redundant-type-constituents": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-require-imports": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-this-alias": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-unnecessary-boolean-literal-compare": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-unnecessary-condition": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"allowConstantLoopConditions":"only-allowed-literals"}] }
+    ],
+    "@typescript-eslint/no-unnecessary-template-expression": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-unnecessary-type-arguments": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-unnecessary-type-assertion": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-unnecessary-type-constraint": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-unnecessary-type-conversion": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-unnecessary-type-parameters": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-unsafe-argument": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-unsafe-assignment": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-unsafe-call": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-unsafe-declaration-merging": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-unsafe-enum-comparison": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-unsafe-function-type": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-unsafe-member-access": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-unsafe-return": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-unsafe-type-assertion": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-unsafe-unary-minus": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-unused-expressions": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"allowShortCircuit":false,"allowTaggedTemplates":false,"allowTernary":false}] }
+    ],
+    "@typescript-eslint/no-unused-private-class-members": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-unused-vars": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"argsIgnorePattern":"^_","varsIgnorePattern":"^_","caughtErrorsIgnorePattern":"^_"}] }
+    ],
+    "@typescript-eslint/no-useless-constructor": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-useless-default-assignment": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/no-wrapper-object-types": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "@typescript-eslint/non-nullable-type-assertion-style": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/only-throw-error": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/prefer-as-const": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "@typescript-eslint/prefer-find": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/prefer-for-of": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/prefer-function-type": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/prefer-includes": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/prefer-literal-enum-member": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/prefer-namespace-keyword": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "@typescript-eslint/prefer-nullish-coalescing": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/prefer-optional-chain": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/prefer-promise-reject-errors": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/prefer-readonly": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/prefer-reduce-type-parameter": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/prefer-regexp-exec": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/prefer-return-this-type": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/prefer-string-starts-ends-with": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/related-getter-setter-pairs": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/require-array-sort-compare": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/require-await": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/restrict-plus-operands": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/restrict-template-expressions": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/return-await": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": ["error","error-handling-correctness-only"] }
+    ],
+    "@typescript-eslint/strict-boolean-expressions": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts"], "entry": ["error",{"allowString":false,"allowNumber":false,"allowNullableObject":false}] }
+    ],
+    "@typescript-eslint/switch-exhaustiveness-check": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"considerDefaultExhaustiveForUnions":true}] }
+    ],
+    "@typescript-eslint/triple-slash-reference": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "@typescript-eslint/unbound-method": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/unified-signatures": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "@typescript-eslint/use-unknown-in-catch-callback-variable": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "array-callback-return": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"allowImplicit":false,"checkForEach":false,"allowVoid":false}] }
+    ],
+    "constructor-super": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","eslint.config.js"], "entry": "error" }
+    ],
+    "eqeqeq": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error","always",{"null":"ignore"}] }
+    ],
+    "for-direction": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "getter-return": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","eslint.config.js"], "entry": ["error",{"allowImplicit":false}] }
+    ],
+    "larry/angular-imports": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "larry/catch-reports": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts"], "entry": "error" }
+    ],
+    "larry/curly-inline": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "larry/icon-component": [
+        { "files": ["src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": "error" }
+    ],
+    "larry/no-html-binding": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": "error" }
+    ],
+    "larry/no-inline-svg": [
+        { "files": ["src/app/app.html"], "entry": "error" }
+    ],
+    "larry/no-native-dialog": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "larry/no-raw-text": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": ["error",{"ignoreText":[]}] }
+    ],
+    "larry/no-unescaped-regexp": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts"], "entry": "error" }
+    ],
+    "larry/no-unsanitized-html": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts"], "entry": ["error",{"sanitizers":[]}] }
+    ],
+    "larry/notification-center": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": "error" }
+    ],
+    "larry/notify-translated": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts"], "entry": "error" }
+    ],
+    "larry/notify-usage": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": ["error",{"folder":"shared"}] }
+    ],
+    "max-depth": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts"], "entry": ["error",3] },
+        { "files": ["src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": ["error",4] }
+    ],
+    "no-async-promise-executor": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-case-declarations": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-class-assign": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","eslint.config.js"], "entry": "error" }
+    ],
+    "no-compare-neg-zero": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-cond-assign": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error","except-parens"] }
+    ],
+    "no-console": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts"], "entry": ["error",{}] }
+    ],
+    "no-const-assign": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","eslint.config.js"], "entry": "error" }
+    ],
+    "no-constant-binary-expression": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"checkRelationalComparisons":false}] }
+    ],
+    "no-constant-condition": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"checkLoops":"allExceptWhileTrue"}] }
+    ],
+    "no-constructor-return": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-control-regex": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-debugger": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-delete-var": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-dupe-args": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","eslint.config.js"], "entry": "error" }
+    ],
+    "no-dupe-class-members": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","eslint.config.js"], "entry": "error" }
+    ],
+    "no-dupe-else-if": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-dupe-keys": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","eslint.config.js"], "entry": "error" }
+    ],
+    "no-duplicate-case": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-else-return": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"allowElseIf":false}] }
+    ],
+    "no-empty": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"allowEmptyCatch":false}] }
+    ],
+    "no-empty-character-class": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-empty-pattern": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"allowObjectPatternsAsParameters":false}] }
+    ],
+    "no-empty-static-block": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-eval": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": ["error",{"allowIndirect":false}] }
+    ],
+    "no-ex-assign": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-extra-boolean-cast": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{}] }
+    ],
+    "no-fallthrough": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"allowEmptyCase":false,"reportUnusedFallthroughComment":false}] }
+    ],
+    "no-func-assign": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","eslint.config.js"], "entry": "error" }
+    ],
+    "no-global-assign": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"exceptions":[]}] }
+    ],
+    "no-implicit-coercion": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"allow":[],"boolean":true,"disallowTemplateShorthand":false,"number":true,"string":true}] }
+    ],
+    "no-implied-eval": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": "error" }
+    ],
+    "no-import-assign": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","eslint.config.js"], "entry": "error" }
+    ],
+    "no-invalid-regexp": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{}] }
+    ],
+    "no-irregular-whitespace": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"skipComments":false,"skipJSXText":false,"skipRegExps":false,"skipStrings":true,"skipTemplates":false}] }
+    ],
+    "no-loss-of-precision": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-misleading-character-class": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"allowEscape":false}] }
+    ],
+    "no-new-func": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-new-native-nonconstructor": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","eslint.config.js"], "entry": "error" }
+    ],
+    "no-nonoctal-decimal-escape": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-obj-calls": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","eslint.config.js"], "entry": "error" }
+    ],
+    "no-octal": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-param-reassign": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-process-env": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html"], "entry": "error" }
+    ],
+    "no-prototype-builtins": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-redeclare": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","eslint.config.js"], "entry": ["error",{"builtinGlobals":true}] }
+    ],
+    "no-regex-spaces": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-restricted-exports": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts"], "entry": [
+                "error",
+                {"restrictDefaultExports":{"direct":true,"named":true,"defaultFrom":true,"namedFrom":true,"namespaceFrom":true}}
+            ] }
+    ],
+    "no-restricted-globals": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": [
+                "error",
+                {"name":"__dirname","message":"Use `import.meta.dirname` (Node 21.2+) — `__dirname` is CommonJS-only."},
+                {"name":"__filename","message":"Use `import.meta.filename` (Node 21.2+) — `__filename` is CommonJS-only."}
+            ] }
+    ],
+    "no-restricted-imports": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts"], "entry": [
+                "error",
+                {"paths":[{"name":"bcrypt","message":"Password hashing must use Argon2id (argon2), never bcrypt"},{"name":"bcryptjs","message":"Password hashing must use Argon2id (argon2), never bcrypt"},{"name":"scrypt-js","message":"Password hashing must use Argon2id (argon2), never scrypt"},{"name":"scryptsy","message":"Password hashing must use Argon2id (argon2), never scrypt"},{"name":"crypto-js","message":"Use Node’s built-in `node:crypto` (AES-256-GCM / HMAC-SHA-256), not crypto-js"}],"patterns":[{"regex":"^(?:pinia(?:/.*)?|vuex(?:/.*)?|redux(?:/.*)?|@reduxjs/toolkit(?:/.*)?|react-redux(?:/.*)?|zustand(?:/.*)?|jotai(?:/.*)?|mobx(?:/.*)?|recoil(?:/.*)?)$","message":"No store library by default — state lives in composables (Vue) or hooks and the query cache (React). Reach for a store only when state is genuinely cross-view and shared by 3+ unrelated components, and add the exception here deliberately."},{"regex":"^(?:vue-toastification(?:/.*)?|vue-sonner(?:/.*)?|notivue(?:/.*)?|vue3-toastify(?:/.*)?|vue-toast-notification(?:/.*)?|@kyvg/vue3-notification(?:/.*)?|react-toastify(?:/.*)?|react-hot-toast(?:/.*)?|sonner(?:/.*)?|notistack(?:/.*)?|sweetalert2(?:/.*)?)$","message":"No notification library — the app owns one notification component and one function that feeds it (`notify.error(…)`), styled with the app's tokens and translated with its locale. A second channel splits where messages appear and how repeats collapse."},{"group":["../*","./*"],"message":"Use the `@/` alias, not a relative path — `@/composables/feed/useFeed`, not `../../composables/feed/useFeed` or `./useFeed`. Relative paths break silently when a file moves and hide the import depth."}]}
+            ] },
+        { "files": ["src/app/clock/__tests__/clock.test.ts"], "entry": [
+                "error",
+                {"paths":[{"name":"bcrypt","message":"Password hashing must use Argon2id (argon2), never bcrypt"},{"name":"bcryptjs","message":"Password hashing must use Argon2id (argon2), never bcrypt"},{"name":"scrypt-js","message":"Password hashing must use Argon2id (argon2), never scrypt"},{"name":"scryptsy","message":"Password hashing must use Argon2id (argon2), never scrypt"},{"name":"crypto-js","message":"Use Node’s built-in `node:crypto` (AES-256-GCM / HMAC-SHA-256), not crypto-js"}],"patterns":[{"regex":"^(?:pinia(?:/.*)?|vuex(?:/.*)?|redux(?:/.*)?|@reduxjs/toolkit(?:/.*)?|react-redux(?:/.*)?|zustand(?:/.*)?|jotai(?:/.*)?|mobx(?:/.*)?|recoil(?:/.*)?)$","message":"No store library by default — state lives in composables (Vue) or hooks and the query cache (React). Reach for a store only when state is genuinely cross-view and shared by 3+ unrelated components, and add the exception here deliberately."}]}
+            ] }
+    ],
+    "no-restricted-syntax": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts"], "entry": [
+                "error",
+                {"selector":"MemberExpression[object.type='MetaProperty'][property.name='env']","message":"Do not read `import.meta.env` here. Validate it once with Zod in a single frontend config module and import the typed value — every VITE_* var is inlined into the shipped bundle, so this is also the boundary that keeps a secret out of it."},
+                {"selector":"ExportNamedDeclaration[source=null][declaration=null]","message":"Export at the declaration site (`export const foo = …`), not in a detached `export { foo }` block — a detached export disconnects the symbol from its definition and makes rename-refactoring unreliable. Re-export barrels (`export { x } from \"./y\"`) are exempt."},
+                {"selector":"VariableDeclarator[id.name=/^[a-hk-zA-Z$]$/]","message":"Name it. Single-letter variables are allowed only for `i`/`j` as loop counters and `_` for an ignored parameter — everywhere else the name is the only thing telling the next reader what the value is."},
+                {"selector":"CallExpression[callee.name=\"fileURLToPath\"]","message":"Use `import.meta.dirname` directly with `path.resolve()` instead of the `fileURLToPath` pattern. Modern ES modules support `import.meta.dirname` natively (Node.js 20.11.0+), which is simpler and more readable than converting `import.meta.url` through fileURLToPath."}
+            ] },
+        { "files": ["src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": [
+                "error",
+                {"selector":"ExportNamedDeclaration[source=null][declaration=null]","message":"Export at the declaration site (`export const foo = …`), not in a detached `export { foo }` block — a detached export disconnects the symbol from its definition and makes rename-refactoring unreliable. Re-export barrels (`export { x } from \"./y\"`) are exempt."},
+                {"selector":"VariableDeclarator[id.name=/^[a-hk-zA-Z$]$/]","message":"Name it. Single-letter variables are allowed only for `i`/`j` as loop counters and `_` for an ignored parameter — everywhere else the name is the only thing telling the next reader what the value is."},
+                {"selector":"CallExpression[callee.name=\"fileURLToPath\"]","message":"Use `import.meta.dirname` directly with `path.resolve()` instead of the `fileURLToPath` pattern. Modern ES modules support `import.meta.dirname` natively (Node.js 20.11.0+), which is simpler and more readable than converting `import.meta.url` through fileURLToPath."}
+            ] }
+    ],
+    "no-self-assign": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"props":true}] }
+    ],
+    "no-self-compare": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-setter-return": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","eslint.config.js"], "entry": "error" }
+    ],
+    "no-shadow-restricted-names": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"reportGlobalThis":true}] }
+    ],
+    "no-sparse-arrays": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-template-curly-in-string": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-this-before-super": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","eslint.config.js"], "entry": "error" }
+    ],
+    "no-unassigned-vars": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-undef": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","eslint.config.js"], "entry": ["error",{"typeof":false}] }
+    ],
+    "no-unmodified-loop-condition": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"checkConditionalExpressions":false}] }
+    ],
+    "no-unreachable": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","eslint.config.js"], "entry": "error" }
+    ],
+    "no-unreachable-loop": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"ignore":[]}] }
+    ],
+    "no-unsafe-finally": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-unsafe-negation": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","eslint.config.js"], "entry": ["error",{"enforceForOrderingRelations":false}] }
+    ],
+    "no-unsafe-optional-chaining": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"disallowArithmeticOperators":false}] }
+    ],
+    "no-unused-labels": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-unused-private-class-members": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-useless-assignment": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-useless-backreference": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-useless-call": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-useless-catch": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-useless-computed-key": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"enforceForClassMembers":true}] }
+    ],
+    "no-useless-concat": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-useless-escape": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"allowRegexCharacters":[]}] }
+    ],
+    "no-useless-rename": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"ignoreDestructuring":false,"ignoreImport":false,"ignoreExport":false}] }
+    ],
+    "no-useless-return": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "no-var": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "no-warning-comments": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"location":"anywhere","terms":["todo","fixme","fix me","hack","xxx","wip","tbd"]}] }
+    ],
+    "no-with": [
+        { "files": ["src/app/app.html","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","eslint.config.js"], "entry": "error" }
+    ],
+    "object-shorthand": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error","always"] }
+    ],
+    "prefer-const": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"destructuring":"all","ignoreReadBeforeAssign":false}] }
+    ],
+    "prefer-rest-params": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "prefer-spread": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/shared/icons/icon-close.ts","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "prefer-template": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "preserve-caught-error": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"requireCatchParameter":false,"errorClassNames":[]}] }
+    ],
+    "radix": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "require-yield": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": "error" }
+    ],
+    "use-isnan": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"enforceForIndexOf":false,"enforceForSwitchCase":true}] }
+    ],
+    "valid-typeof": [
+        { "files": ["src/main.ts","src/app/app.ts","src/app/app.html","src/app/shared/icons/icon-close.ts","src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html","src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts","eslint.config.js"], "entry": ["error",{"requireStringLiterals":false}] }
+    ],
+    "vitest/consistent-test-it": [
+        { "files": ["src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"fn":"test","withinDescribe":"it"}] }
+    ],
+    "vitest/expect-expect": [
+        { "files": ["src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"assertFunctionNames":["expect","assert"],"additionalTestBlockFunctions":[]}] }
+    ],
+    "vitest/no-commented-out-tests": [
+        { "files": ["src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "vitest/no-conditional-expect": [
+        { "files": ["src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"expectAssertions":false}] }
+    ],
+    "vitest/no-conditional-in-test": [
+        { "files": ["src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "vitest/no-disabled-tests": [
+        { "files": ["src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "vitest/no-duplicate-hooks": [
+        { "files": ["src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "vitest/no-focused-tests": [
+        { "files": ["src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"fixable":true}] }
+    ],
+    "vitest/no-identical-title": [
+        { "files": ["src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "vitest/no-standalone-expect": [
+        { "files": ["src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"additionalTestBlockFunctions":[]}] }
+    ],
+    "vitest/no-test-return-statement": [
+        { "files": ["src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "vitest/prefer-hooks-on-top": [
+        { "files": ["src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "vitest/prefer-to-be": [
+        { "files": ["src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "vitest/prefer-to-have-length": [
+        { "files": ["src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "vitest/require-awaited-expect-poll": [
+        { "files": ["src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "vitest/require-to-throw-message": [
+        { "files": ["src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "vitest/valid-describe-callback": [
+        { "files": ["src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ],
+    "vitest/valid-expect": [
+        { "files": ["src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"alwaysAwait":false,"asyncMatchers":["toReject","toResolve"],"minArgs":1,"maxArgs":1}] }
+    ],
+    "vitest/valid-expect-in-promise": [
+        { "files": ["src/app/clock/__tests__/clock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+    ]
+}

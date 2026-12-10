@@ -1,8 +1,9 @@
 /**
  * The rules for the code that runs in an app, whichever framework draws it: no native
  * dialogs, failures told through the one `notify`, every caught failure reported, and icons
- * in `components/icons/`, as `.vue` or `.tsx` components. Then
- * the framework's own rules: vue.ts for Vue, and for React the PascalCase its components need.
+ * in `components/icons/` as `.vue` or `.tsx` components, or Angular's `shared/icons/`. Then
+ * the framework's own rules: vue.ts for Vue, for React the PascalCase its components need,
+ * and for Angular the one notification center in `app.html`.
  */
 import type { Linter } from 'eslint';
 
@@ -14,8 +15,26 @@ import { vueStandards } from './vue.ts';
 /** A frontend's unit tests, beside the code it tests. */
 export const UNIT_TESTS = ['**/__tests__/**', '**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}'];
 
-/** Where each framework keeps the notification module: Vue's composables, React's hooks. */
-const NOTIFICATIONS_FOLDER: Record<Frontend, string> = { vue: 'composables', react: 'hooks' };
+/** Where each framework keeps the notification module: Vue's composables, React's hooks, Angular's shared UI. */
+const NOTIFICATIONS_FOLDER: Record<Frontend, string> = { vue: 'composables', react: 'hooks', angular: 'shared' };
+
+const FRAMEWORK_STANDARDS: Record<
+    Frontend,
+    (layout: { vue: string[]; templates: string[]; frontend: string[] }) => Linter.Config[]
+> = {
+    vue: (layout): Linter.Config[] => [...iconStandards(layout.vue), ...vueStandards(layout)],
+    react: (layout): Linter.Config[] => [
+        ...iconStandards(layout.vue.map((glob) => glob.replace(/\.vue$/, '.tsx'))),
+        { files: layout.frontend, rules: { '@typescript-eslint/naming-convention': REACT_NAMING_CONVENTION } },
+    ],
+    angular: (layout): Linter.Config[] => [
+        ...angularIconStandards(
+            layout.vue.map((glob) => glob.replace(/\*\*\/\*\.vue$/, '**/shared/icons/*.ts')),
+            layout.templates,
+        ),
+        { files: layout.templates, rules: { 'larry/notification-center': 'error' } },
+    ],
+};
 
 export const noStoreLibraryPatterns = [
     bannedPackages(
@@ -44,10 +63,14 @@ export const noToastLibraryPatterns = [
 ];
 
 /**
- * @param layout.vue The Vue components, which a React app has none of.
+ * @param layout.vue The Vue components, which a React or Angular app has none of.
+ * @param layout.templates The Angular templates, which a Vue or React app has none of.
  * @param layout.frontend Everything that runs in the app.
  */
-export const appStandards = (framework: Frontend, layout: { vue: string[]; frontend: string[] }): Linter.Config[] => [
+export const appStandards = (
+    framework: Frontend,
+    layout: { vue: string[]; templates: string[]; frontend: string[] },
+): Linter.Config[] => [
     {
         files: layout.frontend,
         rules: {
@@ -58,10 +81,7 @@ export const appStandards = (framework: Frontend, layout: { vue: string[]; front
     // A test catches to assert on the failure; that is the test's way of showing it.
     { files: layout.frontend, ignores: UNIT_TESTS, rules: { 'larry/catch-reports': 'error' } },
     // One home for icons — see icons.ts.
-    ...iconStandards(framework === 'vue' ? layout.vue : layout.vue.map((glob) => glob.replace(/\.vue$/, '.tsx'))),
-    ...(framework === 'vue'
-        ? vueStandards(layout)
-        : [{ files: layout.frontend, rules: { '@typescript-eslint/naming-convention': REACT_NAMING_CONVENTION } }]),
+    ...FRAMEWORK_STANDARDS[framework](layout),
 ];
 
 /**
@@ -75,3 +95,18 @@ function iconStandards(components: string[]): Linter.Config[] {
         { files: icons, rules: { 'larry/icon-component': 'error' } },
     ];
 }
+
+/**
+ * An Angular icon is a `.ts` component whose drawing is its inline template, which the
+ * processor hands ESLint as a file of its own beneath the `.ts`: `icon-search.ts/…component.html`.
+ * @param icons Each icons folder's components, `src/**\/shared/icons/*.ts`.
+ * @param templates Every template, where an inline `<svg>` is judged.
+ */
+const angularIconStandards = (icons: string[], templates: string[]): Linter.Config[] => {
+    const iconTemplates = icons.map((glob) => `${glob}/*.html`);
+    return [
+        { files: templates, ignores: iconTemplates, rules: { 'larry/no-inline-svg': 'error' } },
+        { files: icons, ignores: UNIT_TESTS, rules: { 'larry/icon-component': 'error' } },
+        { files: iconTemplates, rules: { 'larry/icon-component': 'error' } },
+    ];
+};

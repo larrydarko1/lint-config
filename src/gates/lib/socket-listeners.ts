@@ -1,7 +1,8 @@
 /**
  * `ws-standards` rule 10b: every socket listener the frontend adds is removed where the
  * framework tears down: `onScopeDispose` or `onUnmounted` in Vue, the cleanup a `useEffect`
- * returns in React. A listener left behind fires into dead state and doubles on every remount.
+ * returns in React, `DestroyRef.onDestroy` or `ngOnDestroy` in Angular. A listener left behind
+ * fires into dead state and doubles on every remount.
  */
 import type { Frontend } from '../../eslint/frontend.ts';
 import type { GateFailure } from './report.ts';
@@ -20,6 +21,17 @@ const TEARDOWN: Record<Frontend, { hook: string; off: string }> = {
         hook: 'Add it inside `useEffect`, and remove it in the cleanup the effect returns: `return () => { socket.off(event, handler); };`.',
         off: 'Remove every listener the effect added — `socket.off(event, handler)` in the cleanup function it returns, with the same handler reference it was added with.',
     },
+    angular: {
+        hook: 'Clean up when the injector is destroyed: `inject(DestroyRef).onDestroy(() => socket.off(event, handler))`, or `ngOnDestroy` in a component.',
+        off: 'Remove every listener the service or component added — `socket.off(event, handler)` in its `onDestroy` callback, with the same handler reference it was added with.',
+    },
+};
+
+/** Where each framework's teardown is, in a file's source. */
+const TEARDOWNS: Record<Frontend, (source: string) => string[]> = {
+    vue: (source): string[] => from(source, ['onScopeDispose(', 'onUnmounted(']),
+    react: effectCleanups,
+    angular: (source): string[] => from(source, ['.onDestroy(', 'ngOnDestroy(']),
 };
 
 /**
@@ -31,7 +43,7 @@ export function listenerTeardownProblems(frontend: Frontend, files: { rel: strin
         const listeners = [...source.matchAll(/socket\.on\(\s*'([^']+)'/g)].map((match) => match[1] ?? '');
         if (listeners.length === 0) return [];
 
-        const teardowns = frontend === 'react' ? effectCleanups(source) : vueTeardown(source);
+        const teardowns = TEARDOWNS[frontend](source);
         if (teardowns.length === 0) {
             return [
                 {
@@ -54,10 +66,13 @@ export function listenerTeardownProblems(frontend: Frontend, files: { rel: strin
     });
 }
 
-/** A Vue file's teardown: everything from its first `onScopeDispose(` or `onUnmounted(`, which also fires for a manual effectScope. */
-function vueTeardown(source: string): string[] {
-    const hooks = [source.indexOf('onScopeDispose('), source.indexOf('onUnmounted(')].filter((at) => at !== -1);
-    return hooks.length === 0 ? [] : [source.slice(Math.min(...hooks))];
+/**
+ * A file's teardown: everything from the first of its hooks. In Vue, `onScopeDispose(` also
+ * fires for a manual effectScope; in Angular, `.onDestroy(` is a `DestroyRef`'s.
+ */
+function from(source: string, hooks: string[]): string[] {
+    const found = hooks.map((hook) => source.indexOf(hook)).filter((at) => at !== -1);
+    return found.length === 0 ? [] : [source.slice(Math.min(...found))];
 }
 
 /** A React file's cleanups: what each `useEffect` or `useLayoutEffect` holds after its first `return`. */

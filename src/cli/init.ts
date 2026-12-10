@@ -137,20 +137,23 @@ export function readManifest(root: string): Manifest {
 }
 
 /**
- * The framework an app depends on: React when its package.json lists `react`, Vue otherwise.
- * A full-stack app's frontend is a workspace with a package.json of its own. Null for a family with no frontend.
+ * The framework an app depends on: Angular when its package.json lists `@angular/core`, React
+ * when it lists `react`, Vue otherwise. A full-stack app's frontend is a workspace with a
+ * package.json of its own. Null for a family with no frontend.
  */
 function frontendOf(root: string, family: PresetName, manifest: Manifest): Frontend | null {
     if (!isAppFamily(family)) return null;
     const workspace = path.join(root, FULLSTACK_WORKSPACES.frontend, 'package.json');
     const manifests = family === 'fullstack' && fs.existsSync(workspace) ? [manifest, readJson(workspace)] : [manifest];
-    const listsReact = manifests.some((read) =>
-        ['dependencies', 'devDependencies'].some((field) => {
-            const deps = isRecord(read) ? read[field] : undefined;
-            return isRecord(deps) && Object.hasOwn(deps, 'react');
-        }),
-    );
-    return listsReact ? 'react' : 'vue';
+    const lists = (name: string): boolean =>
+        manifests.some((read) =>
+            ['dependencies', 'devDependencies'].some((field) => {
+                const deps = isRecord(read) ? read[field] : undefined;
+                return isRecord(deps) && Object.hasOwn(deps, name);
+            }),
+        );
+    if (lists('@angular/core')) return 'angular';
+    return lists('react') ? 'react' : 'vue';
 }
 
 /** The Node major the code is written for: the family's, or the one a base project's engines.node declares, when base may name it. */

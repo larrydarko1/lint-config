@@ -454,6 +454,25 @@ test('an app that depends on React names it in larry.config.ts, where ESLint rea
     assert.deepEqual(JSON.parse(read(vue, '.jscpd.json')).format, ['typescript', 'vue']);
 });
 
+test('an app that depends on Angular names it, and duplication reads its .html templates as markup', (t) => {
+    const angular = { name: 'app', type: 'module', dependencies: { '@angular/core': '^22.0.0', 'rxjs': '^7.8.0' } };
+    const spa = repo(t, { 'package.json': JSON.stringify(angular), 'src/main.ts': 'export {};\n' });
+    assert.equal(larry(spa, 'init', 'spa', '--distribution', 'closed').code, 0);
+    assert.doesNotMatch(read(spa, 'eslint.config.js'), /frontend/);
+    assert.match(read(spa, 'larry.config.ts'), /^ {4}frontend: 'angular',$/m);
+    assert.match(read(spa, 'larry.config.ts'), /ceilings: \{ typescript: 2, markup: 2 \}/);
+    assert.match(read(spa, 'larry.config.ts'), /`viteConfigs` \(`\[\]` in an Angular app\)/);
+    assert.deepEqual(JSON.parse(read(spa, '.jscpd.json')).format, ['typescript', 'markup']);
+
+    const workspaces = { name: 'app', type: 'module', workspaces: ['frontend', 'api'] };
+    const fullstack = repo(t, {
+        'package.json': JSON.stringify(workspaces),
+        'frontend/package.json': JSON.stringify({ name: 'frontend', dependencies: { '@angular/core': '^22.0.0' } }),
+    });
+    assert.equal(larry(fullstack, 'init', 'fullstack', '--distribution', 'closed').code, 0);
+    assert.match(read(fullstack, 'larry.config.ts'), /^ {4}frontend: 'angular',$/m);
+});
+
 test('the package.json without "type": "module" is reported, not changed', (t) => {
     const root = repo(t, { 'package.json': JSON.stringify({ name: 'app' }) });
     const result = larry(root, 'init', 'api', '--distribution', 'closed');
@@ -518,7 +537,7 @@ test('every family: the files are formatted, the pipeline gate passes, and larry
     }
 });
 
-test('every family, and a React app: the larry.config.ts init writes type-checks, with no required gate left out', (t) => {
+test('every family, and a React and an Angular app: the larry.config.ts init writes type-checks, with no required gate left out', (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'larry-init-types-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     for (const family of FAMILIES) {
@@ -530,6 +549,10 @@ test('every family, and a React app: the larry.config.ts init writes type-checks
     const spa = repo(t, { 'package.json': JSON.stringify(react) });
     assert.equal(larry(spa, 'init', 'spa', '--distribution', 'closed').code, 0);
     fs.copyFileSync(path.join(spa, 'larry.config.ts'), path.join(dir, 'spa-react.ts'));
+    const angular = { name: 'app', type: 'module', dependencies: { '@angular/core': '^22.0.0' } };
+    const ngSpa = repo(t, { 'package.json': JSON.stringify(angular) });
+    assert.equal(larry(ngSpa, 'init', 'spa', '--distribution', 'closed').code, 0);
+    fs.copyFileSync(path.join(ngSpa, 'larry.config.ts'), path.join(dir, 'spa-angular.ts'));
     fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ type: 'module' }));
     fs.writeFileSync(
         path.join(dir, 'tsconfig.json'),
@@ -542,7 +565,7 @@ test('every family, and a React app: the larry.config.ts init writes type-checks
                     '@larrydarko/lint-config/knip': [path.join(REPO, 'src/knip.ts')],
                 },
             },
-            include: [...FAMILIES.map((family) => `${family}.ts`), 'spa-react.ts'],
+            include: [...FAMILIES.map((family) => `${family}.ts`), 'spa-react.ts', 'spa-angular.ts'],
         }),
     );
     const tsc = spawnSync(process.execPath, [path.join(REPO, 'node_modules/typescript/bin/tsc'), '-p', dir], {

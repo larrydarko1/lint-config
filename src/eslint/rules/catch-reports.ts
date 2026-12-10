@@ -1,17 +1,20 @@
 /**
  * `catch-reports`: every caught failure in the app reaches the user or the caller. Judged
- * from the catch body alone, following calls into helpers declared in the same file. A result
- * that comes back `{ success: false }` is a caught failure too, judged on its failure branch.
+ * from the catch body alone, following calls into helpers declared in the same file, a
+ * component's own methods called through `this` among them. A result that comes back
+ * `{ success: false }` is a caught failure too, judged on its failure branch.
  */
 import { AST_NODE_TYPES, TSESLint, type TSESTree } from '@typescript-eslint/utils';
 
 import { isPlaceholderReason } from '../../gates/lib/swallowed-errors.ts';
-import { isNotify, isTranslation, type Node, propertyName, resolve } from './notify-bindings.ts';
+import { isNotify, isTranslation, type Node, propertyName, resolve, thisField } from './notify-bindings.ts';
 
 /** Calls that record the failure in a collection the caller reads (a batch's rejected list). */
 const RECORDING_METHODS = new Set(['push', 'unshift', 'add', 'set']);
 /** A schema's own result: Zod's `safeParse`/`safeParseAsync`, and its `spa` alias. */
 const SCHEMA_PARSE = /^(safeParse(Async)?|spa)$/;
+/** What writes an Angular signal: `this.error.set(…)`, `this.errors.update(…)`. */
+const SIGNAL_WRITES = new Set(['set', 'update']);
 /** React hooks whose second element writes state the component renders: `setError`, `dispatch`. */
 const STATE_HOOKS = new Set(['useState', 'useReducer']);
 
@@ -19,7 +22,7 @@ const { DefinitionType } = TSESLint.Scope;
 
 /**
  * A caught failure is shown (`notify`, a ref or a field the template reads, a React state
- * setter, an `emit`),
+ * setter, a signal on the Angular component, an `emit`),
  * passed on (`throw`, a returned value, a rejecting callback, a list the caller reads), or
  * silenced on purpose with a reason. An empty catch gives it in a comment inside, where
  * `no-empty` and the error-handling gate already ask for it; any other catch gives it in a
@@ -32,9 +35,9 @@ export const catchReports: TSESLint.RuleModule<'silent' | 'silentResult'> = {
         docs: { description: 'A caught failure is shown to the user or passed on, never only logged or dropped.' },
         schema: [],
         messages: {
-            silent: 'This catch neither shows the failure nor passes it on, so the user sees nothing happen. Show it where they are looking — `notify.error(t(…))`, or state the screen renders (a Vue ref, a React `setError`) — or `throw`/`return` it to a caller that does. If dropping it is safe, say why: in an empty catch, a comment inside it (`catch { /* the file was already gone */ }`); otherwise `// eslint-disable-next-line larry/catch-reports -- <reason>` above it. A log line alone is for you, not for them.',
+            silent: 'This catch neither shows the failure nor passes it on, so the user sees nothing happen. Show it where they are looking — `notify.error(t(…))`, or state the screen renders (a Vue ref, a React `setError`, `set` on an Angular signal) — or `throw`/`return` it to a caller that does. If dropping it is safe, say why: in an empty catch, a comment inside it (`catch { /* the file was already gone */ }`); otherwise `// eslint-disable-next-line larry/catch-reports -- <reason>` above it. A log line alone is for you, not for them.',
             silentResult:
-                'This result came back failed, and this branch neither shows the failure nor passes it on, so the user sees nothing happen. Show it where they are looking — `notify.error(…)`, or state the screen renders (a Vue ref, a React `setError`) — or `return` it to a caller that does. If dropping it is safe, put `// eslint-disable-next-line larry/catch-reports -- <reason>` above the `if`. A log line alone is for you, not for them.',
+                'This result came back failed, and this branch neither shows the failure nor passes it on, so the user sees nothing happen. Show it where they are looking — `notify.error(…)`, or state the screen renders (a Vue ref, a React `setError`, `set` on an Angular signal) — or `return` it to a caller that does. If dropping it is safe, put `// eslint-disable-next-line larry/catch-reports -- <reason>` above the `if`. A log line alone is for you, not for them.',
         },
     },
     create(context): TSESLint.RuleListener {
@@ -89,7 +92,13 @@ export const catchReports: TSESLint.RuleModule<'silent' | 'silentResult'> = {
             const { callee } = call;
             if (callee.type === AST_NODE_TYPES.MemberExpression) {
                 if (isNotify(context, callee.object)) return true;
+                const own = thisMethodBody(callee);
+                if (own !== null) return helperReports(own);
                 const method = propertyName(callee);
+                // A signal on the component, which its template reads.
+                if (method !== null && SIGNAL_WRITES.has(method) && isField(callee.object)) {
+                    return !inHelper || call.arguments.some(containsTranslation);
+                }
                 if (inHelper || method === null || !RECORDING_METHODS.has(method)) return false;
                 return declaredOutside(callee.object, call);
             }
@@ -259,6 +268,26 @@ function helperBody(node: Node): Node | null {
     return null;
 }
 
+/** The body of the method `this.name()` calls, in the class the call sits in: `fail() {}` or `fail = () => {}`. */
+function thisMethodBody(member: TSESTree.MemberExpression): Node | null {
+    if (member.object.type !== AST_NODE_TYPES.ThisExpression) return null;
+    const name = propertyName(member);
+    for (let node: Node | undefined = member.parent; node !== undefined; node = node.parent) {
+        if (node.type !== AST_NODE_TYPES.ClassBody) continue;
+        const element = node.body.find(
+            (candidate) =>
+                (candidate.type === AST_NODE_TYPES.MethodDefinition ||
+                    candidate.type === AST_NODE_TYPES.PropertyDefinition) &&
+                !candidate.computed &&
+                candidate.key.type === AST_NODE_TYPES.Identifier &&
+                candidate.key.name === name,
+        );
+        const value = element !== undefined && 'value' in element ? element.value : null;
+        return value !== null && isFunction(value) ? value.body : null;
+    }
+    return null;
+}
+
 /** The catch body or `.catch` handler `node` sits in, stopping at the nearest one. */
 function enclosingHandler(node: Node): Node | null {
     for (let current: Node | undefined = node.parent; current !== undefined; current = current.parent) {
@@ -287,6 +316,8 @@ function rootIdentifier(node: Node): TSESTree.Identifier | null {
     if (node.type === AST_NODE_TYPES.MemberExpression) return rootIdentifier(node.object);
     return null;
 }
+
+const isField = (node: Node): boolean => node.type === AST_NODE_TYPES.MemberExpression && thisField(node) !== null;
 
 const contains = (outer: Node, inner: Node): boolean =>
     outer.range[0] <= inner.range[0] && inner.range[1] <= outer.range[1];

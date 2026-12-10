@@ -82,7 +82,9 @@ export const GATES = {
     'dead-code': gate(ALL, async () => (await import('./dead-code.ts')).checkDeadCode),
     'declaration-order': gate(ALL, async () => (await import('./declaration-order.ts')).checkDeclarationOrder),
     'duplication': gate(ALL, async () => (await import('./duplication.ts')).checkDuplication),
-    'html-standards': gate(UI, async () => (await import('./html-standards.ts')).checkHtmlStandards),
+    'html-standards': gate(UI, async () => (await import('./html-standards.ts')).checkHtmlStandards, {
+        facts: { frontend: true },
+    }),
     'i18n': gate(UI, async () => (await import('./i18n.ts')).checkI18n, { facts: { frontend: true } }),
     'licenses': gate(ALL, async () => (await import('./licenses.ts')).checkLicenses),
     'overrides': gate(ALL, async () => (await import('./overrides.ts')).checkOverrides),
@@ -91,7 +93,9 @@ export const GATES = {
     }),
     'pipeline': gate(ALL, async () => (await import('./pipeline.ts')).checkPipeline),
     'refactoring': gate(ALL, async () => (await import('./refactoring.ts')).checkRefactoring),
-    'scss-standards': gate(UI, async () => (await import('./scss-standards.ts')).checkScssStandards),
+    'scss-standards': gate(UI, async () => (await import('./scss-standards.ts')).checkScssStandards, {
+        facts: { frontend: true },
+    }),
     'secrets': gate(ALL, async () => (await import('./secrets.ts')).checkSecrets),
     'testing': gate(VITEST, async () => (await import('./testing.ts')).checkTesting),
     'tsconfigs': gate(ALL, async () => (await import('./tsconfigs.ts')).checkTsconfigs),

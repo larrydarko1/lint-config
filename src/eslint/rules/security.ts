@@ -10,8 +10,9 @@ type Sanitizer = {
 
 export type SecurityOptions = {
     /**
-     * Components allowed to use `v-html`: markup sanitised on the way in, or static copy
-     * the project authors itself — never anything a user submitted.
+     * Components allowed to use `v-html`, or Angular templates allowed to bind `[innerHTML]`:
+     * markup sanitised on the way in, or static copy the project authors itself — never
+     * anything a user submitted.
      */
     vHtmlAllowed?: string[];
     /** Functions beyond `escapeHtml` and `DOMPurify.sanitize` whose output may reach an HTML sink. */
@@ -44,11 +45,12 @@ export const bannedCryptoModules = [
 /**
  * @param layout.code Everything the crypto, `eval` and unescaped-RegExp bans cover.
  * @param layout.vue The components `v-html` is banned in; none for a family with no frontend.
+ * @param layout.templates The Angular templates `[innerHTML]` is banned in; none for any other frontend.
  * @param layout.browser The code that runs in a page, where the HTML sinks are banned; none for a family with no frontend.
  * @param layout.tests The tests, which never ship: the RegExp and HTML-sink rules leave them out.
  */
 export const securityStandards = (
-    layout: { code: string[]; vue: string[]; browser: string[]; tests: string[] },
+    layout: { code: string[]; vue: string[]; templates: string[]; browser: string[]; tests: string[] },
     options: SecurityOptions = {},
 ): Linter.Config[] => {
     const { vHtmlAllowed = [], sanitizers = [] } = options;
@@ -87,8 +89,17 @@ export const securityStandards = (
         ...(layout.vue.length > 0
             ? [{ files: layout.vue, rules: { 'vue/no-v-html': 'error' } } satisfies Linter.Config]
             : []),
+        ...(layout.templates.length > 0
+            ? [{ files: layout.templates, rules: { 'larry/no-html-binding': 'error' } } satisfies Linter.Config]
+            : []),
         ...(vHtmlAllowed.length > 0
-            ? [{ files: vHtmlAllowed, rules: { 'vue/no-v-html': 'off' } } satisfies Linter.Config]
+            ? [
+                  {
+                      files: vHtmlAllowed,
+                      rules:
+                          layout.templates.length > 0 ? { 'larry/no-html-binding': 'off' } : { 'vue/no-v-html': 'off' },
+                  } satisfies Linter.Config,
+              ]
             : []),
     ];
 };

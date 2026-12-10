@@ -47,7 +47,8 @@ const NEEDS: Partial<Record<string, string>> = {
     'html-standards': '`indexHtml`',
     'i18n': '`localeDir` and `configFile`',
     'metrics': '`manifests`',
-    'scss-standards': '`themes`, `styles`, `src`, `mainScript`, `viteConfigs` and `injectedSpecifier`',
+    'scss-standards':
+        '`themes`, `styles`, `src`, `mainScript`, `viteConfigs` (`[]` in an Angular app) and `injectedSpecifier`',
     'security-drift': '`entry`, `config`, `envModule`, `backendDirs` and `auth`',
     'testing': '`config` and `layout`',
     'ws-standards': '`gateway`, `gatewayDir`, `serverDirs` and `rooms`',
@@ -56,6 +57,9 @@ const NEEDS: Partial<Record<string, string>> = {
 /** actions/checkout and actions/setup-node, pinned to a commit as `pipeline` requires. */
 const CHECKOUT = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1';
 const SETUP_NODE = 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0';
+
+/** The jscpd format each framework's components are written in. */
+const TEMPLATE_FORMAT: Record<Frontend, string> = { vue: 'vue', react: 'tsx', angular: 'markup' };
 
 /** Every file init writes, keyed by its path from the repository root. */
 export function scaffoldFiles(scaffold: Scaffold): Record<string, string> {
@@ -181,7 +185,7 @@ function larryConfig(scaffold: Scaffold): string {
         ...(family === 'base'
             ? [`    versioning: '${scaffold.versioning}',`, `    nodeMajor: ${scaffold.nodeMajor},`]
             : []),
-        ...(frontend === 'react' ? ["    frontend: 'react',"] : []),
+        ...(frontend !== null && frontend !== 'vue' ? [`    frontend: '${frontend}',`] : []),
         '    gates: {',
         ...configured.map(([name, options]) => `        '${name}': ${options},`),
         ...(skipped.length > 0
@@ -269,6 +273,5 @@ const list = (items: string[]): string => `[${items.map((item) => `'${item}'`).j
 
 /** The jscpd format an app's components are written in, beside its TypeScript: none without a frontend. */
 function templateFormats(frontend: Frontend | null): string[] {
-    if (frontend === null) return [];
-    return [frontend === 'react' ? 'tsx' : 'vue'];
+    return frontend === null ? [] : [TEMPLATE_FORMAT[frontend]];
 }

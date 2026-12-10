@@ -2,24 +2,29 @@
  * Rules no existing plugin has, registered by `larry()` under the `larry/` prefix.
  * - `no-caught-message-leak` — on where code answers someone outside the process:
  *   the full-stack backend and the Electron main process.
- * - `no-inline-svg` / `icon-component` — on every component, see icons.ts.
- * - `no-native-dialog` — on everything that runs in the Vue app, see dialogs.ts.
- * - `notify-usage` / `notification-center` / `catch-reports` — on the Vue app, and
+ * - `no-inline-svg` / `icon-component` — on every component and Angular template, see icons.ts.
+ * - `no-native-dialog` — on everything that runs in the app, see dialogs.ts.
+ * - `notify-usage` / `notification-center` / `catch-reports` — on the app, and
  *   `notify-translated` with its i18n rules, see notifications.ts.
+ * - `no-raw-text` — on an Angular app's templates, with its i18n rules, see raw-text.ts.
+ * - `angular-imports` — on an Angular app's code, see angular-imports.ts.
  * - `no-tauri-outside-bridge` — on a Tauri webview outside its bridge, see tauri.ts.
  * - `no-sync-io` / `no-floating-disposable` — on an editor extension's source, see vs-extension.ts.
  * - `curly-inline` — on everything, after Prettier, see curly-inline.ts.
- * - `no-unsanitized-html` — on the code that runs in a page, outside its tests, see html-sinks.ts.
+ * - `no-unsanitized-html` — on the code that runs in a page, outside its tests, and
+ *   `no-html-binding` on an Angular app's templates, see html-sinks.ts.
  * - `no-unescaped-regexp` — on every family's code, outside its tests, see regexps.ts.
  */
 
 import { AST_NODE_TYPES, type TSESLint, type TSESTree } from '@typescript-eslint/utils';
 
+import { angularImportRules } from './angular-imports.ts';
 import { curlyRules } from './curly-inline.ts';
 import { dialogRules } from './dialogs.ts';
 import { htmlSinkRules } from './html-sinks.ts';
 import { iconRules } from './icons.ts';
 import { notificationRules } from './notifications.ts';
+import { rawTextRules } from './raw-text.ts';
 import { regexpRules } from './regexps.ts';
 import { tauriRules } from './tauri.ts';
 import { vsExtensionRules } from './vs-extension.ts';
@@ -306,6 +311,8 @@ export const larryPlugin = {
         ...vsExtensionRules,
         ...curlyRules,
         ...htmlSinkRules,
+        ...rawTextRules,
+        ...angularImportRules,
         ...regexpRules,
     },
 };

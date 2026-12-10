@@ -3,17 +3,22 @@
  * The valid cases are the lookalikes a project really has: a local `notify`, a `t` it wrote
  * itself, a catch that hands its failure to a helper or a caller.
  */
-import { describe, it, test } from 'node:test';
+import { after, describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
+import * as templateParser from '@angular-eslint/template-parser';
 import { ESLint, RuleTester } from 'eslint';
 import globals from 'globals';
 import ts from 'typescript-eslint';
 import vueParser from 'vue-eslint-parser';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 import { larry } from '../src/eslint/index.ts';
 import { notificationRules } from '../src/eslint/rules/notifications.ts';
 import * as electron from '../src/eslint/electron/index.ts';
 import * as fullstack from '../src/eslint/fullstack/index.ts';
+import * as spa from '../src/eslint/spa/index.ts';
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -45,12 +50,12 @@ tester.run('notify-usage', notificationRules['notify-usage'], {
         },
         {
             code: "import { notify } from '@/hooks/ui/useNotifications';",
-            errors: [{ messageId: 'home', data: { folder: 'composables' } }],
+            errors: [{ messageId: 'home', data: { path: '@/composables/ui/useNotifications' } }],
         },
         {
             code: "import { notify } from '@/composables/ui/useNotifications';",
             options: [{ folder: 'hooks' }],
-            errors: [{ messageId: 'home', data: { folder: 'hooks' } }],
+            errors: [{ messageId: 'home', data: { path: '@/hooks/ui/useNotifications' } }],
         },
         {
             code: "import { useNotifications } from '@/composables/engagement/useNotifications';",
@@ -375,6 +380,133 @@ test('a disable comment with a reason is the escape, on the line above the catch
     assert.deepEqual(result?.messages, []);
 });
 
+// ── Angular: the `Notifications` service, `app-notification-center`, signals ──
+
+const NG_NOTIFY =
+    "import { inject } from '@angular/core';\nimport { Notifications } from '@/app/shared/ui/notifications';\n";
+const ngClass = (body, selector = 'app-notes') =>
+    `${NG_NOTIFY}import { Component } from '@angular/core';\n@Component({ selector: '${selector}', template: '' })\nexport class Thing {\n    private readonly notify = inject(Notifications);\n${body}\n}\n`;
+
+tester.run('notify-usage in an Angular app', notificationRules['notify-usage'], {
+    valid: [
+        {
+            code: ngClass("save() { this.notify.error('x'); this.notify.dismiss('save'); }"),
+            options: [{ folder: 'shared' }],
+        },
+        // The center reads the queue it renders.
+        {
+            code: ngClass('get items() { return this.notify.items(); }', 'app-notification-center'),
+            options: [{ folder: 'shared' }],
+        },
+        // Another service of the name, from elsewhere, is not the notification module.
+        {
+            code: "import { inject } from '@angular/core'; import { Notifications } from '@/lib/mailer'; const n = inject(Notifications); n.info('x');",
+            options: [{ folder: 'shared' }],
+        },
+    ],
+    invalid: [
+        {
+            code: ngClass("save() { this.notify.success('saved'); }"),
+            options: [{ folder: 'shared' }],
+            errors: [{ messageId: 'method' }],
+        },
+        // Injected into a const, or called in place.
+        {
+            code: `${NG_NOTIFY}const notify = inject(Notifications); notify.info('x');`,
+            options: [{ folder: 'shared' }],
+            errors: [{ messageId: 'method' }],
+        },
+        {
+            code: `${NG_NOTIFY}inject(Notifications).items();`,
+            options: [{ folder: 'shared' }],
+            errors: [{ messageId: 'method' }],
+        },
+        {
+            code: "import { Notifications } from '@/app/notifications';",
+            options: [{ folder: 'shared' }],
+            errors: [{ messageId: 'home', data: { path: '@/app/shared/ui/notifications' } }],
+        },
+    ],
+});
+
+tester.run('notify-translated in an Angular app', notificationRules['notify-translated'], {
+    valid: [
+        ngClass(
+            "private readonly transloco = inject(TranslocoService);\nsave() { this.notify.error(this.transloco.translate('errors.save_failed')); }",
+        ),
+        `${NG_NOTIFY}import { translate } from '@jsverse/transloco'; inject(Notifications).error(translate('errors.x'));`,
+    ],
+    invalid: [
+        { code: ngClass("save() { this.notify.error('Could not save.'); }"), errors: [{ messageId: 'translated' }] },
+    ],
+});
+
+// A signal on the component is what its template renders, as a Vue ref is.
+tester.run('catch-reports with Angular signals', notificationRules['catch-reports'], {
+    valid: [
+        ngClass(
+            "readonly error = signal('');\nasync save() { try { await write(); } catch { this.error.set('SAVE_FAILED'); } }",
+        ),
+        ngClass(
+            'readonly errors = signal([]);\nload() { fetchAll().catch((e) => this.errors.update((all) => [...all, e])); }',
+        ),
+        ngClass(
+            "async save() { try { await write(); } catch { this.notify.error(translate('errors.save_failed')); } }",
+        ),
+        // Through a method of the component, only a translated message counts.
+        `import { translate } from '@jsverse/transloco';\n${ngClass(
+            "readonly error = signal('');\nfail() { this.error.set(translate('errors.save_failed')); }\nasync save() { try { await write(); } catch { this.fail(); } }",
+        )}`,
+        ngClass("show = () => this.notify.error('x');\nasync save() { try { await write(); } catch { this.show(); } }"),
+    ],
+    invalid: [
+        { code: ngClass('async save() { try { await write(); } catch (e) { console.error(e); } }'), errors: silent },
+        {
+            code: ngClass(
+                'readonly loading = signal(true);\nstop() { this.loading.set(false); }\nasync save() { try { await write(); } catch { this.stop(); } }',
+            ),
+            errors: silent,
+        },
+        // A method of another object is not the component's.
+        {
+            code: ngClass('async save() { try { await write(); } catch { this.router.fail(); } }'),
+            errors: silent,
+        },
+    ],
+});
+
+const ngTemplates = new RuleTester({ languageOptions: { parser: templateParser } });
+const NG_APP = '/project/src/app/app.html';
+
+ngTemplates.run('notification-center in an Angular app', notificationRules['notification-center'], {
+    valid: [
+        { filename: NG_APP, code: '@if (ready) { <router-outlet /> }\n<app-notification-center />' },
+        { filename: '/project/src/app/notes/note-list.html', code: '<ul></ul>' },
+    ],
+    invalid: [
+        { filename: NG_APP, code: '<router-outlet />', errors: [{ messageId: 'angularMissing' }] },
+        {
+            filename: '/project/src/app/notes/note-list.html',
+            code: '<app-notification-center />',
+            errors: [{ messageId: 'angularNotApp' }],
+        },
+        {
+            filename: NG_APP,
+            code: '<app-notification-center /><app-notification-center />',
+            errors: [{ messageId: 'angularTwice' }],
+        },
+        ...[
+            '@if (ready) { <app-notification-center /> }',
+            '@if (ready) { <main></main> } @else { <app-notification-center /> }',
+            '@for (x of xs; track x) { <app-notification-center /> }',
+            '@switch (mode) { @case (1) { <app-notification-center /> } }',
+            '@defer { <app-notification-center /> }',
+            '<ng-template><app-notification-center /></ng-template>',
+            '<div *ngIf="ready"><app-notification-center /></div>',
+        ].map((code) => ({ filename: NG_APP, code, errors: [{ messageId: 'angularConditional' }] })),
+    ],
+});
+
 const ROOT = import.meta.dirname;
 
 const severityOf = async (config, file, rule) => {
@@ -407,4 +539,20 @@ test('a single-language app keeps the notify rules but not notify-translated', a
     assert.equal(await severityOf(config, file, 'larry/notify-usage'), 2);
     assert.equal(await severityOf(config, file, 'larry/catch-reports'), 2);
     assert.equal(await severityOf(config, file, 'larry/notify-translated'), 'absent');
+});
+
+const angularRoot = mkdtempSync(path.join(tmpdir(), 'lint-config-notify-ng-'));
+writeFileSync(path.join(angularRoot, 'larry.config.ts'), "export default { frontend: 'angular' };\n");
+after(() => rmSync(angularRoot, { recursive: true, force: true }));
+
+test("an Angular app's notification rules run on its code and its app.html, with the service's own folder", async () => {
+    const config = larry({ preset: 'spa', rootDir: angularRoot, standards: spa.spaStandards() });
+    const eslint = new ESLint({ overrideConfigFile: true, baseConfig: config, cwd: angularRoot });
+    const rules = async (file) => (await eslint.calculateConfigForFile(`${angularRoot}/${file}`))?.rules ?? {};
+    const code = await rules('src/app/notes/note-list.ts');
+    for (const rule of ['larry/notify-usage', 'larry/catch-reports', 'larry/notify-translated']) {
+        assert.equal(code[rule]?.[0], 2, rule);
+    }
+    assert.deepEqual(code['larry/notify-usage'][1], { folder: 'shared' });
+    assert.equal((await rules('src/app/app.html'))['larry/notification-center']?.[0], 2);
 });

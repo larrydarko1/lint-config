@@ -1,3 +1,21 @@
+/** Packages banned by name in `no-restricted-imports`, and the list every boundary between a UI and the rest bans. */
+
+/** Every UI framework the standards support, with the libraries only an app built with one loads. */
+export const UI_FRAMEWORKS = [
+    'vue',
+    '@vue',
+    'vue-router',
+    'pinia',
+    'vue-i18n',
+    'react',
+    'react-dom',
+    'react-router',
+    'react-i18next',
+    '@tanstack/react-query',
+    '@angular',
+    '@jsverse/transloco',
+];
+
 /**
  * A `no-restricted-imports` pattern that bans packages by name, each with every subpath.
  *
@@ -7,7 +25,6 @@
  * package itself and `<name>/…` are banned. A name ending in `:` is a scheme — `node:` bans
  * every `node:` specifier.
  */
-
 export const bannedPackages = (names: string[], message: string): { regex: string; message: string } => ({
     regex: `^(?:${names.map(alternative).join('|')})$`,
     message,

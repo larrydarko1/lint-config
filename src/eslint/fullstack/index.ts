@@ -11,6 +11,7 @@ import { httpServiceSelectors } from '../api/api.ts';
 import { apiAreas, nodeRepoAreas } from '../api/areas.ts';
 import { mongoSelectors } from '../api/db.ts';
 import { familyStandards, type FamilyStandards } from '../family.ts';
+import { angularTemplates } from '../framework-plugins.ts';
 import { fullstackLayout } from '../presets.ts';
 import { appStandards } from '../rules/app.ts';
 import { envStandards } from '../rules/env.ts';
@@ -89,10 +90,17 @@ export function fullstackStandards(options: FullstackStandardsOptions = {}): Ful
         const { vue, frontend, source, workspaces } = layout;
         const sharedCode = workspaces.shared.map((dir) => `${dir}/**/*.ts`);
         const api = apiWorkspaceLayout(layout);
+        const templates = framework === 'angular' ? angularTemplates(frontend) : [];
 
         return [
             ...securityStandards(
-                { code: [...layout.backend, ...sharedCode, ...frontend], vue, browser: frontend, tests: TESTS },
+                {
+                    code: [...layout.backend, ...sharedCode, ...frontend],
+                    vue,
+                    templates,
+                    browser: frontend,
+                    tests: TESTS,
+                },
                 security,
             ),
             ...typescriptStandards({
@@ -126,7 +134,7 @@ export function fullstackStandards(options: FullstackStandardsOptions = {}): Ful
                       },
                       i18n,
                   )),
-            ...appStandards(framework, { vue, frontend }),
+            ...appStandards(framework, { vue, templates, frontend }),
             ...(framework === 'vue' ? htmlStandards({ vue, globalStylesheet: [] }, html) : []),
             ...refactoringStandards(
                 { code: [...source, 'e2e/**/*.ts'], source, tests: TESTS, markerFiles: ['eslint.config.js'] },

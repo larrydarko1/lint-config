@@ -2,8 +2,10 @@ import vueI18n from '@intlify/eslint-plugin-vue-i18n';
 import type { ESLint, Linter } from 'eslint';
 import * as jsoncParser from 'jsonc-eslint-parser';
 
+import { angularTemplates } from '../framework-plugins.ts';
 import type { Frontend } from '../frontend.ts';
 import { UNIT_TESTS } from './app.ts';
+import { RAW_TEXT_IGNORED } from './raw-text.ts';
 
 export type I18nOptions = {
     /** The locale files as an ESLint glob. Defaults to the family's. */
@@ -37,7 +39,9 @@ export const readsLocalesRole = (options: I18nOptions | false | undefined): bool
     options !== false && options?.localeFiles === undefined;
 
 /**
- * A React app gets only `notify-translated`: the vue-i18n rules misread i18next's messages.
+ * A React app gets only `notify-translated`: the vue-i18n rules misread i18next's messages, and
+ * i18next-cli checks its keys. An Angular app adds `no-raw-text` on its templates; Transloco's
+ * keys manager checks its keys.
  * @param layout.vue The components.
  * @param layout.frontend Everything that runs in the app, components and scripts both.
  * @param layout.framework What the app is built with.
@@ -67,6 +71,12 @@ export const i18nStandards = (
     };
 
     if (layout.framework === 'react') return [translated];
+    if (layout.framework === 'angular') {
+        return [
+            translated,
+            { files: angularTemplates(layout.frontend), rules: { 'larry/no-raw-text': ['error', { ignoreText }] } },
+        ];
+    }
     return [
         {
             settings: {
@@ -84,7 +94,7 @@ export const i18nStandards = (
                     'error',
                     {
                         // Pure whitespace/number/punctuation/symbol runs, and empty-string ternary branches.
-                        ignorePattern: '^[\\s\\d\\p{P}\\p{S}]*$',
+                        ignorePattern: RAW_TEXT_IGNORED,
                         ignoreText,
                     },
                 ],

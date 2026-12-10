@@ -167,6 +167,64 @@ test('an entry is resolved against the document, not the repo root', () => {
     assert.equal(entryPath('/main.ts', 'src/renderer/index.html'), 'src/renderer/main.ts');
 });
 
+// ── 2, Angular: the builder adds the entry it names in angular.json ─────────
+const NG_SHELL = SHELL.replace('<div id="app"></div>', '<app-root></app-root>').replace(
+    '    <script type="module" src="/main.ts"></script>\n',
+    '',
+);
+const ngJson = (build = { builder: '@angular/build:application', options: { browser: 'src/main.ts' } }) =>
+    JSON.stringify({ projects: { app: { architect: { build } } } });
+const ngGood = (overrides = {}) => good({ 'src/index.html': NG_SHELL, 'angular.json': ngJson(), ...overrides });
+const runNg = (root, options = {}) => run(root, { frontend: 'angular', require: ['appMount'], ...options });
+
+test('an Angular shell mounting on <app-root>, its entry named in angular.json, has no problems', (t) => {
+    assert.deepEqual(runNg(tree(t, ngGood())).problems, []);
+});
+
+test('an Angular shell with only <div id="app"> has no mount for the root component', (t) => {
+    const html = NG_SHELL.replace('<app-root></app-root>', '<div id="app"></div>');
+    assert.deepEqual(whats(runNg(tree(t, ngGood({ 'src/index.html': html })))), ['is missing <app-root>']);
+});
+
+test('a Vue or React shell still mounts on <div id="app">', (t) => {
+    const root = tree(t, good({ 'src/index.html': SHELL.replace('<div id="app"></div>', '<app-root></app-root>') }));
+    assert.deepEqual(whats(run(root, { frontend: 'vue', require: ['appMount'] })), ['is missing <div id="app">']);
+});
+
+test('a script written into an Angular shell fails, since the builder adds the entry', (t) => {
+    const root = tree(
+        t,
+        ngGood({ 'src/index.html': NG_SHELL.replace('</body>', '<script src="/x.js"></script></body>') }),
+    );
+    assert.deepEqual(whats(runNg(root)), ['has a `<script>`']);
+});
+
+test('an Angular shell with no angular.json above it fails', (t) => {
+    const root = tree(t, good({ 'src/index.html': NG_SHELL }));
+    assert.deepEqual(whats(runNg(root)), ['has no angular.json above it']);
+});
+
+test('an angular.json whose build names no `browser` fails', (t) => {
+    const root = tree(t, ngGood({ 'angular.json': ngJson({ options: {} }) }));
+    assert.deepEqual(whats(runNg(root)), ['names no `browser` entry in a build target']);
+});
+
+test('a `browser` entry that does not exist fails, resolved against angular.json', (t) => {
+    const root = tree(t, ngGood({ 'angular.json': ngJson({ options: { browser: 'src/boot.ts' } }) }));
+    assert.deepEqual(whats(runNg(root)), ['entry `src/boot.ts` does not exist']);
+});
+
+test('the nearest angular.json above the shell is the one read', (t) => {
+    const root = tree(t, {
+        'web/src/index.html': NG_SHELL,
+        'web/src/main.ts': 'export {};\n',
+        'web/angular.json': ngJson(),
+        'angular.json': ngJson({ options: {} }),
+        'src/base.scss': MOTION,
+    });
+    assert.deepEqual(runNg(root, { indexHtml: 'web/src/index.html' }).problems, []);
+});
+
 // ── 3. The CSP ──────────────────────────────────────────────────────────────
 const POLICY =
     "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'self'";

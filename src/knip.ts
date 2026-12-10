@@ -2,8 +2,9 @@
  * knip enables a plugin only when the project lists its package. The linters come
  * from this package instead, so without this their config files read as unused and
  * their CLIs and plugins as unlisted. Only those are ignored: knip warns about
- * ignore entries that match nothing. larry.config.ts and i18next-cli's config are made
- * entry points the same way, since no plugin knows them.
+ * ignore entries that match nothing. larry.config.ts and the i18n key checkers' configs
+ * (i18next-cli's, transloco-keys-manager's) are made entry points the same way, since no
+ * plugin knows them.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,7 +12,7 @@ import path from 'node:path';
 import type { KnipConfiguration } from 'knip';
 
 import { CONFIG_FILES } from './config.ts';
-import { I18NEXT_CONFIGS } from './gates/i18n.ts';
+import { I18NEXT_CONFIGS, TRANSLOCO_CONFIGS } from './gates/lib/i18n-key-checkers.ts';
 import { PROJECT_CLIS } from './toolchain.ts';
 
 type PackageEntriesOptions = {
@@ -92,13 +93,14 @@ export function packageEntries(options: PackageEntriesOptions = {}): string[] {
 /**
  * The config with each file only a CLI loads made an entry of the workspace that holds it:
  * nothing imports one, so knip would read it as unused. larry.config.ts, at the root, is a
- * production entry, since what it imports from the project is used; i18next-cli's config,
- * which the i18n gate asks a React app for beside its package.json, is a development one.
+ * production entry, since what it imports from the project is used; the key checker's config,
+ * which the i18n gate asks an app for beside its package.json, is a development one.
  */
 function withConfigEntries(config: KnipConfiguration, root: string): KnipConfiguration {
     const found = (dir: string, names: readonly string[]): string[] =>
         names.filter((name) => fs.existsSync(path.join(root, dir, name))).slice(0, 1);
-    const rootFiles = [...found('.', CONFIG_FILES).map((file) => `${file}!`), ...found('.', I18NEXT_CONFIGS)];
+    const keyCheckers = (dir: string): string[] => [...found(dir, I18NEXT_CONFIGS), ...found(dir, TRANSLOCO_CONFIGS)];
+    const rootFiles = [...found('.', CONFIG_FILES).map((file) => `${file}!`), ...keyCheckers('.')];
     const addEntry = <TWorkspace extends { entry?: string | string[] | undefined }>(
         workspace: TWorkspace,
         files: string[],
@@ -113,7 +115,7 @@ function withConfigEntries(config: KnipConfiguration, root: string): KnipConfigu
     const workspaces = Object.fromEntries(
         Object.entries(config.workspaces).map(([dir, workspace]) => [
             dir,
-            dir === '.' ? workspace : addEntry(workspace, found(dir, I18NEXT_CONFIGS)),
+            dir === '.' ? workspace : addEntry(workspace, keyCheckers(dir)),
         ]),
     );
     if (rootFiles.length > 0) workspaces['.'] = addEntry(config.workspaces['.'] ?? {}, rootFiles);

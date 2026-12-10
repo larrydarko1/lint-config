@@ -1,5 +1,6 @@
 /**
- * The two icon rules, run on real SFCs and on React components through ESLint's RuleTester,
+ * The two icon rules, run on real SFCs, React components and Angular templates and components
+ * through ESLint's RuleTester,
  * plus where each is switched on. The valid cases are the SVGs that are NOT icons — the charts, the
  * spinner-shaped slot, the icon component itself — because a rule that cannot tell a
  * drawing from a chart gets turned off.
@@ -9,6 +10,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import * as templateParser from '@angular-eslint/template-parser';
 import { ESLint, RuleTester } from 'eslint';
 import ts from 'typescript-eslint';
 import vueParser from 'vue-eslint-parser';
@@ -196,6 +198,103 @@ jsxTester.run('icon-component in JSX', iconRules['icon-component'], {
     ],
 });
 
+// ── Angular ──────────────────────────────────────────────────────────────────
+
+const ngTester = new RuleTester({ languageOptions: { parser: templateParser } });
+const ng = (code) => ({ code, filename: 'thing.html' });
+const NG_CROSS = '<path d="M18 6 6 18" /><path d="M6 6l12 12" />';
+
+ngTester.run('no-inline-svg in an Angular template', iconRules['no-inline-svg'], {
+    valid: [
+        // The icon, used: its component fills the empty <svg>.
+        ng('<button [attr.aria-label]="label"><svg appIconClose></svg></button>'),
+        // Drawn from data: a bound attribute, a loop, an interpolation, projected content.
+        ng('<svg viewBox="0 0 100 40"><path [attr.d]="linePath" /></svg>'),
+        ng('<svg viewBox="0 0 100 40">@for (bar of bars; track bar.x) { <rect [attr.x]="bar.x" /> }</svg>'),
+        ng('<svg viewBox="0 0 100 40"><text x="0" y="10">{{ label }}</text></svg>'),
+        ng('<svg viewBox="0 0 24 24"><ng-content /></svg>'),
+        ng('<svg viewBox="0 0 24 24" [innerHTML]="markup"></svg>'),
+        ng('<svg viewBox="0 0 24 24">@switch (kind) { @case (1) { <circle [attr.r]="radius" /> } }</svg>'),
+        // A nested <svg> is part of the outer drawing, judged once.
+        ng('<svg viewBox="0 0 24 24"><svg x="2"><circle [attr.r]="radius" /></svg></svg>'),
+    ],
+    invalid: [
+        { ...ng(`<svg viewBox="0 0 24 24">${NG_CROSS}</svg>`), errors: [{ messageId: 'inlineIconAngular' }] },
+        // Its own bindings place it; they do not draw it.
+        {
+            ...ng(`<svg [class.active]="on" [attr.width]="size" viewBox="0 0 24 24">${NG_CROSS}</svg>`),
+            errors: [{ messageId: 'inlineIconAngular' }],
+        },
+        // `@if` only chooses which fixed drawing shows.
+        {
+            ...ng(`<svg viewBox="0 0 24 24">@if (open) { ${NG_CROSS} } @else { <circle r="4" /> }</svg>`),
+            errors: [{ messageId: 'inlineIconAngular' }],
+        },
+    ],
+});
+
+ngTester.run('icon-component on an Angular icon template', iconRules['icon-component'], {
+    valid: [ng('<svg:path d="M18 6 6 18" /><svg:circle [attr.id]="uid" r="4" />')],
+    invalid: [
+        { ...ng('<path d="M18 6 6 18" />'), errors: [{ messageId: 'svgPrefix' }] },
+        { ...ng(`<svg:svg>${'<svg:path d="M0 0" />'}</svg:svg>`), errors: [{ messageId: 'svgPrefix' }] },
+        {
+            ...ng('<svg:linearGradient id="fade" />'),
+            errors: [{ messageId: 'fixedId', data: { bind: 'Bind one per instance with `[attr.id]`' } }],
+        },
+    ],
+});
+
+const tsTester = new RuleTester({ languageOptions: { parser: ts.parser, sourceType: 'module' } });
+const NG_HOST = "host: { viewBox: '0 0 24 24', 'aria-hidden': 'true' }";
+const ngIcon = (metadata = `selector: 'svg[appIconClose]', template: '<svg:path d="M0 0" />', ${NG_HOST}`) => ({
+    code: `import { Component } from '@angular/core';
+
+@Component({ ${metadata} })
+export class IconClose {}
+`,
+    filename: 'icon-close.ts',
+});
+const invalidNgIcon = (metadata, ...messageIds) => ({
+    ...ngIcon(metadata),
+    errors: messageIds.map((messageId) => ({ messageId })),
+});
+const TEMPLATE = `template: '<svg:path d="M0 0" />'`;
+
+tsTester.run('icon-component on an Angular icon component', iconRules['icon-component'], {
+    valid: [ngIcon()],
+    invalid: [
+        invalidNgIcon(`selector: 'app-icon-close', ${TEMPLATE}, ${NG_HOST}`, 'angularSelector'),
+        invalidNgIcon(`selector: 'svg[iconClose]', ${TEMPLATE}, ${NG_HOST}`, 'angularSelector'),
+        invalidNgIcon(`selector: 'svg[appIconClose]', templateUrl: './icon-close.html', ${NG_HOST}`, 'angularShape'),
+        invalidNgIcon(`selector: 'svg[appIconClose]', ${TEMPLATE}`, 'hostAriaHidden'),
+        invalidNgIcon(`selector: 'svg[appIconClose]', ${TEMPLATE}, host: { 'aria-hidden': 'false' }`, 'hostAriaHidden'),
+        {
+            ...invalidNgIcon(
+                `selector: 'svg[appIconClose]', ${TEMPLATE}, host: { 'aria-hidden': 'true', id: 'close' }`,
+                'fixedId',
+            ),
+        },
+        {
+            code: `import { Component } from '@angular/core';
+
+@Component({ selector: 'svg[appIconA]', ${TEMPLATE}, ${NG_HOST} })
+export class IconA {}
+
+@Component({ selector: 'svg[appIconB]', ${TEMPLATE}, ${NG_HOST} })
+export class IconB {}
+`,
+            filename: 'icons.ts',
+            errors: [{ messageId: 'angularShape' }],
+        },
+        {
+            code: "import { Component } from '@angular/core';\n\nexport const NOT_AN_ICON = 1;\n",
+            filename: 'icon-x.ts',
+            errors: [{ messageId: 'angularShape' }],
+        },
+    ],
+});
+
 // ── Where they are on ────────────────────────────────────────────────────────
 
 const ROOT = '/tmp/lint-config-eslint-test';
@@ -262,5 +361,37 @@ test('a React app holds its .tsx components to the icon rules, and its icons fol
         assert.equal(await severity(`${src}/views/charts/Bar.tsx`, 'larry/icon-component'), 'absent', preset);
         assert.equal(await severity(`${src}/components/icons/IconClose.tsx`, 'larry/icon-component'), 2, preset);
         assert.equal(await severity(`${src}/components/icons/IconClose.tsx`, 'larry/no-inline-svg'), 'absent', preset);
+    }
+});
+
+const angularRoot = mkdtempSync(path.join(tmpdir(), 'lint-config-icons-ng-'));
+writeFileSync(path.join(angularRoot, 'larry.config.ts'), "export default { frontend: 'angular' };\n");
+after(() => rmSync(angularRoot, { recursive: true, force: true }));
+
+test('an Angular app holds its templates to no-inline-svg, and shared/icons/ to icon-component', async () => {
+    for (const [preset, standards, src] of REACT_APPS) {
+        const config = larry({ preset, rootDir: angularRoot, standards: standards() });
+        const severity = async (file, rule) => {
+            const eslint = new ESLint({ overrideConfigFile: true, baseConfig: config, cwd: angularRoot });
+            const entry = (await eslint.calculateConfigForFile(`${angularRoot}/${file}`))?.rules[rule];
+            return entry === undefined ? 'absent' : entry[0];
+        };
+        assert.equal(await severity(`${src}/app/notes/note-list.html`, 'larry/no-inline-svg'), 2, preset);
+        assert.equal(await severity(`${src}/app/notes/note-list.html`, 'larry/icon-component'), 'absent', preset);
+        const icon = `${src}/app/shared/icons/icon-close.ts`;
+        assert.equal(await severity(icon, 'larry/icon-component'), 2, preset);
+        // Its inline template, as angular-eslint's processor hands it to the rules.
+        assert.equal(
+            await severity(`${icon}/1_inline-template-icon-close.ts-1.component.html`, 'larry/icon-component'),
+            2,
+            preset,
+        );
+        // An icon is told how to be one, not to move to the folder it is in.
+        assert.equal(
+            await severity(`${icon}/1_inline-template-icon-close.ts-1.component.html`, 'larry/no-inline-svg'),
+            'absent',
+            preset,
+        );
+        assert.equal(await severity(`${src}/app/notes/note-list.ts`, 'larry/icon-component'), 'absent', preset);
     }
 });

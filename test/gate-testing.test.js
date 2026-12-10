@@ -584,6 +584,119 @@ test("no domEnvironment means the environment is not this gate's business", (t) 
     assert.deepEqual(run(root).problems, []);
 });
 
+// ── Angular: the unit-test builder's options live in angular.json ─────────────
+const NG_TEST = {
+    coverageReporters: ['text-summary', 'html', 'json-summary'],
+    coverageThresholds: { statements: 80, branches: 80, functions: 80, lines: 80 },
+    coverageExclude: ['**/*.d.ts'],
+};
+
+const angularJson = (test = NG_TEST, extra = {}) =>
+    JSON.stringify({
+        projects: {
+            web: { architect: { build: { options: {} } } },
+            app: {
+                architect: { build: { options: {} }, test: { builder: '@angular/build:unit-test', options: test } },
+            },
+        },
+        ...extra,
+    });
+
+const angularRepo = (t, files = {}) =>
+    repo(t, {
+        'angular.json': angularJson(),
+        'package.json': '{ "devDependencies": {} }',
+        'src/app/__tests__/thing.test.ts': SUITE,
+        ...files,
+    });
+
+const runAngular = (root, options = {}) =>
+    run(root, { config: 'angular.json', layout: { kind: 'colocated' }, ...options });
+
+test('angular: a correct workspace has no problems', (t) => {
+    assert.deepEqual(runAngular(angularRepo(t)).problems, []);
+});
+
+test('angular: a lowered `coverageThresholds` floor fails', (t) => {
+    const root = angularRepo(t, {
+        'angular.json': angularJson({ ...NG_TEST, coverageThresholds: { ...NG_TEST.coverageThresholds, lines: 60 } }),
+    });
+    assert.deepEqual(whats(runAngular(root)), ['`lines` threshold lowered to 60 (floor is 80)']);
+});
+
+test('angular: missing settings are named as angular.json spells them', (t) => {
+    const root = angularRepo(t, { 'angular.json': angularJson({}) });
+    assert.deepEqual(whats(runAngular(root)), [
+        'no `coverageThresholds` block found in the coverage config',
+        'no coverage `coverageExclude` list found',
+        'no coverage `coverageReporters` list',
+    ]);
+});
+
+test('angular: a new `coverageExclude` entry fails', (t) => {
+    const root = angularRepo(t, {
+        'angular.json': angularJson({ ...NG_TEST, coverageExclude: ['**/*.d.ts', 'src/hard.ts'] }),
+    });
+    assert.deepEqual(whats(runAngular(root)), ['new coverage exclude `src/hard.ts`']);
+});
+
+test("angular: a reporter given as `[name, options]` counts, one without 'json-summary' fails", (t) => {
+    const paired = angularRepo(t, {
+        'angular.json': angularJson({ ...NG_TEST, coverageReporters: [['json-summary', { file: 's.json' }], 'html'] }),
+    });
+    assert.deepEqual(runAngular(paired).problems, []);
+    const without = angularRepo(t, { 'angular.json': angularJson({ ...NG_TEST, coverageReporters: ['html'] }) });
+    assert.deepEqual(whats(runAngular(without)), ["the coverage `coverageReporters` list has no `'json-summary'`"]);
+});
+
+test('angular: the summary is read from the folder the builder names after the project', (t) => {
+    const root = angularRepo(t, {
+        'coverage/app/coverage-summary.json': summary({ 'src/dead.ts': { statements: { total: 2, covered: 0 } } }),
+    });
+    const result = runAngular(root);
+    assert.equal(result.haveCoverage, true);
+    assert.deepEqual(whats(result), ['0% of 2 statement(s) covered — no test imports this file']);
+});
+
+const NG_DOM = { name: 'jsdom', config: 'angular.json' };
+
+test('angular: the builder runs jsdom unless happy-dom is installed', (t) => {
+    assert.deepEqual(runAngular(angularRepo(t), { domEnvironment: NG_DOM }).problems, []);
+    const happy = angularRepo(t, { 'package.json': '{ "devDependencies": { "happy-dom": "^20.0.0" } }' });
+    assert.deepEqual(whats(runAngular(happy, { domEnvironment: NG_DOM })), [
+        'tests run on `happy-dom`, but the standard names `jsdom`',
+    ]);
+});
+
+test('angular: `browsers` replaces the simulated DOM', (t) => {
+    const root = angularRepo(t, { 'angular.json': angularJson({ ...NG_TEST, browsers: ['chromium'] }) });
+    assert.deepEqual(whats(runAngular(root, { domEnvironment: NG_DOM })), [
+        'tests run on `chromium`, but the standard names `jsdom`',
+    ]);
+});
+
+test('angular: a runner config, named or found, sets the environment', (t) => {
+    const runner = "export default { test: { environment: 'happy-dom' } };\n";
+    const named = angularRepo(t, {
+        'angular.json': angularJson({ ...NG_TEST, runnerConfig: 'vitest.ng.config.ts' }),
+        'vitest.ng.config.ts': runner,
+    });
+    const found = angularRepo(t, {
+        'angular.json': angularJson({ ...NG_TEST, runnerConfig: true }),
+        'vitest-base.config.ts': runner,
+    });
+    for (const root of [named, found]) {
+        assert.deepEqual(whats(runAngular(root, { domEnvironment: NG_DOM })), [
+            'tests run on `happy-dom`, but the standard names `jsdom`',
+        ]);
+    }
+});
+
+test('angular: a workspace with no test target fails rather than passing', (t) => {
+    const root = angularRepo(t, { 'angular.json': JSON.stringify({ projects: { app: { architect: {} } } }) });
+    assert.ok(whats(runAngular(root, { domEnvironment: NG_DOM })).includes('could not read the tests `environment`'));
+});
+
 // ── 10. A server error fails the E2E run ─────────────────────────────────────
 const E2E = { dir: 'e2e', config: 'e2e/playwright.config.ts' };
 const WIRING = { fixtures: 'e2e/support/fixtures.ts', teardown: 'e2e/support/global-teardown.ts' };
