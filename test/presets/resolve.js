@@ -6,6 +6,10 @@
  * last-match-wins, so what a file gets is the resolver's answer, not any one block's.
  * The files need not exist; `calculateConfigForFile` matches paths, not contents.
  */
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
 import { ESLint } from 'eslint';
 
 import { apiStandards } from '../../src/eslint/api/index.ts';
@@ -23,7 +27,9 @@ const ROOT = '/tmp/lint-config-preset-snapshots';
 
 /**
  * Each preset's standards at their defaults, and one file for each area its rules address.
- * The base preset has no defaults, so it is given an invented layout of its own.
+ * The base preset has no defaults, so it is given an invented layout of its own. An app
+ * family's default frontend is Vue; `spa-react` and `spa-angular` hold the other frameworks'
+ * rules, each stated in a larry.config.ts, as a project states it.
  */
 export const PRESETS = {
     'api': {
@@ -88,10 +94,43 @@ export const PRESETS = {
         files: [
             'src/main.ts',
             'src/App.vue',
+            'src/components/icons/IconClose.vue',
             'src/composables/__tests__/useClock.test.ts',
             'src/i18n/locales/en.json',
             'e2e/login.spec.ts',
             'vite.config.ts',
+            'eslint.config.js',
+        ],
+    },
+    'spa-react': {
+        family: 'spa',
+        frontend: 'react',
+        standards: spaStandards,
+        files: [
+            'src/main.tsx',
+            'src/App.tsx',
+            'src/components/icons/IconClose.tsx',
+            'src/hooks/__tests__/useClock.test.ts',
+            'src/i18n/locales/en.json',
+            'e2e/login.spec.ts',
+            'vite.config.ts',
+            'eslint.config.js',
+        ],
+    },
+    'spa-angular': {
+        family: 'spa',
+        frontend: 'angular',
+        standards: spaStandards,
+        files: [
+            'src/main.ts',
+            'src/app/app.ts',
+            'src/app/app.html',
+            'src/app/shared/icons/icon-close.ts',
+            // The inline template the processor extracts from it.
+            'src/app/shared/icons/icon-close.ts/1_inline-template-icon-close.ts-1.component.html',
+            'src/app/clock/__tests__/clock.test.ts',
+            'src/i18n/locales/en.json',
+            'e2e/login.spec.ts',
             'eslint.config.js',
         ],
     },
@@ -121,6 +160,13 @@ export const PRESETS = {
     },
 };
 
+/** A root whose larry.config.ts names `frontend`; with no package.json, nothing else in it is checked. */
+const statedRoot = (frontend) => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'lint-config-preset-snapshots-'));
+    writeFileSync(path.join(root, 'larry.config.ts'), `export default { frontend: '${frontend}' };\n`);
+    return root;
+};
+
 const isOff = (entry) => {
     const severity = Array.isArray(entry) ? entry[0] : entry;
     return severity === 0 || severity === 'off';
@@ -141,23 +187,28 @@ const normalise = (entry) => {
  * left out, so `off` and absent, which do the same, read the same.
  */
 export async function resolvePreset(preset) {
-    const { standards, paths, files } = PRESETS[preset];
+    const { family = preset, frontend, standards, paths, files } = PRESETS[preset];
+    const root = frontend === undefined ? ROOT : statedRoot(frontend);
     const eslint = new ESLint({
         overrideConfigFile: true,
-        baseConfig: larry({ preset, rootDir: ROOT, standards: standards(), ...(paths ? { paths } : {}) }),
-        cwd: ROOT,
+        baseConfig: larry({ preset: family, rootDir: root, standards: standards(), ...(paths ? { paths } : {}) }),
+        cwd: root,
     });
     /** rule → serialised entry → files, in PRESETS order. */
     const byRule = new Map();
-    for (const file of files) {
-        const config = await eslint.calculateConfigForFile(`${ROOT}/${file}`);
-        for (const [rule, entry] of Object.entries(config?.rules ?? {})) {
-            if (isOff(entry)) continue;
-            const variants = byRule.get(rule) ?? new Map();
-            const key = JSON.stringify(normalise(entry));
-            variants.set(key, [...(variants.get(key) ?? []), file]);
-            byRule.set(rule, variants);
+    try {
+        for (const file of files) {
+            const config = await eslint.calculateConfigForFile(`${root}/${file}`);
+            for (const [rule, entry] of Object.entries(config?.rules ?? {})) {
+                if (isOff(entry)) continue;
+                const variants = byRule.get(rule) ?? new Map();
+                const key = JSON.stringify(normalise(entry));
+                variants.set(key, [...(variants.get(key) ?? []), file]);
+                byRule.set(rule, variants);
+            }
         }
+    } finally {
+        if (root !== ROOT) rmSync(root, { recursive: true, force: true });
     }
     return Object.fromEntries(
         [...byRule.keys()].sort().map((rule) => [

@@ -40,5 +40,12 @@ for (const preset of Object.keys(PRESETS)) {
 }
 
 test('every preset has a snapshot, so a new family cannot ship without one', () => {
-    assert.deepEqual(Object.keys(PRESETS).sort(), [...FAMILIES].sort());
+    const families = Object.entries(PRESETS).filter(([, { frontend }]) => frontend === undefined);
+    assert.deepEqual(families.map(([name]) => name).sort(), [...FAMILIES].sort());
+});
+
+test('a framework variant is named for its family and its frontend', () => {
+    for (const [name, { family, frontend }] of Object.entries(PRESETS)) {
+        if (frontend !== undefined) assert.equal(name, `${family}-${frontend}`);
+    }
 });

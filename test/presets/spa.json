@@ -21,80 +21,80 @@
         { "files": ["src/i18n/locales/en.json"], "entry": "error" }
     ],
     "@intlify/vue-i18n/no-i18n-t-path-prop": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "@intlify/vue-i18n/no-missing-keys": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts"], "entry": "error" }
     ],
     "@intlify/vue-i18n/no-missing-keys-in-other-locales": [
         { "files": ["src/i18n/locales/en.json"], "entry": "error" }
     ],
     "@intlify/vue-i18n/no-raw-text": [
-        { "files": ["src/App.vue"], "entry": ["error",{"ignorePattern":"^[\\s\\d\\p{P}\\p{S}]*$","ignoreText":[]}] }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": ["error",{"ignorePattern":"^[\\s\\d\\p{P}\\p{S}]*$","ignoreText":[]}] }
     ],
     "@intlify/vue-i18n/no-unknown-locale": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","src/i18n/locales/en.json"], "entry": ["error",{"locales":[]}] }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","src/i18n/locales/en.json"], "entry": ["error",{"locales":[]}] }
     ],
     "@intlify/vue-i18n/no-unused-keys": [
         { "files": ["src/i18n/locales/en.json"], "entry": ["error",{"src":"src","extensions":[".ts",".tsx",".vue"],"ignores":[]}] }
     ],
     "@intlify/vue-i18n/prefer-linked-key-with-paren": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","src/i18n/locales/en.json"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","src/i18n/locales/en.json"], "entry": "error" }
     ],
     "@intlify/vue-i18n/valid-message-syntax": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","src/i18n/locales/en.json"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","src/i18n/locales/en.json"], "entry": "error" }
     ],
     "@intlify/vue-i18n/valid-plural-forms": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","src/i18n/locales/en.json"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","src/i18n/locales/en.json"], "entry": "error" }
     ],
     "@typescript-eslint/adjacent-overload-signatures": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/array-type": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/await-thenable": [
-        { "files": ["src/main.ts","src/App.vue"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "@typescript-eslint/ban-ts-comment": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"minimumDescriptionLength":10}] },
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"minimumDescriptionLength":10}] },
         { "files": ["src/i18n/locales/en.json","vite.config.ts","eslint.config.js"], "entry": "error" }
     ],
     "@typescript-eslint/ban-tslint-comment": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/class-literal-property-style": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/consistent-generic-constructors": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/consistent-indexed-object-style": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/consistent-type-assertions": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/consistent-type-definitions": [
         { "files": "*", "entry": ["error","type"] }
     ],
     "@typescript-eslint/consistent-type-exports": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/consistent-type-imports": [
-        { "files": ["src/main.ts","src/App.vue"], "entry": ["error",{"prefer":"type-imports","fixStyle":"inline-type-imports"}] }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue"], "entry": ["error",{"prefer":"type-imports","fixStyle":"inline-type-imports"}] }
     ],
     "@typescript-eslint/explicit-function-return-type": [
-        { "files": ["src/main.ts","src/App.vue"], "entry": ["error",{"allowTypedFunctionExpressions":false,"allowIIFEs":true}] }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue"], "entry": ["error",{"allowTypedFunctionExpressions":false,"allowIIFEs":true}] }
     ],
     "@typescript-eslint/explicit-module-boundary-types": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/max-params": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"max":6}] }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"max":6}] }
     ],
     "@typescript-eslint/naming-convention": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": [
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": [
                 "error",
                 {"selector":"default","format":["camelCase"],"leadingUnderscore":"allow","trailingUnderscore":"forbid"},
                 {"selector":"variable","format":["camelCase","UPPER_CASE","PascalCase"],"leadingUnderscore":"allow","trailingUnderscore":"forbid"},
@@ -114,31 +114,31 @@
         { "files": "*", "entry": "error" }
     ],
     "@typescript-eslint/no-array-delete": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-base-to-string": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-confusing-non-null-assertion": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-confusing-void-expression": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"ignoreArrowShorthand":true}] }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"ignoreArrowShorthand":true}] }
     ],
     "@typescript-eslint/no-deprecated": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-duplicate-enum-values": [
         { "files": "*", "entry": "error" }
     ],
     "@typescript-eslint/no-duplicate-type-constituents": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-dynamic-delete": [
-        { "files": ["src/main.ts","src/App.vue"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "@typescript-eslint/no-empty-function": [
-        { "files": ["src/main.ts","src/App.vue"], "entry": ["error",{"allow":["arrowFunctions"]}] }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue"], "entry": ["error",{"allow":["arrowFunctions"]}] }
     ],
     "@typescript-eslint/no-empty-object-type": [
         { "files": "*", "entry": "error" }
@@ -150,55 +150,55 @@
         { "files": "*", "entry": "error" }
     ],
     "@typescript-eslint/no-extraneous-class": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-floating-promises": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"allowForKnownSafeCalls":[{"from":"package","package":"node:test","name":["test","it","describe","suite"]}]}] }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"allowForKnownSafeCalls":[{"from":"package","package":"node:test","name":["test","it","describe","suite"]}]}] }
     ],
     "@typescript-eslint/no-for-in-array": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-generated-empty-object-type": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-implied-eval": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-inferrable-types": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-invalid-void-type": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-meaningless-void-operator": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-misused-new": [
         { "files": "*", "entry": "error" }
     ],
     "@typescript-eslint/no-misused-promises": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-misused-spread": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-mixed-enums": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-namespace": [
         { "files": "*", "entry": "error" }
     ],
     "@typescript-eslint/no-non-null-asserted-nullish-coalescing": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-non-null-asserted-optional-chain": [
         { "files": "*", "entry": "error" }
     ],
     "@typescript-eslint/no-non-null-assertion": [
-        { "files": ["src/main.ts","src/App.vue"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "@typescript-eslint/no-redundant-type-constituents": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-require-imports": [
         { "files": "*", "entry": "error" }
@@ -207,226 +207,226 @@
         { "files": "*", "entry": "error" }
     ],
     "@typescript-eslint/no-unnecessary-boolean-literal-compare": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-unnecessary-condition": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"allowConstantLoopConditions":"only-allowed-literals"}] }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"allowConstantLoopConditions":"only-allowed-literals"}] }
     ],
     "@typescript-eslint/no-unnecessary-template-expression": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-unnecessary-type-arguments": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-unnecessary-type-assertion": [
-        { "files": ["src/main.ts","src/App.vue"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "@typescript-eslint/no-unnecessary-type-constraint": [
         { "files": "*", "entry": "error" }
     ],
     "@typescript-eslint/no-unnecessary-type-conversion": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-unnecessary-type-parameters": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-unsafe-argument": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-unsafe-assignment": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-unsafe-call": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-unsafe-declaration-merging": [
         { "files": "*", "entry": "error" }
     ],
     "@typescript-eslint/no-unsafe-enum-comparison": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-unsafe-function-type": [
         { "files": "*", "entry": "error" }
     ],
     "@typescript-eslint/no-unsafe-member-access": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-unsafe-return": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-unsafe-type-assertion": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-unsafe-unary-minus": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-unused-expressions": [
         { "files": "*", "entry": ["error",{"allowShortCircuit":false,"allowTaggedTemplates":false,"allowTernary":false}] }
     ],
     "@typescript-eslint/no-unused-private-class-members": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-unused-vars": [
         { "files": "*", "entry": ["error",{"argsIgnorePattern":"^_","varsIgnorePattern":"^_","caughtErrorsIgnorePattern":"^_"}] }
     ],
     "@typescript-eslint/no-useless-constructor": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-useless-default-assignment": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/no-wrapper-object-types": [
         { "files": "*", "entry": "error" }
     ],
     "@typescript-eslint/non-nullable-type-assertion-style": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/only-throw-error": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/prefer-as-const": [
         { "files": "*", "entry": "error" }
     ],
     "@typescript-eslint/prefer-find": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/prefer-for-of": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/prefer-function-type": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/prefer-includes": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/prefer-literal-enum-member": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/prefer-namespace-keyword": [
         { "files": "*", "entry": "error" }
     ],
     "@typescript-eslint/prefer-nullish-coalescing": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/prefer-optional-chain": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/prefer-promise-reject-errors": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/prefer-readonly": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/prefer-reduce-type-parameter": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/prefer-regexp-exec": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/prefer-return-this-type": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/prefer-string-starts-ends-with": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/related-getter-setter-pairs": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/require-array-sort-compare": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/require-await": [
-        { "files": ["src/main.ts","src/App.vue"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "@typescript-eslint/restrict-plus-operands": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/restrict-template-expressions": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/return-await": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": ["error","error-handling-correctness-only"] }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": ["error","error-handling-correctness-only"] }
     ],
     "@typescript-eslint/strict-boolean-expressions": [
-        { "files": ["src/main.ts","src/App.vue"], "entry": ["error",{"allowString":false,"allowNumber":false,"allowNullableObject":false}] }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue"], "entry": ["error",{"allowString":false,"allowNumber":false,"allowNullableObject":false}] }
     ],
     "@typescript-eslint/switch-exhaustiveness-check": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"considerDefaultExhaustiveForUnions":true}] }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"considerDefaultExhaustiveForUnions":true}] }
     ],
     "@typescript-eslint/triple-slash-reference": [
         { "files": "*", "entry": "error" }
     ],
     "@typescript-eslint/unbound-method": [
-        { "files": ["src/main.ts","src/App.vue"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "@typescript-eslint/unified-signatures": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "@typescript-eslint/use-unknown-in-catch-callback-variable": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": "error" }
     ],
     "a11y/alt-text": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "a11y/anchor-has-content": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "a11y/aria-props": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "a11y/aria-role": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "a11y/aria-unsupported-elements": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "a11y/click-events-have-key-events": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "a11y/form-control-has-label": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "a11y/heading-has-content": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "a11y/iframe-has-title": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "a11y/interactive-supports-focus": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "a11y/label-has-for": [
-        { "files": ["src/App.vue"], "entry": ["error",{"required":{"some":["nesting","id"]}}] }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": ["error",{"required":{"some":["nesting","id"]}}] }
     ],
     "a11y/media-has-caption": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "a11y/mouse-events-have-key-events": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "a11y/no-access-key": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "a11y/no-aria-hidden-on-focusable": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "a11y/no-autofocus": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "a11y/no-distracting-elements": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "a11y/no-redundant-roles": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "a11y/no-static-element-interactions": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "a11y/role-has-required-aria-props": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "a11y/tabindex-no-positive": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "array-callback-return": [
         { "files": "*", "entry": ["error",{"allowImplicit":false,"checkForEach":false,"allowVoid":false}] }
@@ -444,34 +444,37 @@
         { "files": ["src/i18n/locales/en.json","eslint.config.js"], "entry": ["error",{"allowImplicit":false}] }
     ],
     "larry/catch-reports": [
-        { "files": ["src/main.ts","src/App.vue"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "larry/curly-inline": [
         { "files": "*", "entry": "error" }
+    ],
+    "larry/icon-component": [
+        { "files": ["src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "larry/no-inline-svg": [
         { "files": ["src/App.vue"], "entry": "error" }
     ],
     "larry/no-native-dialog": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts"], "entry": "error" }
     ],
     "larry/no-unescaped-regexp": [
-        { "files": ["src/main.ts","src/App.vue"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "larry/no-unsanitized-html": [
-        { "files": ["src/main.ts","src/App.vue"], "entry": ["error",{"sanitizers":[]}] }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue"], "entry": ["error",{"sanitizers":[]}] }
     ],
     "larry/notification-center": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "larry/notify-translated": [
-        { "files": ["src/main.ts","src/App.vue"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "larry/notify-usage": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts"], "entry": ["error",{"folder":"composables"}] }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts"], "entry": ["error",{"folder":"composables"}] }
     ],
     "max-depth": [
-        { "files": ["src/main.ts","src/App.vue"], "entry": ["error",3] },
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue"], "entry": ["error",3] },
         { "files": ["src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": ["error",4] }
     ],
     "no-async-promise-executor": [
@@ -490,7 +493,7 @@
         { "files": "*", "entry": ["error","except-parens"] }
     ],
     "no-console": [
-        { "files": ["src/main.ts","src/App.vue"], "entry": ["error",{}] }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue"], "entry": ["error",{}] }
     ],
     "no-const-assign": [
         { "files": ["src/i18n/locales/en.json","eslint.config.js"], "entry": "error" }
@@ -544,7 +547,7 @@
         { "files": "*", "entry": "error" }
     ],
     "no-eval": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts"], "entry": ["error",{"allowIndirect":false}] }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts"], "entry": ["error",{"allowIndirect":false}] }
     ],
     "no-ex-assign": [
         { "files": "*", "entry": "error" }
@@ -565,7 +568,7 @@
         { "files": "*", "entry": ["error",{"allow":[],"boolean":true,"disallowTemplateShorthand":false,"number":true,"string":true}] }
     ],
     "no-implied-eval": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts"], "entry": "error" }
     ],
     "no-import-assign": [
         { "files": ["src/i18n/locales/en.json","eslint.config.js"], "entry": "error" }
@@ -601,7 +604,7 @@
         { "files": "*", "entry": "error" }
     ],
     "no-process-env": [
-        { "files": ["src/main.ts","src/App.vue","src/i18n/locales/en.json"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/i18n/locales/en.json"], "entry": "error" }
     ],
     "no-prototype-builtins": [
         { "files": "*", "entry": "error" }
@@ -613,20 +616,20 @@
         { "files": "*", "entry": "error" }
     ],
     "no-restricted-exports": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts"], "entry": [
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts"], "entry": [
                 "error",
                 {"restrictDefaultExports":{"direct":true,"named":true,"defaultFrom":true,"namedFrom":true,"namespaceFrom":true}}
             ] }
     ],
     "no-restricted-globals": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": [
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": [
                 "error",
                 {"name":"__dirname","message":"Use `import.meta.dirname` (Node 21.2+) — `__dirname` is CommonJS-only."},
                 {"name":"__filename","message":"Use `import.meta.filename` (Node 21.2+) — `__filename` is CommonJS-only."}
             ] }
     ],
     "no-restricted-imports": [
-        { "files": ["src/main.ts","src/App.vue"], "entry": [
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue"], "entry": [
                 "error",
                 {"paths":[{"name":"bcrypt","message":"Password hashing must use Argon2id (argon2), never bcrypt"},{"name":"bcryptjs","message":"Password hashing must use Argon2id (argon2), never bcrypt"},{"name":"scrypt-js","message":"Password hashing must use Argon2id (argon2), never scrypt"},{"name":"scryptsy","message":"Password hashing must use Argon2id (argon2), never scrypt"},{"name":"crypto-js","message":"Use Node’s built-in `node:crypto` (AES-256-GCM / HMAC-SHA-256), not crypto-js"}],"patterns":[{"regex":"^(?:pinia(?:/.*)?|vuex(?:/.*)?|redux(?:/.*)?|@reduxjs/toolkit(?:/.*)?|react-redux(?:/.*)?|zustand(?:/.*)?|jotai(?:/.*)?|mobx(?:/.*)?|recoil(?:/.*)?)$","message":"No store library by default — state lives in composables (Vue) or hooks and the query cache (React). Reach for a store only when state is genuinely cross-view and shared by 3+ unrelated components, and add the exception here deliberately."},{"regex":"^(?:vue-toastification(?:/.*)?|vue-sonner(?:/.*)?|notivue(?:/.*)?|vue3-toastify(?:/.*)?|vue-toast-notification(?:/.*)?|@kyvg/vue3-notification(?:/.*)?|react-toastify(?:/.*)?|react-hot-toast(?:/.*)?|sonner(?:/.*)?|notistack(?:/.*)?|sweetalert2(?:/.*)?)$","message":"No notification library — the app owns one notification component and one function that feeds it (`notify.error(…)`), styled with the app's tokens and translated with its locale. A second channel splits where messages appear and how repeats collapse."},{"group":["../*","./*"],"message":"Use the `@/` alias, not a relative path — `@/composables/feed/useFeed`, not `../../composables/feed/useFeed` or `./useFeed`. Relative paths break silently when a file moves and hide the import depth."}]}
             ] },
@@ -636,7 +639,7 @@
             ] }
     ],
     "no-restricted-syntax": [
-        { "files": ["src/main.ts","src/App.vue"], "entry": [
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue"], "entry": [
                 "error",
                 {"selector":"MemberExpression[object.type='MetaProperty'][property.name='env']","message":"Do not read `import.meta.env` here. Validate it once with Zod in a single frontend config module and import the typed value — every VITE_* var is inlined into the shipped bundle, so this is also the boundary that keeps a secret out of it."},
                 {"selector":"ExportNamedDeclaration[source=null][declaration=null]","message":"Export at the declaration site (`export const foo = …`), not in a detached `export { foo }` block — a detached export disconnects the symbol from its definition and makes rename-refactoring unreliable. Re-export barrels (`export { x } from \"./y\"`) are exempt."},
@@ -729,10 +732,10 @@
         { "files": "*", "entry": "error" }
     ],
     "no-var": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts","vite.config.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts","vite.config.ts"], "entry": "error" }
     ],
     "no-warning-comments": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","src/i18n/locales/en.json","e2e/login.spec.ts","vite.config.ts"], "entry": ["error",{"location":"anywhere","terms":["todo","fixme","fix me","hack","xxx","wip","tbd"]}] }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","src/i18n/locales/en.json","e2e/login.spec.ts","vite.config.ts"], "entry": ["error",{"location":"anywhere","terms":["todo","fixme","fix me","hack","xxx","wip","tbd"]}] }
     ],
     "no-with": [
         { "files": ["src/i18n/locales/en.json","eslint.config.js"], "entry": "error" }
@@ -741,14 +744,14 @@
         { "files": "*", "entry": ["error","always"] }
     ],
     "prefer-const": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"destructuring":"all","ignoreReadBeforeAssign":false}] },
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts"], "entry": ["error",{"destructuring":"all","ignoreReadBeforeAssign":false}] },
         { "files": ["vite.config.ts"], "entry": ["error",{"destructuring":"any","ignoreReadBeforeAssign":false}] }
     ],
     "prefer-rest-params": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts","vite.config.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts","vite.config.ts"], "entry": "error" }
     ],
     "prefer-spread": [
-        { "files": ["src/main.ts","src/App.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts","vite.config.ts"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue","src/composables/__tests__/useClock.test.ts","e2e/login.spec.ts","vite.config.ts"], "entry": "error" }
     ],
     "prefer-template": [
         { "files": "*", "entry": "error" }
@@ -832,38 +835,38 @@
         { "files": "*", "entry": "warn" }
     ],
     "vue/block-lang": [
-        { "files": ["src/App.vue"], "entry": ["error",{"script":{"lang":"ts"}}] }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": ["error",{"script":{"lang":"ts"}}] }
     ],
     "vue/block-order": [
         { "files": ["src/main.ts","src/composables/__tests__/useClock.test.ts","src/i18n/locales/en.json","e2e/login.spec.ts","vite.config.ts","eslint.config.js"], "entry": "warn" },
-        { "files": ["src/App.vue"], "entry": ["error",{"order":["script","template","style"]}] }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": ["error",{"order":["script","template","style"]}] }
     ],
     "vue/comment-directive": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "vue/component-api-style": [
-        { "files": ["src/App.vue"], "entry": ["error",["script-setup"]] }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": ["error",["script-setup"]] }
     ],
     "vue/component-definition-name-casing": [
         { "files": "*", "entry": "warn" }
     ],
     "vue/define-emits-declaration": [
-        { "files": ["src/App.vue"], "entry": ["error","type-based"] }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": ["error","type-based"] }
     ],
     "vue/define-macros-order": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "vue/define-props-declaration": [
-        { "files": ["src/App.vue"], "entry": ["error","type-based"] }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": ["error","type-based"] }
     ],
     "vue/enforce-style-attribute": [
-        { "files": ["src/App.vue"], "entry": ["error",{"allow":["scoped"]}] }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": ["error",{"allow":["scoped"]}] }
     ],
     "vue/first-attribute-linebreak": [
         { "files": "*", "entry": "warn" }
     ],
     "vue/jsx-uses-vars": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "vue/no-arrow-functions-in-watch": [
         { "files": "*", "entry": "error" }
@@ -974,11 +977,11 @@
         { "files": "*", "entry": "error" }
     ],
     "vue/no-ref-object-reactivity-loss": [
-        { "files": ["src/main.ts","src/App.vue"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "vue/no-required-prop-with-default": [
         { "files": ["src/main.ts","src/composables/__tests__/useClock.test.ts","src/i18n/locales/en.json","e2e/login.spec.ts","vite.config.ts","eslint.config.js"], "entry": "warn" },
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "vue/no-reserved-component-names": [
         { "files": "*", "entry": "error" }
@@ -990,13 +993,13 @@
         { "files": "*", "entry": "error" }
     ],
     "vue/no-restricted-block": [
-        { "files": ["src/App.vue"], "entry": [
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": [
                 "error",
                 {"element":"i18n","message":"No per-component <i18n> blocks — every key lives in src/i18n/locales/<locale>.json. A block splits a key away from its siblings, and no locale-parity check can see it."}
             ] }
     ],
     "vue/no-restricted-syntax": [
-        { "files": ["src/App.vue"], "entry": [
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": [
                 "error",
                 {"selector":"TSAsExpression","message":"No `as` in a template: the type rules cannot see it there. Move the expression into `<script setup>` and narrow it with a check — `targetOf(e, HTMLInputElement)`, a typed computed, a typed helper."}
             ] }
@@ -1012,31 +1015,31 @@
     ],
     "vue/no-template-shadow": [
         { "files": ["src/main.ts","src/composables/__tests__/useClock.test.ts","src/i18n/locales/en.json","e2e/login.spec.ts","vite.config.ts","eslint.config.js"], "entry": "warn" },
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "vue/no-template-target-blank": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "vue/no-textarea-mustache": [
         { "files": "*", "entry": "error" }
     ],
     "vue/no-undef-components": [
-        { "files": ["src/App.vue"], "entry": ["error",{"ignorePatterns":["^(RouterView|RouterLink|router-view|router-link|i18n-t|I18nT)$"]}] }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": ["error",{"ignorePatterns":["^(RouterView|RouterLink|router-view|router-link|i18n-t|I18nT)$"]}] }
     ],
     "vue/no-undef-properties": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "vue/no-unused-components": [
         { "files": "*", "entry": "error" }
     ],
     "vue/no-unused-emit-declarations": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "vue/no-unused-properties": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "vue/no-unused-refs": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "vue/no-unused-vars": [
         { "files": "*", "entry": "error" }
@@ -1048,23 +1051,23 @@
         { "files": "*", "entry": "error" }
     ],
     "vue/no-useless-mustaches": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "vue/no-useless-template-attributes": [
         { "files": "*", "entry": "error" }
     ],
     "vue/no-useless-v-bind": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "vue/no-v-for-template-key-on-child": [
         { "files": "*", "entry": "error" }
     ],
     "vue/no-v-html": [
         { "files": ["src/main.ts","src/composables/__tests__/useClock.test.ts","src/i18n/locales/en.json","e2e/login.spec.ts","vite.config.ts","eslint.config.js"], "entry": "warn" },
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "vue/no-v-text": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "vue/no-v-text-v-html-on-component": [
         { "files": "*", "entry": "error" }
@@ -1082,13 +1085,13 @@
         { "files": "*", "entry": "error" }
     ],
     "vue/prefer-separate-static-class": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "vue/prefer-true-attribute-shorthand": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "vue/prefer-use-template-ref": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "vue/prop-name-casing": [
         { "files": "*", "entry": "warn" }
@@ -1101,13 +1104,13 @@
     ],
     "vue/require-explicit-emits": [
         { "files": ["src/main.ts","src/composables/__tests__/useClock.test.ts","src/i18n/locales/en.json","e2e/login.spec.ts","vite.config.ts","eslint.config.js"], "entry": "warn" },
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "vue/require-explicit-slots": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "vue/require-macro-variable-name": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "vue/require-prop-type-constructor": [
         { "files": "*", "entry": "error" }
@@ -1125,7 +1128,7 @@
         { "files": "*", "entry": "error" }
     ],
     "vue/require-typed-ref": [
-        { "files": ["src/main.ts","src/App.vue"], "entry": "error" }
+        { "files": ["src/main.ts","src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "vue/require-v-for-key": [
         { "files": "*", "entry": "error" }
@@ -1149,7 +1152,7 @@
         { "files": "*", "entry": "warn" }
     ],
     "vue/v-for-delimiter-style": [
-        { "files": ["src/App.vue"], "entry": "error" }
+        { "files": ["src/App.vue","src/components/icons/IconClose.vue"], "entry": "error" }
     ],
     "vue/v-on-event-hyphenation": [
         { "files": "*", "entry": ["warn","always",{"autofix":true}] }
