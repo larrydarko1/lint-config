@@ -51,6 +51,14 @@ test('permissive licences pass, and each name counts once', (t) => {
     assert.equal(result.packages, 2);
 });
 
+test('the Unicode data licences, which CLDR plural rules carry (make-plural), are permissive', (t) => {
+    const result = run(t, {
+        'node_modules/icu-data': { license: 'Unicode-3.0' },
+        'node_modules/old-icu-data': { license: 'Unicode-DFS-2016' },
+    });
+    assert.deepEqual(result.problems, []);
+});
+
 test('the project, its workspaces and its links are its own code, and are not read', (t) => {
     const result = run(t, {
         'frontend': { name: 'frontend', license: 'UNLICENSED' },
@@ -191,12 +199,12 @@ test('allowLicenses accepts an id for every package that carries it, in any case
         t,
         {
             'node_modules/a': { license: 'MPL-2.0' },
-            'node_modules/b': { license: 'Unicode-3.0' },
+            'node_modules/b': { license: 'MIT-CMU' },
         },
         {
             allowLicenses: {
                 'mpl-2.0': 'reviewed: the app ships these files unmodified, with their source linked in the notices',
-                'Unicode-3.0': 'permissive; not in the built-in list',
+                'MIT-CMU': 'permissive; not in the built-in list',
             },
         },
     );

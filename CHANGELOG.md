@@ -122,6 +122,8 @@ Run each step, then `npm run ci:check` at the end.
 - `knip()` makes `i18next.config.ts` (or `.js`, `.mjs`, `.cjs`) an entry point of the workspace
   that holds it, as it does `larry.config.ts` at the root: i18next-cli loads it, so nothing imports
   it, and `dead-code` called it unused.
+- The `licenses` gate accepts the Unicode data licences (`Unicode-3.0`, `Unicode-DFS-2016`), which
+  the CLDR plural rules an i18n library ships carry.
 
 ### Changed
 
