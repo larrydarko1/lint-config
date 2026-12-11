@@ -809,12 +809,13 @@ export default defineConfig({
 ```
 
 `larry check` runs every gate in the table below that the family runs, in order, and prints each
-one's report under its name. A gate left out of `gates` runs with its defaults. One that the
-project does not run is skipped with `{ skip: '<reason>' }`, and the reason prints on every run.
+one's report under its name. A gate left out of `gates` runs with its defaults, so only one that
+has a default for every option may be left out. One that the project does not run is skipped with
+`{ skip: '<reason>' }`, and the reason prints on every run.
 The run exits 1 if any gate fails, and the gates after a failing one still run. A mistake in the
-config, such as a misspelt gate, a gate the family does not run, a skip with no reason, or an
-option the gate does not take (one a release removed, or a misspelt one), exits 2 before any gate
-runs. Only an option's name is checked, not what's nested inside its value.
+config, such as a misspelt gate, a gate the family does not run, a gate that needs options left
+out, a skip with no reason, or an option the gate does not take (one a release removed, or a
+misspelt one), exits 2 before any gate runs. Only an option's name is checked, not what's nested inside its value.
 
 At a terminal, a spinner shows the gate that is running, how far through the run it is and how
 long it has taken. Each gate runs in a process of its own there, so the spinner keeps turning

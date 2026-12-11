@@ -15,7 +15,7 @@ import { isRecord } from '../gates/lib/json.ts';
 import { FAMILY_NODE_MAJOR, NEWEST_LTS, NODE_MAJORS, PREVIOUS_LTS, isNodeMajor } from '../gates/lib/node-major.ts';
 import { FAMILY_VERSIONING, VERSIONINGS, isVersioning } from '../gates/lib/versioning.ts';
 import { GATES, gatesFor, type GateName, type ProjectFacts } from '../gates/registry.ts';
-import { unknownOptionProblems } from './options.ts';
+import { isRequired, unknownOptionProblems } from './options.ts';
 import { renamedOptionProblems } from './renames.ts';
 
 /** A config that loaded, reduced to what the runner needs. */
@@ -23,7 +23,7 @@ export type LoadedConfig = {
     /** The config's file name, relative to the root. */
     file: string;
     family: PresetName;
-    /** The options for each configured gate. A gate the family runs that is not here runs on its defaults. */
+    /** The options for each configured gate. A gate the family runs that is not here takes no required option, and runs on its defaults. */
     options: Map<GateName, Record<string, unknown>>;
     /** Each skipped gate, with its reason. */
     skipped: Map<GateName, string>;
@@ -123,6 +123,13 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
         } else {
             skipped.set(name, value['skip']);
         }
+    }
+
+    const missing = runs.filter((name) => isGate(name) && isRequired(name) && !Object.hasOwn(gates, name));
+    if (missing.length > 0) {
+        problems.push(
+            `${missing.map((name) => `"${name}"`).join(', ')} ${missing.length === 1 ? 'needs' : 'need'} options only this project can give: name ${missing.length === 1 ? 'it' : 'each'} in gates, with ${missing.length === 1 ? 'its' : 'their'} options or { skip: 'why this project does not run it' }.`,
+        );
     }
 
     if (

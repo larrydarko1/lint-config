@@ -15,7 +15,7 @@ import { pathToFileURL } from 'node:url';
 
 import { runGates, summarise } from '../src/cli/check.ts';
 import { loadConfig } from '../src/cli/load-config.ts';
-import { unknownOptionProblems } from '../src/cli/options.ts';
+import { isRequired, unknownOptionProblems } from '../src/cli/options.ts';
 import { gatesFor } from '../src/gates/registry.ts';
 
 const LARRY = path.resolve(import.meta.dirname, '../src/cli/larry.ts');
@@ -48,6 +48,14 @@ const larry = (cwd, ...args) => {
     });
     return { code: status, out: stdout, err: stderr };
 };
+
+/** The gates a config must name, each skipped: the least `gates` the types accept. */
+const required = (family, styling) =>
+    Object.fromEntries(
+        gatesFor(family, styling)
+            .filter(isRequired)
+            .map((name) => [name, { skip: `${name} is not what this test reads` }]),
+    );
 
 /** A library config that skips every gate but secrets and licences. */
 const LIBRARY = {
@@ -115,6 +123,21 @@ test('every problem in the config is listed at once, and nothing runs', (t) => {
     assert.equal(result.out, '');
 });
 
+test('a gate that needs options is named, if only to skip it; one with defaults may be left out', (t) => {
+    const { licenses: _licenses, contrast: _contrast, ...rest } = required('spa');
+    const missing = larry(repo(t, configFile({ family: 'spa', gates: rest })), 'check');
+    assert.equal(missing.code, 2);
+    assert.match(
+        missing.err,
+        /"contrast", "licenses" need options only this project can give: name each in gates, with their options or \{ skip: 'why this project does not run it' \}\./,
+    );
+    assert.equal(missing.out, '');
+
+    assert.ok(!isRequired('changelog'));
+    const named = larry(repo(t, configFile({ family: 'spa', gates: required('spa') })), 'check', 'changelog');
+    assert.doesNotMatch(named.err, /need options only this project can give/);
+});
+
 test('a family that does not exist is a usage error', (t) => {
     const result = larry(repo(t, configFile({ family: 'cli', gates: {} })), 'check');
     assert.equal(result.code, 2);
@@ -164,24 +187,30 @@ test('an app names its frontend, the framework must be one larry knows, and a fa
 
 test("the loaded config carries the app's frontend, Vue when it names none, and null without one, unless a base project names one", async (t) => {
     const frontend = async (config) => (await loadConfig(repo(t, configFile(config)))).frontend;
-    assert.equal(await frontend({ family: 'spa', gates: {} }), 'vue');
-    assert.equal(await frontend({ family: 'electron', frontend: 'react', gates: {} }), 'react');
-    assert.equal(await frontend({ family: 'fullstack', frontend: 'vue', gates: {} }), 'vue');
+    assert.equal(await frontend({ family: 'spa', gates: required('spa') }), 'vue');
+    assert.equal(await frontend({ family: 'electron', frontend: 'react', gates: required('electron') }), 'react');
+    assert.equal(await frontend({ family: 'fullstack', frontend: 'vue', gates: required('fullstack') }), 'vue');
     assert.equal(await frontend(LIBRARY), null);
-    assert.equal(await frontend({ family: 'api', gates: {} }), null);
-    const base = { family: 'base', versioning: 'semver', nodeMajor: 26, gates: {} };
+    assert.equal(await frontend({ family: 'api', gates: required('api') }), null);
+    const base = { family: 'base', versioning: 'semver', nodeMajor: 26, gates: required('base', null) };
     assert.equal(await frontend(base), null);
-    assert.equal(await frontend({ ...base, frontend: 'react' }), 'react');
+    assert.equal(await frontend({ ...base, frontend: 'react', gates: required('base', 'scss') }), 'react');
 });
 
 test('an app is styled with SCSS unless it names Tailwind, and only a project with a frontend names a styling', async (t) => {
     const styling = async (config) => (await loadConfig(repo(t, configFile(config)))).styling;
-    assert.equal(await styling({ family: 'spa', gates: {} }), 'scss');
-    assert.equal(await styling({ family: 'tauri', styling: 'tailwind', gates: {} }), 'tailwind');
+    assert.equal(await styling({ family: 'spa', gates: required('spa') }), 'scss');
+    assert.equal(
+        await styling({ family: 'tauri', styling: 'tailwind', gates: required('tauri', 'tailwind') }),
+        'tailwind',
+    );
     assert.equal(await styling(LIBRARY), null);
-    const base = { family: 'base', versioning: 'semver', nodeMajor: 26, gates: {} };
+    const base = { family: 'base', versioning: 'semver', nodeMajor: 26, gates: required('base', null) };
     assert.equal(await styling(base), null);
-    assert.equal(await styling({ ...base, frontend: 'react', styling: 'tailwind' }), 'tailwind');
+    assert.equal(
+        await styling({ ...base, frontend: 'react', styling: 'tailwind', gates: required('base', 'tailwind') }),
+        'tailwind',
+    );
 
     const problems = (config) => larry(repo(t, configFile(config)), 'check').err;
     assert.match(
@@ -286,19 +315,25 @@ test("refactoring's files to leave unread are set from the config, and `skip` is
 test("the loaded config carries the family's scheme, or the one a base project names", async (t) => {
     const scheme = async (config) => (await loadConfig(repo(t, configFile(config)))).versioning;
     assert.equal(await scheme(LIBRARY), 'semver');
-    assert.equal(await scheme({ family: 'tauri', gates: {} }), 'semver');
-    assert.equal(await scheme({ family: 'spa', gates: {} }), 'calver');
-    assert.equal(await scheme({ family: 'fullstack', gates: {} }), 'calver');
-    assert.equal(await scheme({ family: 'base', versioning: 'calver', nodeMajor: 26, gates: {} }), 'calver');
+    assert.equal(await scheme({ family: 'tauri', gates: required('tauri') }), 'semver');
+    assert.equal(await scheme({ family: 'spa', gates: required('spa') }), 'calver');
+    assert.equal(await scheme({ family: 'fullstack', gates: required('fullstack') }), 'calver');
+    assert.equal(
+        await scheme({ family: 'base', versioning: 'calver', nodeMajor: 26, gates: required('base', null) }),
+        'calver',
+    );
 });
 
 test("the loaded config carries the family's Node major, or the one a base project names", async (t) => {
     const major = async (config) => (await loadConfig(repo(t, configFile(config)))).nodeMajor;
     assert.equal(await major(LIBRARY), 24);
-    assert.equal(await major({ family: 'electron', gates: {} }), 24);
-    assert.equal(await major({ family: 'spa', gates: {} }), 26);
-    assert.equal(await major({ family: 'api', gates: {} }), 26);
-    assert.equal(await major({ family: 'base', versioning: 'semver', nodeMajor: 24, gates: {} }), 24);
+    assert.equal(await major({ family: 'electron', gates: required('electron') }), 24);
+    assert.equal(await major({ family: 'spa', gates: required('spa') }), 26);
+    assert.equal(await major({ family: 'api', gates: required('api') }), 26);
+    assert.equal(
+        await major({ family: 'base', versioning: 'semver', nodeMajor: 24, gates: required('base', null) }),
+        24,
+    );
 });
 
 test('larry check gives the changelog gate the scheme from the config', (t) => {
@@ -315,7 +350,10 @@ test('larry check gives the changelog gate the scheme from the config', (t) => {
     );
 
     const base = larry(
-        repo(t, { ...configFile({ family: 'base', versioning: 'calver', nodeMajor: 26, gates: {} }), ...files }),
+        repo(t, {
+            ...configFile({ family: 'base', versioning: 'calver', nodeMajor: 26, gates: required('base', null) }),
+            ...files,
+        }),
         'check',
         'changelog',
     );
@@ -333,7 +371,10 @@ test('larry check gives the package-json gate the Node major from the config', (
     assert.match(library.err, /`engines\.node` is ">=26", not ">=24"/);
 
     const base = larry(
-        repo(t, { ...configFile({ family: 'base', versioning: 'semver', nodeMajor: 26, gates: {} }), ...files }),
+        repo(t, {
+            ...configFile({ family: 'base', versioning: 'semver', nodeMajor: 26, gates: required('base', null) }),
+            ...files,
+        }),
         'check',
         'package-json',
     );
@@ -346,7 +387,7 @@ test('a TypeScript config is loaded with its types stripped, from any subdirecto
         'larry.config.ts': [
             `import { defineConfig } from '${CONFIG_MODULE}';`,
             `const distribution: 'open' | 'closed' = 'open';`,
-            `export default defineConfig({ family: 'spa', gates: { licenses: { distribution } } });`,
+            `export default defineConfig({ family: 'spa', gates: { ...${JSON.stringify(required('spa'))}, licenses: { distribution } } });`,
         ].join('\n'),
         'src/app.ts': 'export {};\n',
     });

@@ -271,6 +271,10 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Fixed
 
+- `larry check` refuses a config that leaves out a gate needing options only the project can give,
+  such as `contrast` or `licenses`, and names each one. The editor already refused it, but CI
+  never typechecks `larry.config.ts`, so the gate ran with none of its options and crashed with a
+  `TypeError`.
 - The `licenses` gate no longer reports a build tool's optional packages as shipped. npm flags a
   package `optional` or `devOptional` whether the optional edge starts in the app or in a dev tool,
   so Tailwind's MPL-2.0 `lightningcss` binaries failed every closed project that used it; the gate

@@ -11,6 +11,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { styleText } from 'node:util';
 
+import { isRequired } from '../src/cli/options.ts';
+import { gatesFor } from '../src/gates/registry.ts';
 import { SELF_NAME, SELF_VERSION, providedPackages } from '../src/toolchain.ts';
 
 const LARRY = path.resolve(import.meta.dirname, '../src/cli/larry.ts');
@@ -19,6 +21,16 @@ const ESCAPES = /\u001b\[\d+m/g;
 
 /** `text` as a terminal that shows colour gets it. */
 const paint = (format, text) => styleText(format, text, { validateStream: false });
+
+/** The gates a config must name, each skipped, as the source of a `gates` object. */
+const required = (family) =>
+    JSON.stringify(
+        Object.fromEntries(
+            gatesFor(family)
+                .filter(isRequired)
+                .map((name) => [name, { skip: `${name} is not what doctor reads` }]),
+        ),
+    );
 
 const CLIS = ['eslint', 'prettier', 'stylelint', '@commitlint/cli', 'lint-staged', 'husky'];
 
@@ -30,7 +42,15 @@ const HEALTHY = {
         scripts: { prepare: 'husky' },
         devDependencies: { [SELF_NAME]: `^${SELF_VERSION}` },
     }),
-    'larry.config.js': "export default { family: 'library', gates: { publish: { skip: 'not published' } } };\n",
+    'larry.config.js': `export default ${JSON.stringify({
+        family: 'library',
+        gates: {
+            'code-style': { scan: ['src', 'test'] },
+            'duplication': { scan: ['src'], ceilings: { typescript: 2 } },
+            'licenses': { distribution: 'closed' },
+            'publish': { skip: 'not published' },
+        },
+    })};\n`,
     'eslint.config.js': 'export default [];\n',
     'prettier.config.js': 'export default {};\n',
     'commitlint.config.js': 'export default {};\n',
@@ -121,7 +141,7 @@ test('NEGATIVE: a missing config file is named, and a UI family needs a Stylelin
 
     const spa = doctor(
         project(t, {
-            'larry.config.js': "export default { family: 'spa', gates: {} };\n",
+            'larry.config.js': `export default { family: 'spa', gates: ${required('spa')} };\n`,
             'commitlint.config.js': null,
         }),
     );
@@ -131,7 +151,7 @@ test('NEGATIVE: a missing config file is named, and a UI family needs a Stylelin
 
 test('a base project hears when package.json looks like a kind another family is for', (t) => {
     const base = {
-        'larry.config.js': "export default { family: 'base', versioning: 'semver', nodeMajor: 26, gates: {} };\n",
+        'larry.config.js': `export default { family: 'base', versioning: 'semver', nodeMajor: 26, gates: ${required('base')} };\n`,
     };
 
     const plain = doctor(project(t, base));
@@ -154,7 +174,7 @@ test('a base project hears when package.json looks like a kind another family is
     const typed = doctor(
         project(t, {
             'larry.config.js': null,
-            'larry.config.ts': "export default { family: 'base', versioning: 'semver', nodeMajor: 26, gates: {} };\n",
+            'larry.config.ts': `export default { family: 'base', versioning: 'semver', nodeMajor: 26, gates: ${required('base')} };\n`,
             'package.json': manifest({ dependencies: { electron: '^40.0.0' } }),
         }),
     );
@@ -319,7 +339,7 @@ test('NEGATIVE: hooks git does not run, a missing hook, and a prepare that does 
 
 test('at a terminal the symbols, commands and summary are coloured, and the text is what a pipe gets', (t) => {
     const root = project(t, {
-        'larry.config.js': "export default { family: 'base', versioning: 'semver', nodeMajor: 26, gates: {} };\n",
+        'larry.config.js': `export default { family: 'base', versioning: 'semver', nodeMajor: 26, gates: ${required('base')} };\n`,
         'package.json': manifest({ dependencies: { vue: '^3.5.0', electron: '^40.0.0' }, devDependencies: {} }),
     });
     const plain = doctor(root);
