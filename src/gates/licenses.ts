@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { isRecord } from './lib/json.ts';
+import { productionTree, type LockEntry } from './lib/lock-tree.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { createGateReport, plural, type GateFailure } from './lib/report.ts';
 
@@ -64,15 +65,6 @@ type LicensesInspection = {
 type Kind = 'permissive' | 'copyleft' | 'not-open' | 'unknown';
 
 type Verdict = { kind: Kind; ids: string[] };
-
-/** A `packages` entry of `package-lock.json`, reduced to what this gate reads. */
-type LockEntry = {
-    name?: string;
-    license?: unknown;
-    dev?: boolean;
-    optional?: boolean;
-    link?: boolean;
-};
 
 /** One installed package, as this gate reads it. */
 type Installed = { name: string; license: string; optional: boolean; read: boolean };
@@ -276,11 +268,18 @@ function readInstalled(root: string, includeDev: boolean): Map<string, Set<strin
     const parsed: unknown = JSON.parse(fs.readFileSync(lockfile, 'utf8'));
     const entries = isRecord(parsed) && isRecord(parsed['packages']) ? parsed['packages'] : {};
 
+    const lock = Object.fromEntries(
+        Object.entries(entries).filter((pair): pair is [string, LockEntry] => isRecord(pair[1])),
+    );
+    // An optional edge may start in a build tool (Tailwind's lightningcss binaries), not the app
+    const shipped = includeDev ? null : productionTree(lock);
+
     const out = new Map<string, Set<string>>();
-    for (const [key, value] of Object.entries(entries)) {
-        if (!key.includes('node_modules/') || !isRecord(value)) continue;
-        const entry = value as LockEntry;
+    for (const [key, entry] of Object.entries(lock)) {
+        if (!key.includes('node_modules/')) continue;
         if (entry.link === true || (entry.dev === true && !includeDev)) continue;
+        const flagged = entry.optional === true || entry.devOptional === true;
+        if (flagged && shipped !== null && !shipped.has(key)) continue;
         const one = readOne(root, key, entry);
         // An optional package for another platform is in the lockfile but not on disk.
         if (one.license === NONE && one.optional && !one.read) continue;

@@ -239,6 +239,10 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Fixed
 
+- The `licenses` gate no longer reports a build tool's optional packages as shipped. npm flags a
+  package `optional` or `devOptional` whether the optional edge starts in the app or in a dev tool,
+  so Tailwind's MPL-2.0 `lightningcss` binaries failed every closed project that used it; the gate
+  now follows the app's own dependencies to decide.
 - `larry()` fails when its `preset` is not the `family` in `larry.config.ts`. ESLint lints by the
   preset and `larry check` runs the family's gates, so a project naming two families was linted as
   one and gated as the other, with nothing saying so.
