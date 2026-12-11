@@ -126,3 +126,31 @@ defineConfig({
         'licenses': { distribution: 'open' },
     },
 });
+
+/** The gates a single-page app runs that have a required option, whichever way it is styled. */
+const APP_REQUIRED = {
+    ...REQUIRED,
+    'contrast': { skip: 'invented for the type test' },
+    'html-standards': { skip: 'invented for the type test' },
+    'i18n': { skip: 'invented for the type test' },
+    'testing': { skip: 'invented for the type test' },
+};
+
+// An app styled with Tailwind runs no SCSS gate, and one left on SCSS does.
+defineConfig({ family: 'spa', styling: 'tailwind', gates: APP_REQUIRED });
+defineConfig({
+    family: 'spa',
+    styling: 'tailwind',
+    gates: {
+        ...APP_REQUIRED,
+        // @ts-expect-error -- Tailwind replaces the SCSS this gate reads.
+        'scss-standards': { skip: 'invented for the type test' },
+    },
+});
+defineConfig({ family: 'spa', gates: { ...APP_REQUIRED, 'scss-standards': { skip: 'invented for the type test' } } });
+
+// @ts-expect-error -- not a styling.
+defineConfig({ family: 'spa', styling: 'css-modules', gates: APP_REQUIRED });
+
+// @ts-expect-error -- a library has no frontend to style.
+defineConfig({ family: 'library', styling: 'scss', gates: REQUIRED });

@@ -9,7 +9,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { CONFIG_FILES } from '../config.ts';
-import { frameworkOf } from '../eslint/frontend.ts';
+import { frameworkOf, stylingOf } from '../eslint/frontend.ts';
 import { FAMILIES, isFamily, type PresetName } from '../eslint/presets.ts';
 import { isRecord } from '../gates/lib/json.ts';
 import { FAMILY_NODE_MAJOR, NEWEST_LTS, NODE_MAJORS, PREVIOUS_LTS, isNodeMajor } from '../gates/lib/node-major.ts';
@@ -58,20 +58,19 @@ export const isGate = (name: string): name is GateName => Object.hasOwn(GATES, n
 /**
  * @param config What the config file default-exports.
  * @param file The file's name, for the messages.
- * @returns The family, its release scheme, Node major and frontend, and each gate's options or reason for skipping it.
+ * @returns The family, its release scheme, Node major, frontend and styling, and each gate's options or reason for skipping it.
  * @throws When anything is wrong, listing every problem rather than the first.
  */
 function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file'> {
     if (!isRecord(config)) {
         throw new Error(`${file} must default-export the config: \`export default defineConfig({ family, gates })\`.`);
     }
-    const { family, gates = {}, versioning, nodeMajor, frontend } = config;
+    const { family, gates = {}, versioning, nodeMajor, frontend, styling } = config;
     if (!isFamily(family)) {
         throw new Error(`${file}: family is ${JSON.stringify(family)}, not one of ${FAMILIES.join(', ')}.`);
     }
     if (!isRecord(gates)) throw new Error(`${file}: gates must be an object keyed by gate name.`);
 
-    const runs: readonly string[] = gatesFor(family);
     const problems: string[] = [];
     const scheme = family === 'base' ? versioning : FAMILY_VERSIONING[family];
     if (family !== 'base' && versioning !== undefined) {
@@ -95,6 +94,9 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
     }
     const stated = frameworkOf(family, frontend);
     if ('problem' in stated) problems.push(stated.problem);
+    const styled = 'problem' in stated ? { styling: null } : stylingOf(family, stated.frontend, styling);
+    if ('problem' in styled) problems.push(styled.problem);
+    const runs: readonly string[] = gatesFor(family, 'problem' in styled ? null : styled.styling);
     const options = new Map<GateName, Record<string, unknown>>();
     const skipped = new Map<GateName, string>();
 
@@ -102,7 +104,12 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
         if (!isGate(name)) {
             problems.push(`"${name}" is not a gate. ${family} projects run: ${runs.join(', ')}.`);
         } else if (!runs.includes(name)) {
-            problems.push(`"${name}" is not a gate ${family} projects run, so its options would never be read.`);
+            const only = GATES[name].styling;
+            problems.push(
+                only !== undefined && (gatesFor(family, only) as readonly string[]).includes(name)
+                    ? `"${name}" is for a frontend styled with ${only}, and this one is styled with ${'problem' in styled ? 'something else' : styled.styling}, so its options would never be read.`
+                    : `"${name}" is not a gate ${family} projects run, so its options would never be read.`,
+            );
         } else if (!isRecord(value)) {
             problems.push(`"${name}" must be the gate's options, or { skip: 'why this project does not run it' }.`);
         } else if (typeof value['skip'] !== 'string') {
@@ -118,8 +125,22 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
         }
     }
 
-    if (problems.length > 0 || !isVersioning(scheme) || typeof major !== 'number' || 'problem' in stated) {
+    if (
+        problems.length > 0 ||
+        !isVersioning(scheme) ||
+        typeof major !== 'number' ||
+        'problem' in stated ||
+        'problem' in styled
+    ) {
         throw new Error(`${file}:\n${problems.map((p) => `  • ${p}`).join('\n')}`);
     }
-    return { family, versioning: scheme, nodeMajor: major, frontend: stated.frontend, options, skipped };
+    return {
+        family,
+        versioning: scheme,
+        nodeMajor: major,
+        frontend: stated.frontend,
+        styling: styled.styling,
+        options,
+        skipped,
+    };
 }

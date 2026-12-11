@@ -1299,6 +1299,25 @@ and its `find` in `ci:check`, with `--emit-error-on-extra-keys` so a key no code
 A key the code builds rather than writes, such as an error code the API sends, is listed for it in
 a comment: `/** t(errors.NOT_FOUND, errors.VALIDATION_FAILED) */`.
 
+### Styling
+
+**An app names how its frontend is styled**, beside `frontend` and for the same families: SCSS
+modules and tokens, the default, or Tailwind's utility classes. ESLint's `larry()` reads it from
+this file too, so write it as a string:
+
+```ts
+export default defineConfig({
+    family: 'spa',
+    styling: 'tailwind',
+    gates: {/* … */},
+});
+```
+
+It decides which styling gate runs: `scss-standards` only under `'scss'`. A styling gate the
+project doesn't run is a type error under `gates`, and `larry check` refuses it with the reason. A
+`base` project names a styling only beside its `frontend`, and the other families have none to
+name.
+
 ## Response schemas
 
 An API response should carry only the fields the frontend uses. The reliable way to get that is

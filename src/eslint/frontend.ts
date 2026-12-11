@@ -1,17 +1,23 @@
 /**
- * The framework a project's frontend is built with, named once, as `frontend` in
- * larry.config.ts: `larry()` reads it from there and `larry check` gives it to the gates.
- * The families that ship a frontend default to Vue. A base project names one only if it
- * has one, and the other families have none to name.
+ * The framework a project's frontend is built with and how it is styled, each named once in
+ * larry.config.ts, as `frontend` and `styling`: `larry()` reads them from there and
+ * `larry check` gives them to the gates. The families that ship a frontend default to Vue
+ * styled with SCSS. A base project names them only if it has a frontend, and the other
+ * families have none to name.
  */
 import type { PresetName } from './presets.ts';
 
 export type Frontend = (typeof FRONTENDS)[number];
 
+/** How the frontend is styled: SCSS modules and tokens, or Tailwind's utility classes. */
+export type Styling = (typeof STYLINGS)[number];
+
 /** A family that ships a frontend, so one that chooses its framework. */
 export type AppFamily = (typeof APP_FAMILIES)[number];
 
 const FRONTENDS = ['vue', 'react', 'angular'] as const;
+
+const STYLINGS = ['scss', 'tailwind'] as const;
 
 export const APP_FAMILIES = ['electron', 'fullstack', 'spa', 'tauri'] as const satisfies readonly PresetName[];
 
@@ -33,6 +39,33 @@ export function frameworkOf(family: PresetName, stated: unknown): { frontend: Fr
         };
     }
     return { frontend: stated ?? (isAppFamily(family) ? 'vue' : null) };
+}
+
+/**
+ * @param family The project's family.
+ * @param frontend The framework `frameworkOf` found, null for a project with none.
+ * @param stated `styling` as larry.config.ts states it, `undefined` when left out.
+ * @returns How the frontend is styled, null for a project with none, or what is wrong with the value.
+ */
+export function stylingOf(
+    family: PresetName,
+    frontend: Frontend | null,
+    stated: unknown,
+): { styling: Styling | null } | { problem: string } {
+    if (frontend === null && stated !== undefined) {
+        return {
+            problem:
+                family === 'base'
+                    ? 'styling is for the frontend a base project names: add `frontend`, or remove the line.'
+                    : `styling is for a family that ships a frontend: ${APP_FAMILIES.join(', ')}. A ${family} project has none: remove the line.`,
+        };
+    }
+    if (stated !== undefined && !isStyling(stated)) {
+        return {
+            problem: `styling is ${STYLINGS.map((name) => `'${name}'`).join(' or ')}, not ${JSON.stringify(stated)}.`,
+        };
+    }
+    return { styling: stated ?? (frontend === null ? null : 'scss') };
 }
 
 /**
@@ -59,3 +92,5 @@ export function resolveFrontend(
 export const isAppFamily = (family: string): family is AppFamily => APP_FAMILIES.some((name) => name === family);
 
 const isFrontend = (value: unknown): value is Frontend => FRONTENDS.some((name) => name === value);
+
+const isStyling = (value: unknown): value is Styling => STYLINGS.some((name) => name === value);

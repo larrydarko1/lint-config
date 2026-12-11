@@ -142,7 +142,7 @@ async function check(args: string[]): Promise<number> {
         return 2;
     }
 
-    const runs = gatesFor(config.family);
+    const runs = gatesFor(config.family, config.styling);
     const named = args.filter((arg) => !arg.startsWith('-'));
     const notRun = named.filter((name) => !(runs as readonly string[]).includes(name));
     if (notRun.length > 0) {

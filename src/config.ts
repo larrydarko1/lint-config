@@ -4,7 +4,7 @@
  * the editor offers each gate's own options, a gate the family does not run is an
  * error, and a gate with a required option cannot be left out.
  */
-import type { AppFamily, Frontend } from './eslint/frontend.ts';
+import type { AppFamily, Frontend, Styling } from './eslint/frontend.ts';
 import type { PresetName } from './eslint/presets.ts';
 import type { NodeMajor } from './gates/lib/node-major.ts';
 import type { Versioning } from './gates/lib/versioning.ts';
@@ -23,11 +23,11 @@ type ConfiguredOptions<TName extends GateName> = Omit<GateOptions<TName>, 'root'
 type Optional<TName extends GateName> =
     Partial<ConfiguredOptions<TName>> extends ConfiguredOptions<TName> ? TName : never;
 
-export type GatesConfig<TFamily extends PresetName> = {
-    [TName in FamilyGate<TFamily> as TName extends Optional<TName> ? never : TName]:
+export type GatesConfig<TFamily extends PresetName, TStyling extends Styling = 'scss'> = {
+    [TName in FamilyGate<TFamily, TStyling> as TName extends Optional<TName> ? never : TName]:
         ConfiguredOptions<TName> | SkippedGate;
 } & {
-    [TName in FamilyGate<TFamily> as TName extends Optional<TName> ? TName : never]?:
+    [TName in FamilyGate<TFamily, TStyling> as TName extends Optional<TName> ? TName : never]?:
         ConfiguredOptions<TName> | SkippedGate;
 };
 
@@ -46,39 +46,45 @@ type BaseChoices<TFamily extends PresetName> = TFamily extends 'base'
           nodeMajor?: never;
       };
 
-/** Only a family that ships a frontend has a framework to name, and a base project that has one. */
-type AppChoices<TFamily extends PresetName> = TFamily extends AppFamily
+/** Only a family that ships a frontend has a framework and a styling to name, and a base project that has one. */
+type AppChoices<TFamily extends PresetName, TStyling extends Styling> = TFamily extends AppFamily
     ? {
           /** The framework the frontend is built with, `vue` when left out. ESLint's `larry()` reads it from here too, so write it as a string. */
           frontend?: Frontend;
+          /** How the frontend is styled, `scss` when left out. It decides which styling gate runs, and ESLint's `larry()` reads it too, so write it as a string. */
+          styling?: TStyling;
       }
     : TFamily extends 'base'
       ? {
             /** The framework the code in `paths.browser` is built with, if it has one: none when left out. ESLint's `larry()` reads it from here too, so write it as a string. */
             frontend?: Frontend;
+            /** How that frontend is styled, `scss` when left out. Only beside `frontend`. ESLint's `larry()` reads it from here too, so write it as a string. */
+            styling?: TStyling;
         }
       : {
             /** The family has no frontend. */
             frontend?: never;
+            /** The family has no frontend to style. */
+            styling?: never;
         };
 
-export type LarryConfig<TFamily extends PresetName = PresetName> = {
+export type LarryConfig<TFamily extends PresetName = PresetName, TStyling extends Styling = 'scss'> = {
     /** Which family's gates `larry check` runs: the same name as the ESLint preset. */
     family: TFamily;
     /** Each gate's options, keyed by its name in the README's gate table. */
-    gates: GatesConfig<TFamily>;
+    gates: GatesConfig<TFamily, TStyling>;
 } & BaseChoices<TFamily> &
-    AppChoices<TFamily>;
+    AppChoices<TFamily, TStyling>;
 
 /** Where `larry` looks for the config, in this order, at the repository root. Node strips a `.ts` config's types itself. */
 export const CONFIG_FILES = ['larry.config.ts', 'larry.config.js'];
 
 /**
  * Types `larry.config.ts`. It returns the config as given; `larry check` validates it again when it runs.
- * The family is read from `family` alone, so gates typed for another family cannot widen it.
+ * The family and styling are read from `family` and `styling` alone, so gates typed for another cannot widen them.
  */
-export function defineConfig<TFamily extends PresetName>(
-    config: { family: TFamily } & LarryConfig<NoInfer<TFamily>>,
-): LarryConfig<TFamily> {
+export function defineConfig<TFamily extends PresetName, TStyling extends Styling = 'scss'>(
+    config: { family: TFamily; styling?: TStyling } & LarryConfig<NoInfer<TFamily>, NoInfer<TStyling>>,
+): LarryConfig<TFamily, TStyling> {
     return config;
 }

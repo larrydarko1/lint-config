@@ -163,6 +163,8 @@ Run each step, then `npm run ci:check` at the end.
   lints staged `.html` files, and passes over one no ESLint config reads.
 - The `licenses` gate accepts the Unicode data licences (`Unicode-3.0`, `Unicode-DFS-2016`), which
   the CLDR plural rules an i18n library ships carry.
+- `styling` in `larry.config.ts`, beside `frontend`: `'scss'`, the default, or `'tailwind'`. It
+  decides which styling gate runs, so a Tailwind app no longer has to skip `scss-standards`.
 
 ### Changed
 

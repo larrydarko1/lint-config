@@ -261,6 +261,9 @@ export function unknownOptionProblems(
             if (name === 'frontend') {
                 return `"${gate}".frontend can't be set: the config's top-level \`frontend\` names the framework for every gate.`;
             }
+            if (name === 'styling') {
+                return `"${gate}".styling can't be set: the config's top-level \`styling\` names it for every gate.`;
+            }
             return `"${gate}" has no option \`${name}\`: it was removed, or is misspelt. ${takes}.`;
         });
 }
