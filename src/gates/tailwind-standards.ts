@@ -11,7 +11,7 @@
  *   4. tokens.css holds the one `@theme`, and it resets Tailwind's palette.
  *   5. Colour tokens are named by role, never by hue or shade.
  *   6. `@theme` only in tokens.css; `@apply` only in base.css.
- *   7. A component's styles start with `@reference` to the entry.
+ *   7. A component has no styles: no `<style>` block, no stylesheet beside it.
  *   8. Theme parity, and every theme sets `color-scheme`.
  *   9. Every `var(--token)` resolves, Tailwind's own defaults included.
  *  10. Self-hosted fonts.
@@ -26,12 +26,7 @@ import { dependencyNames, readJson } from './lib/json.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, type GateFailure } from './lib/report.ts';
 import { blankComments, colourTokens, readTailwindTheme, themeDeclarations } from './lib/tailwind-theme.ts';
-import {
-    angularTailwindProblems,
-    importsEntry,
-    prettierTailwindProblems,
-    viteTailwindProblems,
-} from './lib/tailwind-wiring.ts';
+import { angularTailwindProblems, prettierTailwindProblems, viteTailwindProblems } from './lib/tailwind-wiring.ts';
 import { fontProblems, themeParityProblems, unresolvedVarProblems } from './lib/theme-checks.ts';
 import { readPalettes, type ThemeSource } from './lib/theme-palettes.ts';
 
@@ -196,7 +191,8 @@ export async function inspectTailwindStandards({
     }
 
     // ── 6. @theme only in tokens.css, @apply only in base.css ───────────────
-    for (const rel of styleFiles.filter((r) => /\.(?:css|vue)$/.test(r))) {
+    // A component's styles are refused whole by 7, so only the styles folder is read here.
+    for (const rel of styleFiles.filter((r) => r.startsWith(`${styles}/`) && r.endsWith('.css'))) {
         const source = css(rel);
         if (rel !== tokensFile && /@theme\b/.test(source)) {
             fail(
@@ -214,44 +210,12 @@ export async function inspectTailwindStandards({
         }
     }
 
-    // ── 7. A component's styles reference the entry ─────────────────────────
-    const own = (rel: string): boolean => rel.startsWith(`${styles}/`);
-    const componentStyles = styleFiles.flatMap((rel) => {
-        if (own(rel)) return [];
-        if (rel.endsWith('.vue')) {
-            return [...css(rel).matchAll(/<style\b([^>]*)>([\s\S]*?)<\/style>/g)].map(([, attrs = '', body = '']) => ({
-                rel,
-                attrs,
-                body,
-            }));
-        }
-        return rel.endsWith('.css') ? [{ rel, attrs: '', body: css(rel) }] : [];
-    });
-    for (const { rel, attrs, body } of componentStyles) {
-        if (!angular && rel.endsWith('.css')) {
-            fail(
-                rel,
-                'is a stylesheet outside the styles folder',
-                'Components style through classes in their markup. A stylesheet beside one is a second way in that no token check reaches.',
-            );
-            continue;
-        }
-        const lang = /\blang=['"](\w+)['"]/.exec(attrs)?.[1];
-        if (lang !== undefined && lang !== 'css') {
-            fail(
-                rel,
-                `has a \`<style lang="${lang}">\` block`,
-                'Tailwind compiles plain CSS; a preprocessor in one component is a second token system.',
-            );
-        }
-        const reference = /^\s*@reference\s+['"]([^'"]+)['"]/.exec(body)?.[1];
-        if (body.trim() !== '' && (reference === undefined || !importsEntry(reference, entry))) {
-            fail(
-                rel,
-                `has styles that do not start with \`@reference\` to \`${entry}\``,
-                "A component's styles compile on their own. Without the reference they cannot see the tokens or the theme, and the first `@apply` or `@variant` in them breaks the build.",
-            );
-        }
+    // ── 7. A component has no styles of its own ─────────────────────────────
+    const ownStyles =
+        'Components style through classes in their markup, and a stylesheet of their own is a second way in that no token check reaches. A value the scale lacks is a token in tokens.css; markup you do not write is styled in base.css; an Angular host lays itself out with `host: { class: … }`.';
+    for (const rel of styleFiles.filter((r) => !r.startsWith(`${styles}/`))) {
+        if (rel.endsWith('.css')) fail(rel, 'is a stylesheet outside the styles folder', ownStyles);
+        else if (rel.endsWith('.vue') && /<style\b/.test(css(rel))) fail(rel, 'has a `<style>` block', ownStyles);
     }
 
     // ── 8. Theme parity, and color-scheme ───────────────────────────────────
@@ -303,7 +267,7 @@ export async function checkTailwindStandards({ root = REPO_ROOT, ...rest }: Tail
     for (const { file, what, why } of problems) report.fail(file, what, why);
 
     report.done({
-        summary: `entry wired and importing only the theme files, ${palettes.length} themes agreeing on ${tokenCount} colour tokens named by role, ${styleFiles.length} style files with \`@theme\` and \`@apply\` in their place, no remote font, and Prettier sorting against the entry.`,
+        summary: `entry wired and importing only the theme files, ${palettes.length} themes agreeing on ${tokenCount} colour tokens named by role, ${styleFiles.length} style files with \`@theme\` and \`@apply\` in their place, no component styling itself, no remote font, and Prettier sorting against the entry.`,
         notMachineChecked:
             'Whether a token is the right token, whether a class list has earned a component, grid-vs-flex. The ESLint Tailwind rules own the classes themselves: unknown, built from pieces, arbitrary values, `dark:`.',
     });

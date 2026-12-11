@@ -155,7 +155,7 @@ export async function prettierTailwindProblems(root: string, entry: string): Pro
     return problems;
 }
 
-/** Whether an import or `@reference` specifier names the entry: its folder and `index.css`, by alias or relative path. */
-export function importsEntry(specifier: string, entry: string): boolean {
+/** Whether an import specifier names the entry: its folder and `index.css`, by alias or relative path. */
+function importsEntry(specifier: string, entry: string): boolean {
     return specifier.endsWith(`${path.posix.basename(path.posix.dirname(entry))}/index.css`);
 }

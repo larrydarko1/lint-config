@@ -65,8 +65,7 @@ const VALID = {
     'src/main.ts': "import '@/styles/index.css';\n\nimport { createApp } from 'vue';\n",
     'vite.config.ts':
         "import tailwindcss from '@tailwindcss/vite';\nimport vue from '@vitejs/plugin-vue';\n\nexport default { plugins: [vue(), tailwindcss()] };\n",
-    'src/App.vue':
-        '<template><main class="bg-bg text-text" /></template>\n\n<style scoped>\n@reference "@/styles/index.css";\n\nmain {\n    font-family: var(--font-mono);\n}\n</style>\n',
+    'src/App.vue': '<template><main class="bg-bg font-mono text-text" /></template>\n',
 };
 
 const OPTIONS = {
@@ -157,7 +156,7 @@ test('Angular: angular.json lists the entry alone and PostCSS runs Tailwind', as
     ]);
 });
 
-test('an Angular component stylesheet may be empty, and otherwise references the entry', async (t) => {
+test('an Angular component has no stylesheet beside it, even an empty one', async (t) => {
     const result = await run(
         t,
         {
@@ -170,26 +169,23 @@ test('an Angular component stylesheet may be empty, and otherwise references the
             '.postcssrc.json': '{ "plugins": { "@tailwindcss/postcss": {} } }',
             'src/app/empty.css': '',
             'src/app/card.css': ':host {\n    display: block;\n}\n',
-            'src/app/list.css': '@reference "../styles/index.css";\n\n:host {\n    display: grid;\n}\n',
         },
         { frontend: 'angular', viteConfigs: [] },
     );
     assert.deepEqual(findings(result), [
-        'src/app/card.css: has styles that do not start with `@reference` to `src/styles/index.css`',
+        'src/app/card.css: is a stylesheet outside the styles folder',
+        'src/app/empty.css: is a stylesheet outside the styles folder',
     ]);
 });
 
-test('no preprocessor is left: no Sass file, no Sass dependency, no lang in a style block', async (t) => {
+test('no preprocessor is left: no Sass file, no Sass dependency', async (t) => {
     const result = await run(t, {
         'package.json': '{ "name": "app", "devDependencies": { "sass-embedded": "1.0.0", "tailwindcss": "4.3.5" } }',
         'src/styles/old.scss': '$x: 1px;\n',
-        'src/Card.vue':
-            '<template><div /></template>\n\n<style lang="scss">\n@reference "@/styles/index.css";\n</style>\n',
     });
     assert.deepEqual(findings(result), [
         'src/styles/old.scss: is a preprocessor stylesheet in a Tailwind project',
         'package.json: depends on `sass-embedded`',
-        'src/Card.vue: has a `<style lang="scss">` block',
     ]);
 });
 
@@ -223,23 +219,26 @@ test('a colour token named for a hue or a shade fails; a role, a level or neutra
 test('@theme lives in tokens.css and @apply in base.css alone', async (t) => {
     const result = await run(t, {
         'src/styles/base.css': `${BASE}\n.prose a {\n    @apply text-text underline;\n}\n`,
-        'src/styles/themes.css': `${THEMES}\n@theme {\n    --radius-card: 1rem;\n}\n`,
-        'src/Card.vue':
-            '<template><div /></template>\n\n<style scoped>\n@reference "@/styles/index.css";\n\ndiv {\n    @apply bg-bg;\n}\n</style>\n',
+        'src/styles/themes.css': `${THEMES}\n@theme {\n    --radius-card: 1rem;\n}\n\n.card {\n    @apply bg-bg;\n}\n`,
     });
-    assert.deepEqual(findings(result), ['src/Card.vue: uses `@apply`', 'src/styles/themes.css: declares `@theme`']);
+    assert.deepEqual(findings(result), [
+        'src/styles/themes.css: declares `@theme`',
+        'src/styles/themes.css: uses `@apply`',
+    ]);
 });
 
-test('a Vue style block references the entry; a stylesheet outside the styles folder fails under Vite', async (t) => {
+test('a Vue component has no style block, empty, scoped or not, and no stylesheet beside it', async (t) => {
     const result = await run(t, {
-        'src/Card.vue': '<template><div /></template>\n\n<style scoped>\ndiv {\n    color: red;\n}\n</style>\n',
+        'src/Card.vue':
+            '<template><div /></template>\n\n<style scoped>\n@reference "@/styles/index.css";\n\ndiv {\n    @apply bg-bg;\n}\n</style>\n',
         'src/Empty.vue': '<template><div /></template>\n\n<style scoped></style>\n',
-        'src/Other.vue': '<template><div /></template>\n\n<style>\n@reference "@/other/index.css";\n</style>\n',
+        'src/Other.vue': '<template><div /></template>\n\n<style lang="scss">\ndiv {\n    color: red;\n}\n</style>\n',
         'src/components/card.css': '.card {\n    color: red;\n}\n',
     });
     assert.deepEqual(findings(result), [
-        'src/Card.vue: has styles that do not start with `@reference` to `src/styles/index.css`',
-        'src/Other.vue: has styles that do not start with `@reference` to `src/styles/index.css`',
+        'src/Card.vue: has a `<style>` block',
+        'src/Empty.vue: has a `<style>` block',
+        'src/Other.vue: has a `<style>` block',
         'src/components/card.css: is a stylesheet outside the styles folder',
     ]);
 });

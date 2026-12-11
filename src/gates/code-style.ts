@@ -254,15 +254,14 @@ export function inspectCodeStyle(input: CodeStyleInput): CodeStyleInspection {
             }
         }
 
+        // Under Tailwind a component has no `<style>` block at all, which tailwind-standards refuses.
         const style = /<style\b([^>]*)>/.exec(source)?.[1];
-        if (style !== undefined && !globalStyles.includes(rel)) {
-            // Under Tailwind the block is plain CSS, and tailwind-standards owns its `lang`.
-            if (!(style.includes('scoped') && (tailwind || style.includes('lang="scss"')))) {
-                const wanted = tailwind ? '<style scoped>' : '<style scoped lang="scss">';
+        if (!tailwind && style !== undefined && !globalStyles.includes(rel)) {
+            if (!(style.includes('scoped') && style.includes('lang="scss"'))) {
                 fail(
                     rel,
-                    `<style${style}> is not \`${wanted}\``,
-                    `Component styles are scoped ${tailwind ? 'CSS' : 'SCSS'}. Anything that has to cross the SFC boundary is a real global class in styles/, never an unscoped block here — and an app root that genuinely owns the global sheet belongs in \`globalStyles\`, named.`,
+                    `<style${style}> is not \`<style scoped lang="scss">\``,
+                    'Component styles are scoped SCSS. Anything that has to cross the SFC boundary is a real global class in styles/, never an unscoped block here — and an app root that genuinely owns the global sheet belongs in `globalStyles`, named.',
                 );
             }
         }

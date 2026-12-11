@@ -18,7 +18,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import vuePlugin from 'eslint-plugin-vue';
 import ts from 'typescript-eslint';
 
-import type { Frontend } from './frontend.ts';
+import type { Frontend, Styling } from './frontend.ts';
 
 /**
  * Rules the presets turn on that these standards turn off, each with its reason. A
@@ -70,6 +70,18 @@ const ANGULAR_RULES: Linter.RulesRecord = {
 };
 
 /**
+ * Under Tailwind a component has no styles: the `tailwind-standards` gate refuses a stylesheet
+ * beside one, and this its inline `styles`. The rule also counts template and animation lines,
+ * which no standard caps, so only `styles` is limited.
+ */
+const TAILWIND_ANGULAR_RULES: Linter.RulesRecord = {
+    '@angular-eslint/component-max-inline-declarations': [
+        'error',
+        { styles: 0, template: Number.MAX_SAFE_INTEGER, animations: Number.MAX_SAFE_INTEGER },
+    ],
+};
+
+/**
  * angular-eslint's recommended and accessibility template sets, the accessibility half being
  * what `a11y/` holds a Vue template to; then built-in control flow, `[class.x]`/`[style.x]`
  * over `ngClass`/`ngStyle`, a `type` on every button and no `$any`.
@@ -111,7 +123,12 @@ const inlineTemplates = angularTemplate.processors['extract-inline-html'] as unk
  * @param vue Whether `.vue` files are parsed.
  * @param browser The code that runs in a browser, where React's and Angular's rules apply.
  */
-export const frameworkPlugins = (framework: Frontend | null, vue: boolean, browser: string[]): Linter.Config[] => [
+export const frameworkPlugins = (
+    framework: Frontend | null,
+    vue: boolean,
+    browser: string[],
+    styling: Styling | null,
+): Linter.Config[] => [
     ...(vue
         ? [
               ...(vuePlugin.configs['flat/recommended'] as Linter.Config[]),
@@ -122,7 +139,7 @@ export const frameworkPlugins = (framework: Frontend | null, vue: boolean, brows
           ]
         : []),
     ...(framework === 'react' ? reactPlugins(browser) : []),
-    ...(framework === 'angular' ? angularPlugins(browser) : []),
+    ...(framework === 'angular' ? angularPlugins(browser, styling) : []),
 ];
 
 /** The templates beside the browser code: `x.html`, and the inline ones the processor extracts as `x.ts/…html`. */
@@ -133,7 +150,7 @@ const withExtension = (globs: string[], extension: string): string[] => [
     ...new Set(globs.map((glob) => glob.replace(/\.(?:\{[^}]*\}|[\w]+)$/, `.${extension}`))),
 ];
 
-function angularPlugins(browser: string[]): Linter.Config[] {
+function angularPlugins(browser: string[], styling: Styling | null): Linter.Config[] {
     if (browser.length === 0) {
         throw new Error(
             "frontend: 'angular' holds the code that runs in the browser to Angular's rules, and larry({ paths }) names none: list it in `paths.browser`.",
@@ -144,7 +161,11 @@ function angularPlugins(browser: string[]): Linter.Config[] {
         {
             files: code,
             plugins: { '@angular-eslint': angularPlugin },
-            rules: { ...ANGULAR_RULES, 'larry/angular-imports': 'error' },
+            rules: {
+                ...ANGULAR_RULES,
+                'larry/angular-imports': 'error',
+                ...(styling === 'tailwind' ? TAILWIND_ANGULAR_RULES : {}),
+            },
         },
         // A component's inline `template` is linted as the `.html` file it would otherwise be.
         { files: code, processor: inlineTemplates },

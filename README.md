@@ -1009,9 +1009,9 @@ once published: a `.ts` file Node refuses to strip under `node_modules`, a file 
 `files` left out, a `bin` with no `#!` line, or a declaration that can't resolve. With `skipLibCheck`
 on, as a project runs, that last one quietly becomes `any`.
 
-**Styles.** A Vue component's styles are `<style scoped lang="scss">`, or `<style scoped>` under
-`styling: 'tailwind'`, where `tailwind-standards` refuses any other `lang`. The comment rules that
-cover an SCSS app's `.scss` stylesheets cover a Tailwind app's `.css` ones.
+**Styles.** A Vue component's styles are `<style scoped lang="scss">`. Under `styling: 'tailwind'` a
+component has none, which `tailwind-standards` checks. The comment rules that cover an SCSS app's
+`.scss` stylesheets cover a Tailwind app's `.css` ones.
 
 **Headers.** Each of `code-style`'s `headers` rules matches files by their repo-relative path and says
 what their opening comment must be: `jsdoc` (a `/** */` block), `comment` (any comment), `none` (no
@@ -1364,7 +1364,8 @@ repeat and a deprecated or non-canonical spelling fail too. So does what the Tai
 refuses: a `dark:` variant, a ring on `focus:` (fixed to `focus-visible:`), a `max-*` or bracketed
 breakpoint, and a bracketed colour, font size, radius, spacing, line height, letter spacing or
 shadow. A bracket for one-off layout (`grid-cols-[14rem_1fr]`, `max-w-[60ch]`) passes. An Angular
-app's templates are read as well as its code. Class order is Prettier's.
+app's templates are read as well as its code, and a component's inline `styles` fail, since under
+Tailwind a component has none. Class order is Prettier's.
 
 `tailwind-standards` reads the four files a Tailwind styles folder holds: `index.css`, the entry,
 imports Tailwind first and then `tokens.css`, `themes.css` and `base.css`, and nothing else.
@@ -1372,7 +1373,8 @@ imports Tailwind first and then `tokens.css`, `themes.css` and `base.css`, and n
 names each colour by its role (`--color-accent`, never `--color-indigo` or `--color-accent-500`).
 `themes.css` holds a `:root` block and one `[data-theme]` block per other theme, each setting
 `color-scheme`, and every theme overrides the same colours. `@apply` is for `base.css` alone, and a
-component's styles start with `@reference` to the entry. The entry reaches the build through
+component has no styles of its own: no Vue `<style>` block and no stylesheet beside it (ESLint
+refuses an Angular component's inline `styles`). The entry reaches the build through
 `main.ts` and `@tailwindcss/vite`, or in an Angular app through angular.json `styles` and
 `@tailwindcss/postcss` in `.postcssrc.json`; `viteConfigs` is then `[]`. A `var(--…)` resolves to a
 token or to Tailwind's own default theme, minus what the project reset. Prettier loads
