@@ -23,6 +23,11 @@ type ConfiguredOptions<TName extends GateName> = Omit<GateOptions<TName>, 'root'
 type Optional<TName extends GateName> =
     Partial<ConfiguredOptions<TName>> extends ConfiguredOptions<TName> ? TName : never;
 
+/** The gates with an option only the project can give, which larry.config.ts must therefore name, if only to skip them. */
+export type RequiredGate = {
+    [TName in GateName]: TName extends Optional<TName> ? never : TName;
+}[GateName];
+
 export type GatesConfig<TFamily extends PresetName, TStyling extends Styling = 'scss'> = {
     [TName in FamilyGate<TFamily, TStyling> as TName extends Optional<TName> ? never : TName]:
         ConfiguredOptions<TName> | SkippedGate;

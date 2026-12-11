@@ -164,7 +164,7 @@ export function larry(options: LarryOptions): Linter.Config[] {
         ...typedOnly(ts.configs.stylistic),
 
         // ── The framework's own plugins ──────────────────────────────────────
-        ...frameworkPlugins(frontend, useVue, paths.browser),
+        ...frameworkPlugins(frontend, useVue, paths.browser, styling),
         // A skipped gate has named no styles folder yet, and the class rules read the same entry.
         ...(styling === 'tailwind' && (stated?.tailwindStyles !== undefined || stated?.tailwindSkipped !== true)
             ? tailwindBlocks(rootDir, stated?.tailwindStyles, classFiles)

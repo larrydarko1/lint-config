@@ -4,6 +4,7 @@
  * The options types are gone by the time larry.config.ts runs, so the names are listed here,
  * and the compiler holds the list to those types both ways.
  */
+import type { RequiredGate } from '../config.ts';
 import type { FactsTaken, GateName, GateOptions } from '../gates/registry.ts';
 import { MOVED_OPTIONS, RENAMED_OPTIONS, type RenamedOption } from './renames.ts';
 
@@ -235,6 +236,31 @@ const OPTION_NAMES = everyOption({
         'tokenAccessor',
     ],
 });
+
+/**
+ * The gates larry.config.ts must name. The types refuse a config that leaves one out, but nothing
+ * typechecks larry.config.ts in CI, and the gate would then run without the options it needs.
+ * A record, so the compiler holds it to the types both ways.
+ */
+const REQUIRED: Readonly<Record<RequiredGate, true>> = {
+    'code-style': true,
+    'contrast': true,
+    'duplication': true,
+    'html-standards': true,
+    'i18n': true,
+    'licenses': true,
+    'scss-standards': true,
+    'tailwind-standards': true,
+    'testing': true,
+    'api-standards': true,
+    'db-drift': true,
+    'env-drift': true,
+    'security-drift': true,
+    'ws-standards': true,
+};
+
+/** Whether larry.config.ts must name `gate`, with its options or a reason to skip it. */
+export const isRequired = (gate: GateName): boolean => Object.hasOwn(REQUIRED, gate);
 
 /**
  * @param gate The gate the options are for.

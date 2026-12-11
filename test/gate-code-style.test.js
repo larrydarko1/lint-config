@@ -460,12 +460,11 @@ test('globalStyles excuses only the file it names', (t) => {
     ]);
 });
 
-test("under Tailwind a component's styles are scoped CSS, with no lang", (t) => {
+test('under Tailwind a style block is left to tailwind-standards, which refuses any', (t) => {
     const css = SFC.replace('<style scoped lang="scss">', '<style scoped>');
     const root = tree(t, { 'src/Card.vue': css, 'src/Widget.vue': css.replace('<style scoped>', '<style>') });
-    assert.deepEqual(whats(run(root, { casing: CAMEL, styling: 'tailwind' })), [
-        'src/Widget.vue: <style> is not `<style scoped>`',
-    ]);
+    assert.deepEqual(run(root, { casing: CAMEL, styling: 'tailwind' }).problems, []);
+    assert.equal(run(root, { casing: CAMEL, styling: 'scss' }).problems.length, 2);
 });
 
 test("under Tailwind the stylesheets are .css, and their comments are checked like an SCSS app's", (t) => {

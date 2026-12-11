@@ -172,14 +172,15 @@ Run each step, then `npm run ci:check` at the end.
   decides which styling gate runs, so a Tailwind app no longer has to skip `scss-standards`.
 - A `tailwind-standards` gate for an app styled with Tailwind: the four files of the styles folder
   and how the entry reaches the build, one `@theme` resetting the palette with colours named by
-  role, `@apply` in `base.css` alone, `@reference` in component styles, theme parity and
-  `color-scheme`, every `var(--…)` resolving, self-hosted fonts, and Prettier's Tailwind plugin.
+  role, `@apply` in `base.css` alone, no styles in a component (no Vue `<style>` block, no
+  stylesheet beside one), theme parity and `color-scheme`, every `var(--…)` resolving, self-hosted fonts, and Prettier's Tailwind plugin.
 - Under `styling: 'tailwind'`, `larry()` checks class lists against the project's entry stylesheet
   with eslint-plugin-better-tailwindcss: unknown, built, conflicting, repeated and deprecated
   classes fail, and so do `dark:`, a ring on `focus:`, a `max-*` breakpoint and a bracketed value
   where `@theme` has a token. The plugin needs `tailwindcss`, so installing this package now
   installs it too, in every project. While `tailwind-standards` is skipped, the class rules are
-  off, since they read the entry its `styles` names.
+  off, since they read the entry its `styles` names. An Angular component's inline `styles` fail
+  too: under Tailwind a component has none.
 - `larry init` writes `styling: 'tailwind'` for an app that depends on `tailwindcss`, skips
   `tailwind-standards` rather than `scss-standards`, and writes the Tailwind Prettier and
   Stylelint configs.
@@ -189,8 +190,8 @@ Run each step, then `npm run ci:check` at the end.
 - `stylelint({ styling: 'tailwind' })` lints the plain CSS of an app styled with Tailwind: Tailwind
   v4's at-rules and functions are known, a v3 `@tailwind` directive and the deprecated `theme()`
   fail, and the SCSS-only options are a type error beside it.
-- Under `styling: 'tailwind'`, `code-style` asks a Vue component for `<style scoped>` rather than
-  `<style scoped lang="scss">`, and checks the comments in the app's `.css` stylesheets.
+- Under `styling: 'tailwind'`, `code-style` leaves a Vue component's `<style>` block to
+  `tailwind-standards`, which refuses one, and checks the comments in the app's `.css` stylesheets.
 
 ### Changed
 
@@ -271,6 +272,10 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Fixed
 
+- `larry check` refuses a config that leaves out a gate needing options only the project can give,
+  such as `contrast` or `licenses`, and names each one. The editor already refused it, but CI
+  never typechecks `larry.config.ts`, so the gate ran with none of its options and crashed with a
+  `TypeError`.
 - The `licenses` gate no longer reports a build tool's optional packages as shipped. npm flags a
   package `optional` or `devOptional` whether the optional edge starts in the app or in a dev tool,
   so Tailwind's MPL-2.0 `lightningcss` binaries failed every closed project that used it; the gate

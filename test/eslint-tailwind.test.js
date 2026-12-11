@@ -11,8 +11,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 
+import angularPlugin from '@angular-eslint/eslint-plugin';
 import { ESLint } from 'eslint';
 import vuePlugin from 'eslint-plugin-vue';
+import ts from 'typescript-eslint';
 
 import { larry } from '../src/eslint/index.ts';
 import { tailwindBlocks } from '../src/eslint/tailwind.ts';
@@ -136,6 +138,39 @@ test("an Angular app's templates are read as well as its code", async () => {
     for (const file of ['src/app/card.html', 'src/app/card.ts']) {
         assert.equal((await resolve(root, file)).rules['better-tailwindcss/no-unknown-classes']?.[0], 2, file);
     }
+});
+
+test('an Angular component under Tailwind has no inline styles, and keeps its inline template', async () => {
+    const angularApp = (styling) =>
+        project({
+            'larry.config.ts': CONFIG.replace(
+                "styling: 'tailwind',",
+                `frontend: 'angular',\n    styling: '${styling}',`,
+            ),
+            'src/styles/index.css': ENTRY,
+        });
+    const rule = '@angular-eslint/component-max-inline-declarations';
+    const setting = (await resolve(angularApp('tailwind'), 'src/app/card.ts')).rules[rule];
+    assert.equal((await resolve(angularApp('scss'), 'src/app/card.ts')).rules[rule], undefined);
+
+    const eslint = new ESLint({
+        overrideConfigFile: true,
+        baseConfig: [
+            {
+                files: ['**/*.ts'],
+                languageOptions: { parser: ts.parser },
+                plugins: { '@angular-eslint': angularPlugin },
+                rules: { [rule]: setting },
+            },
+        ],
+    });
+    const lint = async (metadata) => {
+        const code = `@Component({ selector: 'app-card', ${metadata} })\nexport class Card {}\n`;
+        const [result] = await eslint.lintText(code, { filePath: 'card.ts' });
+        return result.messages.map(({ ruleId }) => ruleId);
+    };
+    assert.deepEqual(await lint("styles: ':host { display: block; }'"), [rule]);
+    assert.deepEqual(await lint(`template: \`${'<p>line</p>\n'.repeat(20)}\``), []);
 });
 
 test('an SCSS app gets no Tailwind rule', async () => {
