@@ -168,6 +168,10 @@ Run each step, then `npm run ci:check` at the end.
   a modifier (`text-text-muted/70`) or an `opacity-*` class, except on a disabled control.
 - `styling` in `larry.config.ts`, beside `frontend`: `'scss'`, the default, or `'tailwind'`. It
   decides which styling gate runs, so a Tailwind app no longer has to skip `scss-standards`.
+- A `tailwind-standards` gate for an app styled with Tailwind: the four files of the styles folder
+  and how the entry reaches the build, one `@theme` resetting the palette with colours named by
+  role, `@apply` in `base.css` alone, `@reference` in component styles, theme parity and
+  `color-scheme`, every `var(--…)` resolving, self-hosted fonts, and Prettier's Tailwind plugin.
 
 ### Changed
 

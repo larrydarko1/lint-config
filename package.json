@@ -213,6 +213,10 @@
             "types": "./dist/gates/security-drift.d.ts",
             "default": "./dist/gates/security-drift.js"
         },
+        "./gates/tailwind-standards": {
+            "types": "./dist/gates/tailwind-standards.d.ts",
+            "default": "./dist/gates/tailwind-standards.js"
+        },
         "./gates/tauri-commands": {
             "types": "./dist/gates/tauri-commands.d.ts",
             "default": "./dist/gates/tauri-commands.js"

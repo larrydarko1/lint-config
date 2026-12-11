@@ -49,6 +49,7 @@ const NEEDS: Partial<Record<string, string>> = {
     'metrics': '`manifests`',
     'scss-standards':
         '`themes`, `styles`, `src`, `mainScript`, `viteConfigs` (`[]` in an Angular app) and `injectedSpecifier`',
+    'tailwind-standards': '`styles`, `src`, `mainScript` and `viteConfigs` (`[]` in an Angular app)',
     'security-drift': '`entry`, `config`, `envModule`, `backendDirs` and `auth`',
     'testing': '`config` and `layout`',
     'ws-standards': '`gateway`, `gatewayDir`, `serverDirs` and `rooms`',

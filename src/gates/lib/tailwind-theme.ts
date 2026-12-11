@@ -24,8 +24,7 @@ type TailwindTheme = {
 
 /** Reads `tokens.css` and `themes.css` from `dir`; a file that is missing reads as empty. */
 export function readTailwindTheme(read: (rel: string) => string | null, dir: string): TailwindTheme {
-    const themeBlocks = cssBlocks(read(`${dir}/tokens.css`) ?? '').filter(({ head }) => /^@theme\b/.test(head));
-    const tokens = new Map(themeBlocks.flatMap(({ body }) => [...ownDeclarations(body)]));
+    const { tokens, blocks } = themeDeclarations(read(`${dir}/tokens.css`) ?? '');
     const resets = [...tokens]
         .filter(([name, value]) => name.endsWith('*') && value === 'initial')
         .map(([name]) => name.slice(2, -1));
@@ -42,7 +41,13 @@ export function readTailwindTheme(read: (rel: string) => string | null, dir: str
             else if (selector === ':root') root = ownDeclarations(body);
         }
     }
-    return { tokens, resets, themeBlocks: themeBlocks.length, themes, root };
+    return { tokens, resets, themeBlocks: blocks, themes, root };
+}
+
+/** Every declaration the `@theme` blocks of a stylesheet make, resets included, and how many blocks there are. */
+export function themeDeclarations(source: string): { tokens: Map<string, string>; blocks: number } {
+    const blocks = cssBlocks(source).filter(({ head }) => /^@theme\b/.test(head));
+    return { tokens: new Map(blocks.flatMap(({ body }) => [...ownDeclarations(body)])), blocks: blocks.length };
 }
 
 /** The colour tokens of a declaration map, keyed without `--color-`, as a class names them (`bg-accent`). */
@@ -52,6 +57,11 @@ export function colourTokens(declarations: Map<string, string>): Map<string, str
             .filter(([name]) => name.startsWith('--color-'))
             .map(([name, value]) => [name.slice('--color-'.length), value]),
     );
+}
+
+/** Comments blanked to spaces, keeping the length and the line breaks. */
+export function blankComments(source: string): string {
+    return source.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '));
 }
 
 /** Every block in `source` at any depth, innermost first. Comments and quoted strings hold no block. */
@@ -107,9 +117,4 @@ function ownDeclarations(body: string): Map<string, string> {
 /** Quoted strings' punctuation blanked, so a brace or semicolon inside one is text. The length is kept. */
 function blankStrings(source: string): string {
     return source.replace(/(['"])(?:\\.|(?!\1)[^\\\n])*\1/g, (quoted) => quoted.replace(/[{};:]/g, ' '));
-}
-
-/** Comments blanked to spaces, keeping the length and the line breaks. */
-function blankComments(source: string): string {
-    return source.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '));
 }

@@ -75,6 +75,16 @@ const OPTION_NAMES = everyOption({
         'viteConfigs',
     ],
     'secrets': ['allowlist'],
+    'tailwind-standards': [
+        'componentLocalVars',
+        'fontDir',
+        'html',
+        'mainScript',
+        'packageJson',
+        'src',
+        'styles',
+        'viteConfigs',
+    ],
     'testing': [
         'apiClient',
         'config',

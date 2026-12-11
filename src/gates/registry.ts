@@ -110,6 +110,10 @@ export const GATES = {
         styling: 'scss',
     }),
     'secrets': gate(ALL, async () => (await import('./secrets.ts')).checkSecrets),
+    'tailwind-standards': gate(UI, async () => (await import('./tailwind-standards.ts')).checkTailwindStandards, {
+        facts: { frontend: true },
+        styling: 'tailwind',
+    }),
     'testing': gate(VITEST, async () => (await import('./testing.ts')).checkTesting),
     'tsconfigs': gate(ALL, async () => (await import('./tsconfigs.ts')).checkTsconfigs),
     'electron-security': gate(['electron'], async () => (await import('./electron-security.ts')).checkElectronSecurity),

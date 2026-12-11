@@ -855,6 +855,7 @@ its source roots, its services, and exceptions it has approved, each with a stat
 | `refactoring`              | all                      | no deferral markers; no todo.md or Claude Code config committed; its local layout  |
 | `scss-standards`           | all with a UI            | the entry, how the tokens reach components, theme parity, self-hosted fonts        |
 | `secrets`                  | all                      | no keys, tokens, env files or keystores in anything git would commit               |
+| `tailwind-standards`       | all with a UI            | the entry, its wiring, one `@theme`, theme parity, `@apply` in base.css, fonts     |
 | `testing`                  | all but base and library | suite layout, `.only`/`.skip`, coverage ratchet, E2E server-error wiring           |
 | `tsconfigs`                | all                      | compiler flags stay at the standard; one ES year; Vite builds at the browser floor |
 | `electron-security`        | electron                 | `webPreferences`, navigation, permissions, `v-html`, TLS overrides                 |
@@ -1322,10 +1323,33 @@ export default defineConfig({
 });
 ```
 
-It decides which styling gate runs: `scss-standards` only under `'scss'`. A styling gate the
+It decides which styling gate runs: `scss-standards` under `'scss'`, `tailwind-standards` under
+`'tailwind'`. A styling gate the
 project doesn't run is a type error under `gates`, and `larry check` refuses it with the reason. A
 `base` project names a styling only beside its `frontend`, and the other families have none to
 name.
+
+`tailwind-standards` reads the four files a Tailwind styles folder holds: `index.css`, the entry,
+imports Tailwind first and then `tokens.css`, `themes.css` and `base.css`, and nothing else.
+`tokens.css` holds the one `@theme`, which resets Tailwind's palette with `--color-*: initial` and
+names each colour by its role (`--color-accent`, never `--color-indigo` or `--color-accent-500`).
+`themes.css` holds a `:root` block and one `[data-theme]` block per other theme, each setting
+`color-scheme`, and every theme overrides the same colours. `@apply` is for `base.css` alone, and a
+component's styles start with `@reference` to the entry. The entry reaches the build through
+`main.ts` and `@tailwindcss/vite`, or in an Angular app through angular.json `styles` and
+`@tailwindcss/postcss` in `.postcssrc.json`; `viteConfigs` is then `[]`. A `var(--…)` resolves to a
+token or to Tailwind's own default theme, minus what the project reset. Prettier loads
+`prettier-plugin-tailwindcss` last, with `tailwindStylesheet` naming the entry:
+
+```ts
+'tailwind-standards': {
+    styles: 'src/styles',
+    src: 'src',
+    mainScript: 'src/main.ts',
+    viteConfigs: ['vite.config.ts'],
+    html: ['index.html'],
+},
+```
 
 ## Response schemas
 
