@@ -177,6 +177,9 @@ Run each step, then `npm run ci:check` at the end.
   classes fail, and so do `dark:`, a ring on `focus:`, a `max-*` breakpoint and a bracketed value
   where `@theme` has a token. The plugin needs `tailwindcss`, so installing this package now
   installs it too, in every project.
+- `tailwindPrettierConfig(stylesheet)` from `@larrydarko/lint-config/prettier`: the Prettier config
+  with `prettier-plugin-tailwindcss`, which sorts each class list against the project's entry
+  stylesheet, so a token's class sorts among Tailwind's own.
 
 ### Changed
 

@@ -176,6 +176,16 @@ export default knip({ entry: ['src/main.ts'], project: ['src/**/*.{ts,vue}'] });
 Prettier takes no options. To change one value, spread `prettier` from the package root and
 override that key, so the change is visible in the project's own config.
 
+An app styled with Tailwind uses `tailwindPrettierConfig` instead. It adds
+`prettier-plugin-tailwindcss`, which sorts each class list, and points it at the entry stylesheet
+so the classes the project's tokens add sort among Tailwind's own:
+
+```js
+// prettier.config.js
+import { tailwindPrettierConfig } from '@larrydarko/lint-config/prettier';
+export default tailwindPrettierConfig('./src/styles/index.css');
+```
+
 Use `knip()` rather than a plain `knip.json`. knip turns on its ESLint, Prettier and lint-staged
 support only for packages the project lists itself, and a project using this package lists none
 of them. Without the helper, knip reports every config file above as unused. `knip()` turns that
@@ -1350,7 +1360,8 @@ component's styles start with `@reference` to the entry. The entry reaches the b
 `main.ts` and `@tailwindcss/vite`, or in an Angular app through angular.json `styles` and
 `@tailwindcss/postcss` in `.postcssrc.json`; `viteConfigs` is then `[]`. A `var(--…)` resolves to a
 token or to Tailwind's own default theme, minus what the project reset. Prettier loads
-`prettier-plugin-tailwindcss` last, with `tailwindStylesheet` naming the entry:
+`prettier-plugin-tailwindcss` last, with `tailwindStylesheet` naming the entry, which
+`tailwindPrettierConfig` does (see [Config files](#config-files)):
 
 ```ts
 'tailwind-standards': {
