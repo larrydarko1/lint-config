@@ -4,8 +4,8 @@
  * whose options name the project's own files skipped with what it needs.
  */
 import { standardsName } from '../eslint/family.ts';
-import { isAppFamily, type Frontend } from '../eslint/frontend.ts';
-import type { BasePaths, PresetName } from '../eslint/presets.ts';
+import { isAppFamily, type Frontend, type Styling } from '../eslint/frontend.ts';
+import { FULLSTACK_WORKSPACES, type BasePaths, type PresetName } from '../eslint/presets.ts';
 import { SCHEMES, type Versioning } from '../gates/lib/versioning.ts';
 import { gatesFor } from '../gates/registry.ts';
 import { SELF_NAME } from '../toolchain.ts';
@@ -30,6 +30,8 @@ type Scaffold = {
     nodeMajor: number;
     /** The framework an app's frontend is built with, or null for a family that has none. */
     frontend: Frontend | null;
+    /** How an app's frontend is styled, or null for a family that has none. */
+    styling: Styling | null;
     /** The base family only: the paths its eslint.config.js names, since it assumes none. */
     basePaths?: BasePaths;
 };
@@ -64,8 +66,11 @@ const TEMPLATE_FORMAT: Record<Frontend, string> = { vue: 'vue', react: 'tsx', an
 
 /** Every file init writes, keyed by its path from the repository root. */
 export function scaffoldFiles(scaffold: Scaffold): Record<string, string> {
-    const { family, frontend } = scaffold;
+    const { family, frontend, styling } = scaffold;
     const ui = isAppFamily(family);
+    const tailwind = styling === 'tailwind';
+    /** The Tailwind entry, where the standard puts it: the styles folder of the app's source. */
+    const entry = `./${family === 'fullstack' ? `${FULLSTACK_WORKSPACES.frontend}/` : ''}src/styles/index.css`;
     const extension = family === 'vs-extension';
     /** Where the build writes: an extension's bundle goes to `out/`, as the editor's own templates have it. */
     const build = extension ? 'out' : 'dist';
@@ -85,7 +90,13 @@ export function scaffoldFiles(scaffold: Scaffold): Record<string, string> {
             `    standards: ${standardsName(family)}(),`,
             '});',
         ),
-        'prettier.config.js': lines(`export { default } from '${SELF_NAME}/prettier';`),
+        'prettier.config.js': tailwind
+            ? lines(
+                  `import { tailwindPrettierConfig } from '${SELF_NAME}/prettier';`,
+                  '',
+                  `export default tailwindPrettierConfig('${entry}');`,
+              )
+            : lines(`export { default } from '${SELF_NAME}/prettier';`),
         'commitlint.config.js': lines(
             `import { commitlint } from '${SELF_NAME}/commitlint';`,
             '',
@@ -102,7 +113,7 @@ export function scaffoldFiles(scaffold: Scaffold): Record<string, string> {
                   '.stylelintrc.mjs': lines(
                       `import { stylelint } from '${SELF_NAME}/stylelint';`,
                       '',
-                      'export default stylelint();',
+                      `export default stylelint(${tailwind ? "{ styling: 'tailwind' }" : ''});`,
                   ),
               }
             : {}),
@@ -137,9 +148,9 @@ export function scaffoldFiles(scaffold: Scaffold): Record<string, string> {
     };
 }
 
-/** The required gates init skips for `family`, each with what it needs. */
-export function unconfiguredGates(family: PresetName): [string, string][] {
-    return gatesFor(family).flatMap((name) => {
+/** The required gates init skips for `family` styled with `styling`, each with what it needs. */
+export function unconfiguredGates(family: PresetName, styling: Styling | null): [string, string][] {
+    return gatesFor(family, styling).flatMap((name) => {
         const needs = NEEDS[name];
         return needs === undefined ? [] : [[name, needs] as [string, string]];
     });
@@ -163,7 +174,7 @@ function changelogIntro(versioning: Versioning): string[] {
 }
 
 function larryConfig(scaffold: Scaffold): string {
-    const { family, frontend, distribution, scan, sources } = scaffold;
+    const { family, frontend, styling, distribution, scan, sources } = scaffold;
     const ceilings = `{ ${['typescript', ...templateFormats(frontend)].map((format) => `${format}: 2`).join(', ')} }`;
     const configured: [string, string][] = [
         ['code-style', `{ scan: ${list(scan)} }`],
@@ -175,7 +186,7 @@ function larryConfig(scaffold: Scaffold): string {
         ['duplication', `{ scan: ${list(sources)}, ceilings: ${ceilings} }`],
         ['licenses', `{ distribution: '${distribution}' }`],
     ];
-    const skipped = unconfiguredGates(family);
+    const skipped = unconfiguredGates(family, styling);
     return lines(
         "// The gates `larry check` runs, and each one's options. The editor lists every option a gate takes.",
         `import { defineConfig } from '${SELF_NAME}/config';`,
@@ -187,6 +198,7 @@ function larryConfig(scaffold: Scaffold): string {
             ? [`    versioning: '${scaffold.versioning}',`, `    nodeMajor: ${scaffold.nodeMajor},`]
             : []),
         ...(frontend !== null && frontend !== 'vue' ? [`    frontend: '${frontend}',`] : []),
+        ...(styling === 'tailwind' ? ["    styling: 'tailwind',"] : []),
         '    gates: {',
         ...configured.map(([name, options]) => `        '${name}': ${options},`),
         ...(skipped.length > 0

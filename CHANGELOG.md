@@ -180,6 +180,9 @@ Run each step, then `npm run ci:check` at the end.
   where `@theme` has a token. The plugin needs `tailwindcss`, so installing this package now
   installs it too, in every project. While `tailwind-standards` is skipped, the class rules are
   off, since they read the entry its `styles` names.
+- `larry init` writes `styling: 'tailwind'` for an app that depends on `tailwindcss`, skips
+  `tailwind-standards` rather than `scss-standards`, and writes the Tailwind Prettier and
+  Stylelint configs.
 - `tailwindPrettierConfig(stylesheet)` from `@larrydarko/lint-config/prettier`: the Prettier config
   with `prettier-plugin-tailwindcss`, which sorts each class list against the project's entry
   stylesheet, so a token's class sorts among Tailwind's own.

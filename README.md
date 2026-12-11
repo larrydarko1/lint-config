@@ -1347,7 +1347,8 @@ export default defineConfig({
 ```
 
 It decides which styling gate runs: `scss-standards` under `'scss'`, `tailwind-standards` under
-`'tailwind'`. A styling gate the
+`'tailwind'`. `larry init` writes `styling: 'tailwind'` when the app depends on `tailwindcss`, with
+`tailwindPrettierConfig` in `prettier.config.js` and `styling: 'tailwind'` in `.stylelintrc.mjs`. A styling gate the
 project doesn't run is a type error under `gates`, and `larry check` refuses it with the reason. A
 `base` project names a styling only beside its `frontend`, and the other families have none to
 name.
