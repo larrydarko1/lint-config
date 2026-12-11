@@ -249,7 +249,7 @@ export async function inspectTailwindStandards({
             fail(
                 rel,
                 `has styles that do not start with \`@reference\` to \`${entry}\``,
-                "A component's styles compile on their own. Without the reference they cannot see the tokens or the theme, and the first `theme()` or variant in them breaks the build.",
+                "A component's styles compile on their own. Without the reference they cannot see the tokens or the theme, and the first `@apply` or `@variant` in them breaks the build.",
             );
         }
     }
