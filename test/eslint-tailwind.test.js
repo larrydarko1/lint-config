@@ -144,6 +144,17 @@ test('an SCSS app gets no Tailwind rule', async () => {
     assert.ok(!Object.keys(rules).some((rule) => rule.startsWith('better-tailwindcss/')));
 });
 
+test('a skipped tailwind-standards gate turns the class rules off, as larry init writes it', async () => {
+    const root = project({
+        'larry.config.ts': CONFIG.replace(
+            "{ styles: 'src/styles', src: 'src', mainScript: 'src/main.ts', viteConfigs: [] }",
+            "{ skip: 'Not set up yet.' }",
+        ),
+    });
+    const { rules } = await resolve(root, 'src/components/Card.vue');
+    assert.ok(!Object.keys(rules).some((rule) => rule.startsWith('better-tailwindcss/')));
+});
+
 test('a Tailwind config ESLint cannot act on fails, saying what to write', () => {
     const noGate = project({
         'larry.config.ts': "export default defineConfig({ family: 'spa', styling: 'tailwind' });\n",

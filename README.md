@@ -1355,7 +1355,8 @@ name.
 Under `'tailwind'`, `larry()` reads every class list with
 [eslint-plugin-better-tailwindcss](https://github.com/schoero/eslint-plugin-better-tailwindcss),
 against the entry in the `tailwind-standards` gate's `styles`, so `styles` must be written there as
-a string. The project's tokens are the classes that exist, and the palette `@theme` reset is not:
+a string. While the gate is skipped, as `larry init` writes it, the class rules are off too: they
+read the same entry, and the skip is what `larry check` lists as left to set up. The project's tokens are the classes that exist, and the palette `@theme` reset is not:
 `bg-blue-500` is an unknown class. A class built from pieces, two that set the same property, a
 repeat and a deprecated or non-canonical spelling fail too. So does what the Tailwind standard
 refuses: a `dark:` variant, a ring on `focus:` (fixed to `focus-visible:`), a `max-*` or bracketed

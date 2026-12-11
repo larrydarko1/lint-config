@@ -165,7 +165,10 @@ export function larry(options: LarryOptions): Linter.Config[] {
 
         // ── The framework's own plugins ──────────────────────────────────────
         ...frameworkPlugins(frontend, useVue, paths.browser),
-        ...(styling === 'tailwind' ? tailwindBlocks(rootDir, stated?.tailwindStyles, classFiles) : []),
+        // A skipped gate has named no styles folder yet, and the class rules read the same entry.
+        ...(styling === 'tailwind' && (stated?.tailwindStyles !== undefined || stated?.tailwindSkipped !== true)
+            ? tailwindBlocks(rootDir, stated?.tailwindStyles, classFiles)
+            : []),
 
         // ── Which globals exist where ────────────────────────────────────────
         // ESLint refuses an empty `files`: an API has no browser code, and a base project may have no Node code.

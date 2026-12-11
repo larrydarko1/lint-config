@@ -178,7 +178,8 @@ Run each step, then `npm run ci:check` at the end.
   with eslint-plugin-better-tailwindcss: unknown, built, conflicting, repeated and deprecated
   classes fail, and so do `dark:`, a ring on `focus:`, a `max-*` breakpoint and a bracketed value
   where `@theme` has a token. The plugin needs `tailwindcss`, so installing this package now
-  installs it too, in every project.
+  installs it too, in every project. While `tailwind-standards` is skipped, the class rules are
+  off, since they read the entry its `styles` names.
 - `tailwindPrettierConfig(stylesheet)` from `@larrydarko/lint-config/prettier`: the Prettier config
   with `prettier-plugin-tailwindcss`, which sorts each class list against the project's entry
   stylesheet, so a token's class sorts among Tailwind's own.

@@ -67,7 +67,7 @@ const RULES: Linter.RulesRecord = {
 export function tailwindBlocks(rootDir: string, styles: string | undefined, files: string[]): Linter.Config[] {
     if (styles === undefined) {
         throw new Error(
-            "styling: 'tailwind' checks every class against the project's entry stylesheet, found from the tailwind-standards gate's `styles`. Write it there as a string: `'tailwind-standards': { styles: 'src/styles', … }`.",
+            "styling: 'tailwind' checks every class against the project's entry stylesheet, found from the tailwind-standards gate's `styles`. Write it there as a string: `'tailwind-standards': { styles: 'src/styles', … }`, or skip the gate until the folder exists.",
         );
     }
     const entryPoint = `${styles}/index.css`;

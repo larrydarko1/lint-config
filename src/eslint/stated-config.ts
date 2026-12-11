@@ -19,6 +19,8 @@ type StatedConfig = {
     styling: unknown;
     /** The styles folder the `tailwind-standards` gate is given, when the file writes it out. */
     tailwindStyles: string | undefined;
+    /** Whether the file skips `tailwind-standards`, as `larry init` writes it until the folder is named. */
+    tailwindSkipped: boolean;
 };
 
 /**
@@ -46,7 +48,13 @@ export function readStatedConfig(rootDir: string, preset: string): StatedConfig 
             `larry({ preset: '${preset}' }) lints as one family, and ${file} runs the gates of another, ${JSON.stringify(family)}. Name the same family in both.`,
         );
     }
-    return { file, frontend, styling, tailwindStyles: nestedString(config, ['gates', 'tailwind-standards', 'styles']) };
+    return {
+        file,
+        frontend,
+        styling,
+        tailwindStyles: nestedString(config, ['gates', 'tailwind-standards', 'styles']),
+        tailwindSkipped: nestedString(config, ['gates', 'tailwind-standards', 'skip']) !== undefined,
+    };
 }
 
 /** The object literal the file default-exports, through `defineConfig(…)`, `satisfies`, `as` and a `const` in the same file. */
