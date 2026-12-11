@@ -18,6 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import type { Styling } from '../eslint/frontend.ts';
 import { HEADER_RULE, owedHeader, RUST_HEADER_RULE, type HeaderRule, weakenedRule } from './lib/file-headers.ts';
 import { walkFiles } from './lib/files.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
@@ -44,6 +45,8 @@ export type CodeStyleOptions = {
      * whose comments say why a property has the value it has, which no markup can.
      */
     styleExplanations?: boolean;
+    /** How the frontend is styled, which decides what a style block and a stylesheet are. */
+    styling: Styling | null;
 };
 
 type CaseStyle = 'kebab' | 'camel' | 'pascal';
@@ -105,18 +108,21 @@ export function inspectCodeStyle(input: CodeStyleInput): CodeStyleInspection {
         aliasedRoots = [],
         globalStyles = [],
         styleExplanations = false,
+        styling,
     } = input;
+    const tailwind = styling === 'tailwind';
 
     const { problems, fail } = collectFailures();
     const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8');
 
     const all = walkFiles(root, scan, {
-        match: /\.(ts|tsx|vue|scss|rs)$/,
+        match: /\.(ts|tsx|vue|scss|css|rs)$/,
         exclude: (rel): boolean => isSpec(rel) || isCargoOutput(rel),
     });
     const ts = all.filter((rel) => /\.tsx?$/.test(rel) && !isDeclaration(rel));
     const vue = all.filter((rel) => rel.endsWith('.vue'));
-    const scss = all.filter((rel) => rel.endsWith('.scss'));
+    // A Tailwind app's stylesheets are plain CSS; tailwind-standards refuses an .scss file there.
+    const sheets = all.filter((rel) => rel.endsWith(tailwind ? '.css' : '.scss'));
     const rust = all.filter((rel) => rel.endsWith('.rs'));
 
     // ── 1. Filename casing ──────────────────────────────────────────────────
@@ -250,11 +256,13 @@ export function inspectCodeStyle(input: CodeStyleInput): CodeStyleInspection {
 
         const style = /<style\b([^>]*)>/.exec(source)?.[1];
         if (style !== undefined && !globalStyles.includes(rel)) {
-            if (!(style.includes('scoped') && style.includes('lang="scss"'))) {
+            // Under Tailwind the block is plain CSS, and tailwind-standards owns its `lang`.
+            if (!(style.includes('scoped') && (tailwind || style.includes('lang="scss"')))) {
+                const wanted = tailwind ? '<style scoped>' : '<style scoped lang="scss">';
                 fail(
                     rel,
-                    `<style${style}> is not \`<style scoped lang="scss">\``,
-                    'Component styles are scoped SCSS. Anything that has to cross the SFC boundary is a real global class in styles/, never an unscoped block here — and an app root that genuinely owns the global sheet belongs in `globalStyles`, named.',
+                    `<style${style}> is not \`${wanted}\``,
+                    `Component styles are scoped ${tailwind ? 'CSS' : 'SCSS'}. Anything that has to cross the SFC boundary is a real global class in styles/, never an unscoped block here — and an app root that genuinely owns the global sheet belongs in \`globalStyles\`, named.`,
                 );
             }
         }
@@ -287,9 +295,9 @@ export function inspectCodeStyle(input: CodeStyleInput): CodeStyleInspection {
     }
 
     // ── 9. Comment format in style blocks and stylesheets ───────────────────
-    for (const rel of [...vue, ...scss].sort()) {
+    for (const rel of [...vue, ...sheets].sort()) {
         const source = read(rel);
-        const globalSheet = rel.endsWith('.scss');
+        const globalSheet = !rel.endsWith('.vue');
         const blocks = globalSheet
             ? [{ text: source.replace(/^\/\*[\s\S]*?\*\//, ''), offset: 0 }]
             : [...source.matchAll(/<style[\s\S]*?<\/style>/g)].map((m) => ({ text: m[0], offset: m.index }));

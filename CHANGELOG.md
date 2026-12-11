@@ -183,6 +183,8 @@ Run each step, then `npm run ci:check` at the end.
 - `stylelint({ styling: 'tailwind' })` lints the plain CSS of an app styled with Tailwind: Tailwind
   v4's at-rules and functions are known, a v3 `@tailwind` directive and the deprecated `theme()`
   fail, and the SCSS-only options are a type error beside it.
+- Under `styling: 'tailwind'`, `code-style` asks a Vue component for `<style scoped>` rather than
+  `<style scoped lang="scss">`, and checks the comments in the app's `.css` stylesheets.
 
 ### Changed
 

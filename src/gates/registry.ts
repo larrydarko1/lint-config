@@ -89,7 +89,9 @@ export const GATES = {
     'changelog': gate(ALL, async () => (await import('./changelog.ts')).checkChangelog, {
         facts: { versioning: true },
     }),
-    'code-style': gate(ALL, async () => (await import('./code-style.ts')).checkCodeStyle),
+    'code-style': gate(ALL, async () => (await import('./code-style.ts')).checkCodeStyle, {
+        facts: { styling: true },
+    }),
     'contrast': gate(UI, async () => (await import('./contrast.ts')).checkContrast),
     'dead-code': gate(ALL, async () => (await import('./dead-code.ts')).checkDeadCode),
     'declaration-order': gate(ALL, async () => (await import('./declaration-order.ts')).checkDeclarationOrder),

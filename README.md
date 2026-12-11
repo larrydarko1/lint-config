@@ -1008,6 +1008,10 @@ once published: a `.ts` file Node refuses to strip under `node_modules`, a file 
 `files` left out, a `bin` with no `#!` line, or a declaration that can't resolve. With `skipLibCheck`
 on, as a project runs, that last one quietly becomes `any`.
 
+**Styles.** A Vue component's styles are `<style scoped lang="scss">`, or `<style scoped>` under
+`styling: 'tailwind'`, where `tailwind-standards` refuses any other `lang`. The comment rules that
+cover an SCSS app's `.scss` stylesheets cover a Tailwind app's `.css` ones.
+
 **Headers.** Each of `code-style`'s `headers` rules matches files by their repo-relative path and says
 what their opening comment must be: `jsdoc` (a `/** */` block), `comment` (any comment), `none` (no
 header, for components), `rustdoc` (a `//!` block), or `owns`. The first rule that matches a file wins, so
