@@ -9,6 +9,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { CONFIG_FILES } from '../config.ts';
+import { databaseOf } from '../eslint/database.ts';
 import { frameworkOf, stylingOf } from '../eslint/frontend.ts';
 import { FAMILIES, isFamily, type PresetName } from '../eslint/presets.ts';
 import { isRecord } from '../gates/lib/json.ts';
@@ -58,14 +59,14 @@ export const isGate = (name: string): name is GateName => Object.hasOwn(GATES, n
 /**
  * @param config What the config file default-exports.
  * @param file The file's name, for the messages.
- * @returns The family, its release scheme, Node major, frontend and styling, and each gate's options or reason for skipping it.
+ * @returns The family, its release scheme, Node major, frontend, styling and database, and each gate's options or reason for skipping it.
  * @throws When anything is wrong, listing every problem rather than the first.
  */
 function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file'> {
     if (!isRecord(config)) {
         throw new Error(`${file} must default-export the config: \`export default defineConfig({ family, gates })\`.`);
     }
-    const { family, gates = {}, versioning, nodeMajor, frontend, styling } = config;
+    const { family, gates = {}, versioning, nodeMajor, frontend, styling, database } = config;
     if (!isFamily(family)) {
         throw new Error(`${file}: family is ${JSON.stringify(family)}, not one of ${FAMILIES.join(', ')}.`);
     }
@@ -96,7 +97,13 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
     if ('problem' in stated) problems.push(stated.problem);
     const styled = 'problem' in stated ? { styling: null } : stylingOf(family, stated.frontend, styling);
     if ('problem' in styled) problems.push(styled.problem);
-    const runs: readonly string[] = gatesFor(family, 'problem' in styled ? null : styled.styling);
+    const stored = databaseOf(family, database);
+    if ('problem' in stored) problems.push(stored.problem);
+    const runs: readonly string[] = gatesFor(
+        family,
+        'problem' in styled ? null : styled.styling,
+        'problem' in stored ? null : stored.database,
+    );
     const options = new Map<GateName, Record<string, unknown>>();
     const skipped = new Map<GateName, string>();
 
@@ -104,12 +111,7 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
         if (!isGate(name)) {
             problems.push(`"${name}" is not a gate. ${family} projects run: ${runs.join(', ')}.`);
         } else if (!runs.includes(name)) {
-            const only = GATES[name].styling;
-            problems.push(
-                only !== undefined && (gatesFor(family, only) as readonly string[]).includes(name)
-                    ? `"${name}" is for a frontend styled with ${only}, and this one is styled with ${'problem' in styled ? 'something else' : styled.styling}, so its options would never be read.`
-                    : `"${name}" is not a gate ${family} projects run, so its options would never be read.`,
-            );
+            problems.push(notRunProblem(name, family, styled, stored));
         } else if (!isRecord(value)) {
             problems.push(`"${name}" must be the gate's options, or { skip: 'why this project does not run it' }.`);
         } else if (typeof value['skip'] !== 'string') {
@@ -137,7 +139,8 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
         !isVersioning(scheme) ||
         typeof major !== 'number' ||
         'problem' in stated ||
-        'problem' in styled
+        'problem' in styled ||
+        'problem' in stored
     ) {
         throw new Error(`${file}:\n${problems.map((p) => `  • ${p}`).join('\n')}`);
     }
@@ -147,7 +150,29 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
         nodeMajor: major,
         frontend: stated.frontend,
         styling: styled.styling,
+        database: stored.database,
         options,
         skipped,
     };
+}
+
+/** Why a gate the family has is not one this project runs: its styling or database, or the family itself. */
+function notRunProblem(
+    name: GateName,
+    family: PresetName,
+    styled: Pick<ProjectFacts, 'styling'> | { problem: string },
+    stored: Pick<ProjectFacts, 'database'> | { problem: string },
+): string {
+    const forStyling = GATES[name].styling;
+    const forDatabase = GATES[name].database;
+    const runIn = (styling: ProjectFacts['styling'], database: ProjectFacts['database']): boolean =>
+        (gatesFor(family, styling, database) as readonly string[]).includes(name);
+    if (forStyling !== undefined && runIn(forStyling, 'problem' in stored ? null : stored.database)) {
+        return `"${name}" is for a frontend styled with ${forStyling}, and this one is styled with ${'problem' in styled ? 'something else' : styled.styling}, so its options would never be read.`;
+    }
+    if (forDatabase !== undefined && runIn('problem' in styled ? null : styled.styling, forDatabase)) {
+        const current = 'problem' in stored ? 'something else' : (stored.database ?? 'none');
+        return `"${name}" is for a backend that stores its data in ${forDatabase}, and this one's database is ${current}, so its options would never be read.`;
+    }
+    return `"${name}" is not a gate ${family} projects run, so its options would never be read.`;
 }

@@ -2,13 +2,15 @@
  * The API family: one Express service in one package, with its clients in other
  * repositories. Its rules are the shared ones in ../rules and the service's areas in
  * ./areas.ts, given this layout's folders; the full-stack family gives the same areas
- * its api workspace. MongoDB, Redis and a socket gateway are assumed, and each can be
- * switched off for an API without it.
+ * its api workspace. Redis and a socket gateway are assumed, and each can be switched off
+ * for an API without it. The database is larry.config.ts's `database`: MongoDB unless it
+ * says otherwise.
  *
  * `no-restricted-syntax` and `no-restricted-imports` are last-match-wins, so a project
  * that adds a selector to an area names that area's whole list again in its own block.
  * The selectors are re-exported individually below for that.
  */
+import type { Database } from '../database.ts';
 import { familyStandards, type FamilyStandards } from '../family.ts';
 import { PRESETS, resolveLayout, type ApiLayout } from '../presets.ts';
 import { envStandards } from '../rules/env.ts';
@@ -41,12 +43,6 @@ export type ApiStandardsOptions = {
     /** See rules/refactoring.ts — `markerFiles`. */
     refactoring?: RefactoringOptions;
     /**
-     * MongoDB through the native driver: no ODM, typed collections, one client in
-     * `src/lib/db.ts`, indexes in the manifest, forward-only migrations in `db/migrations/`.
-     * Defaults to true; pass `false` for an API with no database.
-     */
-    mongo?: boolean;
-    /**
      * Redis behind the API, as the one cache and the rate limiter's token bucket, so
      * in-process caches and fixed-window limiters are banned. Defaults to true; pass
      * `false` for a single-instance API with no Redis, where both are allowed.
@@ -77,20 +73,26 @@ export const dbApiWorkerSelectors = defaultMongo.application;
 export const dbDbTsSelectors = defaultMongo.dbModule;
 
 export function apiStandards(options: ApiStandardsOptions = {}): FamilyStandards<'api'> {
-    const { logging = {}, refactoring, mongo = true, redis = true, ws = true } = options;
+    if (Object.hasOwn(options, 'mongo')) {
+        throw new Error(
+            "apiStandards({ mongo }) moved to larry.config.ts, where `larry check` reads it too: `database: 'none'` for an API with no database, nothing for MongoDB.",
+        );
+    }
+    const { logging = {}, refactoring, redis = true, ws = true } = options;
     const { consoleAllowed = [] } = logging;
-    const roles: (keyof ApiLayout)[] = [
+    const roles = (database: Database | null): (keyof ApiLayout)[] => [
         'src',
         'routes',
         'config',
         'errorHandler',
-        ...(mongo ? (['dbModule'] as const) : []),
+        ...(database === 'mongo' ? (['dbModule'] as const) : []),
         ...(ws ? (['gateway'] as const) : []),
     ];
 
-    return familyStandards('api', roles, (layout) => {
+    return familyStandards('api', roles, (layout, { database }) => {
         /** The service's own code: what ships. */
         const source = [`${layout.src}/**/*.ts`];
+        const mongo = database === 'mongo';
 
         return [
             ...securityStandards({ code: source, vue: [], templates: [], browser: [], tests: TESTS }),

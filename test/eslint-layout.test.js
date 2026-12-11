@@ -198,9 +198,9 @@ test('GUARD: a role the switches turn off is not read', (t) => {
     writeFileSync(path.join(root, 'src/lib/config.ts'), '');
     writeFileSync(path.join(root, 'src/middleware/error-handler.ts'), '');
     assert.throws(() => larry({ preset: 'api', rootDir: root, standards: apiStandards() }), /'dbModule'.*'gateway'/s);
-    assert.doesNotThrow(() =>
-        larry({ preset: 'api', rootDir: root, standards: apiStandards({ mongo: false, ws: false }) }),
-    );
+    // An API with no database has no client module to read.
+    writeFileSync(path.join(root, 'larry.config.ts'), "export default { family: 'api', database: 'none' };\n");
+    assert.doesNotThrow(() => larry({ preset: 'api', rootDir: root, standards: apiStandards({ ws: false }) }));
 });
 
 test('GUARD: a role the project names must exist, read or not', (t) => {

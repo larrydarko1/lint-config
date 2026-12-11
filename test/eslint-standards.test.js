@@ -491,19 +491,18 @@ test('a layering ban lets `import type` through, and a module ban does not', asy
 });
 
 test('the API switches drop only their own rules', async () => {
-    const plain = apiConfig({ mongo: false, redis: false, ws: false });
+    const plain = apiConfig({ redis: false, ws: false });
     const routes = await restrictionsOf(plain, 'src/routes/users.ts');
-    assert.ok(!routes.selectors.includes("NewExpression[callee.name='MongoClient']"), 'mongo: false');
-    assert.ok(!routes.imports.includes('mongoose'), 'mongo: false');
     assert.ok(!routes.imports.includes('lru-cache') && !routes.imports.includes('express-rate-limit'), 'redis: false');
     assert.ok(
-        routes.imports.includes('compression') && routes.imports.includes('bcrypt'),
-        'the proxy and crypto bans stay',
+        routes.imports.includes('compression') &&
+            routes.imports.includes('bcrypt') &&
+            routes.imports.includes('mongoose'),
+        'the proxy, crypto and database bans stay',
     );
     assert.ok(routes.selectors.includes(api.apiSourceSelectors[0].selector), 'the HTTP rules stay');
     const gateway = await restrictionsOf(plain, 'src/gateway/socket.ts');
     assert.ok(!gateway.selectors.includes(api.wsGatewaySelectors[0].selector), 'ws: false');
-    assert.deepEqual((await restrictionsOf(plain, 'db/migrations/001-init.js')).selectors, [], 'mongo: false');
 });
 
 test('the API is all Node: no browser globals, no Vue, and its tests are named like its code', async () => {

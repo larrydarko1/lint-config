@@ -341,13 +341,15 @@ project that adds a selector to one area names that area's whole list again, fro
 module exports. Messages point at this layout's files: the index manifest is `src/db/indexes.ts`
 and the document types are in `src/db/collections.ts`.
 
-MongoDB, Redis and a socket gateway are assumed. Each is a switch that defaults to on:
+Redis and a socket gateway are assumed. Each is a switch that defaults to on:
 
 | Option  | Off means                                                                           |
 | ------- | ----------------------------------------------------------------------------------- |
-| `mongo` | no ODM ban, collection typing, client singleton or migration rules                  |
 | `redis` | in-process caches and fixed-window limiters are allowed; `compression` stays banned |
 | `ws`    | no `src/gateway/` rules                                                             |
+
+The database is larry.config.ts's `database` (see [Database](#database)): MongoDB unless it says
+`'none'`, which drops the ODM ban, collection typing, client singleton and migration rules.
 
 ```js
 // eslint.config.js
@@ -664,7 +666,7 @@ export default larry({
 standards read must exist, and so must any role the project names; otherwise the config fails and
 says which `layout` key to set, instead of the family's rules quietly matching no file. The
 standards read only what they use: `locales` only while i18n is on and `i18n.localeFiles` does not
-name the files itself, the API's `dbModule` only with `mongo` and its `gateway` only with `ws`.
+name the files itself, the API's `dbModule` only with a database and its `gateway` only with `ws`.
 Without the family's standards, only the roles the project names are checked. A role the family does
 not have, such as `main` in an SPA, is an error too. `resolveLayout(preset, layout)` returns the
 resolved roles, for the project's own blocks in `overrides`.
@@ -1390,6 +1392,28 @@ token or to Tailwind's own default theme, minus what the project reset. Prettier
     html: ['index.html'],
 },
 ```
+
+### Database
+
+**A backend names what it stores its data in**, here and nowhere else: ESLint's `larry()` reads it
+from this file too, so write it as a string. MongoDB is the default, so a Mongo backend leaves the
+line out, and one with no database says `'none'`:
+
+```ts
+export default defineConfig({
+    family: 'api',
+    database: 'none',
+    gates: {/* … */},
+});
+```
+
+The families with an Express backend take it: `api` and `fullstack`. On any other family it is a
+type error in the editor, and `larry check` refuses it, as it refuses a database other than
+`'mongo'` or `'none'`. It decides whether `db-drift` runs: under `'none'` the gate is a type error
+under `gates`, and `larry check` refuses it with the reason. ESLint drops the Mongo rules (the ODM
+ban, typed collections, one client in `src/lib/db.ts`, indexes in the manifest, forward-only
+migrations) from the api, its services and `db/migrations/`, and no longer needs the api's
+`dbModule` to exist.
 
 ## Response schemas
 

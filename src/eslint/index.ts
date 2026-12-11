@@ -10,6 +10,7 @@ import prettier from 'eslint-config-prettier';
 import globals from 'globals';
 import ts from 'typescript-eslint';
 
+import { resolveDatabase } from './database.ts';
 import { buildStandards, standardsName, type AnyFamilyStandards } from './family.ts';
 import { angularTemplates, frameworkPlugins } from './framework-plugins.ts';
 import { resolveFrontend, resolveStyling } from './frontend.ts';
@@ -126,6 +127,7 @@ export function larry(options: LarryOptions): Linter.Config[] {
     const stated = readStatedConfig(rootDir, preset);
     const { frontend, vue: useVue } = resolveFrontend(preset, stated, options.vue);
     const styling = resolveStyling(preset, frontend, stated);
+    const database = resolveDatabase(preset, stated);
     // An Angular app's classes are in its templates as well as its code.
     const classFiles = frontend === 'angular' ? [...paths.browser, ...angularTemplates(paths.browser)] : paths.browser;
 
@@ -135,13 +137,17 @@ export function larry(options: LarryOptions): Linter.Config[] {
         assertPathsExist(rootDir, paths, BASE_REQUIRED);
     } else {
         assertLayoutExists(rootDir, preset, resolveLayout(preset, layout), {
-            read: typeof standards === 'function' ? standards.roles : [],
+            read: typeof standards === 'function' ? standards.roles(database) : [],
             named: Object.keys(layout),
         });
     }
 
     // Only an app family's standards read the framework, and an app family always has one.
-    const standardBlocks = buildStandards(standards, { workspaces, layout, paths, frontend: frontend ?? 'vue' });
+    const standardBlocks = buildStandards(
+        standards,
+        { workspaces, layout, paths },
+        { framework: frontend ?? 'vue', database },
+    );
 
     // Type-aware presets only reach files a tsconfig covers — locale JSON and config files are not.
     const typedOnly = (blocks: Linter.Config[]): Linter.Config[] =>

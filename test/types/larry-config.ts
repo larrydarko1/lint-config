@@ -176,3 +176,46 @@ defineConfig({ family: 'spa', styling: 'css-modules', gates: { ...APP_REQUIRED, 
 
 // @ts-expect-error -- a library has no frontend to style.
 defineConfig({ family: 'library', styling: 'scss', gates: REQUIRED });
+
+/** The gates an API runs that have a required option, whatever it stores data in. */
+const API_REQUIRED = {
+    ...REQUIRED,
+    'testing': { skip: 'invented for the type test' },
+    'api-standards': { skip: 'invented for the type test' },
+    'env-drift': { skip: 'invented for the type test' },
+    'security-drift': { skip: 'invented for the type test' },
+    'ws-standards': { skip: 'invented for the type test' },
+};
+
+// A backend stores its data in MongoDB unless it says otherwise, and then runs the database gate.
+defineConfig({ family: 'api', gates: { ...API_REQUIRED, 'db-drift': { skip: 'invented for the type test' } } });
+defineConfig({
+    family: 'fullstack',
+    database: 'mongo',
+    gates: {
+        ...APP_REQUIRED,
+        ...API_REQUIRED,
+        'scss-standards': { skip: 'invented for the type test' },
+        'db-drift': { skip: 'invented for the type test' },
+    },
+});
+// @ts-expect-error -- the database gate has required options, so it is configured or skipped.
+defineConfig({ family: 'api', gates: API_REQUIRED });
+
+// One with no database runs no database gate.
+defineConfig({ family: 'api', database: 'none', gates: API_REQUIRED });
+defineConfig({
+    family: 'api',
+    database: 'none',
+    gates: {
+        ...API_REQUIRED,
+        // @ts-expect-error -- there is no database to drift.
+        'db-drift': { skip: 'invented for the type test' },
+    },
+});
+
+// @ts-expect-error -- not a database larry knows.
+defineConfig({ family: 'api', database: 'sqlite', gates: API_REQUIRED });
+
+// @ts-expect-error -- an SPA has no backend to store data.
+defineConfig({ family: 'spa', database: 'none', gates: APP_REQUIRED });

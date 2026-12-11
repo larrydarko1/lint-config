@@ -86,11 +86,12 @@ export function fullstackStandards(options: FullstackStandardsOptions = {}): Ful
     const { security, logging = {}, html, refactoring, i18n } = options;
     const { consoleAllowed = [] } = logging;
 
-    return familyStandards('fullstack', [], (layout, framework) => {
+    return familyStandards('fullstack', [], (layout, { framework, database }) => {
         const { vue, frontend, source, workspaces } = layout;
         const sharedCode = workspaces.shared.map((dir) => `${dir}/**/*.ts`);
         const api = apiWorkspaceLayout(layout);
         const templates = framework === 'angular' ? angularTemplates(frontend) : [];
+        const mongo = database === 'mongo';
 
         return [
             ...securityStandards(
@@ -143,10 +144,10 @@ export function fullstackStandards(options: FullstackStandardsOptions = {}): Ful
             ...testingStandards(['**/__tests__/**/*.{ts,tsx}', '**/*.test.{ts,tsx}', 'e2e/**/*.spec.ts']),
 
             ...frontendAreas(`${workspaces.frontend}/src`, apiClientRules(layout)),
-            ...apiAreas(api, { mongo: true, redis: true, ws: true, namedShapes: sharedShapes(layout) }),
-            ...workspaces.services.flatMap((dir) => serviceAreas(dir, api)),
+            ...apiAreas(api, { mongo, redis: true, ws: true, namedShapes: sharedShapes(layout) }),
+            ...workspaces.services.flatMap((dir) => serviceAreas(dir, api, { mongo })),
             ...workspaces.shared.flatMap(sharedAreas),
-            ...nodeRepoAreas(api, { mongo: true }),
+            ...nodeRepoAreas(api, { mongo }),
             ...(consoleAllowed.length > 0 ? [{ files: consoleAllowed, rules: { 'no-console': 'off' } }] : []),
         ];
     });

@@ -1,6 +1,6 @@
 /**
  * What larry.config.ts says about the project, for `larry()`: the one place a project names
- * its framework and styling, and the family its preset must match. ESLint builds its config
+ * its framework, styling and database, and the family its preset must match. ESLint builds its config
  * synchronously, and a TypeScript file can only be imported asynchronously, so the file is
  * parsed rather than run, and the values `larry()` reads must be written as literals, as
  * `larry init` writes them.
@@ -12,11 +12,12 @@ import ts from 'typescript';
 
 import { CONFIG_FILES } from '../config.ts';
 
-/** The framework and styling as the file states them: `undefined` when it leaves one out. */
+/** The framework, styling and database as the file states them: `undefined` when it leaves one out. */
 type StatedConfig = {
     file: string;
     frontend: unknown;
     styling: unknown;
+    database: unknown;
     /** The styles folder the `tailwind-standards` gate is given, when the file writes it out. */
     tailwindStyles: string | undefined;
     /** Whether the file skips `tailwind-standards`, as `larry init` writes it until the folder is named. */
@@ -37,11 +38,12 @@ export function readStatedConfig(rootDir: string, preset: string): StatedConfig 
     const config = configObject(source);
     if (config === null) {
         throw new Error(
-            `${file} must default-export defineConfig({ … }) with the object written inside, so ESLint can read its \`family\`, \`frontend\` and \`styling\` without running it.`,
+            `${file} must default-export defineConfig({ … }) with the object written inside, so ESLint can read its \`family\`, \`frontend\`, \`styling\` and \`database\` without running it.`,
         );
     }
     const frontend = statedValue(config, 'frontend', file);
     const styling = statedValue(config, 'styling', file);
+    const database = statedValue(config, 'database', file);
     const family = statedValue(config, 'family', file);
     if (family !== undefined && family !== preset) {
         throw new Error(
@@ -52,6 +54,7 @@ export function readStatedConfig(rootDir: string, preset: string): StatedConfig 
         file,
         frontend,
         styling,
+        database,
         tailwindStyles: nestedString(config, ['gates', 'tailwind-standards', 'styles']),
         tailwindSkipped: nestedString(config, ['gates', 'tailwind-standards', 'skip']) !== undefined,
     };

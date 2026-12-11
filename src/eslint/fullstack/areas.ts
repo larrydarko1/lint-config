@@ -45,17 +45,19 @@ export const sharedShapes = (layout: FullstackLayout): string => {
  * A Node process outside the request cycle: it makes outbound calls but serves no HTTP,
  * and its one database client is in its own `src/lib/db.ts`, as the api's is. Only the
  * api applies the index manifest, so `createIndex` stays banned there.
+ * @param options.mongo Whether the project stores its data in MongoDB, whose rules then apply.
  */
 export const serviceAreas = (
     dir: string,
     messagePaths: Pick<ApiLayout, 'indexManifest' | 'documentTypes'>,
+    options: { mongo: boolean },
 ): object[] => {
     const source = [`${dir}/src/**/*.ts`];
     const lib = `${dir}/src/lib`;
-    const mongo = mongoSelectors(messagePaths);
+    const mongo = options.mongo ? mongoSelectors(messagePaths) : { application: [], serviceEntry: [] };
     const common = [...outboundCallSelectors, ...loggerCallSelectors, ...errorHandlingSelectors];
     const tail = [...tsSourceSelectors, noSingleLetterDeclaration];
-    const bannedImports = backendBannedImports({ mongo: true, redis: true });
+    const bannedImports = backendBannedImports({ mongo: options.mongo, redis: true });
 
     return [
         { files: source, ignores: NOT_TESTS, rules: { 'no-console': 'error' } },

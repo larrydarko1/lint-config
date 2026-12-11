@@ -4,10 +4,12 @@
  * takes its rules with it. Each is tagged with its family, which `larry()` holds to the
  * preset, and with the roles its rules are on for, which the layout guard holds to the
  * repository. The base family has no roles, so its standards are built from the paths
- * the project names. A family with a frontend also gets the framework it is built with.
+ * the project names. A family with a frontend also gets the framework it is built with, and
+ * one with a backend the database it stores data in.
  */
 import type { Linter } from 'eslint';
 
+import type { Database } from './database.ts';
 import type { Frontend } from './frontend.ts';
 import {
     fullstackLayout,
@@ -29,13 +31,23 @@ type RoleOf<TPreset extends PresetName> = TPreset extends SinglePackagePreset
     ? keyof FamilyLayouts[TPreset] & string
     : never;
 
+/** The roles whose rules are on, given the project's database: each must exist, or those rules lint nothing. */
+type Roles<TPreset extends PresetName> = RoleOf<TPreset>[] | ((database: Database | null) => RoleOf<TPreset>[]);
+
+/** What larry.config.ts says that the standards build on. */
+type StandardsFacts = {
+    /** The framework, Vue for a family with none, whose standards never read it. */
+    framework: Frontend;
+    database: Database | null;
+};
+
 export type FamilyStandards<TPreset extends PresetName> = ((
     input: StandardsInput[TPreset],
-    framework: Frontend,
+    facts: StandardsFacts,
 ) => Linter.Config[]) & {
     family: TPreset;
-    /** The roles whose rules are on: each must exist, or those rules lint nothing. */
-    roles: RoleOf<TPreset>[];
+    /** The roles whose rules are on for a project with `database`. */
+    roles: (database: Database | null) => RoleOf<TPreset>[];
 };
 
 export type AnyFamilyStandards = { [TPreset in PresetName]: FamilyStandards<TPreset> }[PresetName];
@@ -46,13 +58,13 @@ export const standardsName = (family: PresetName): string =>
 
 export const familyStandards = <TPreset extends PresetName>(
     family: TPreset,
-    roles: RoleOf<TPreset>[],
-    build: (input: StandardsInput[TPreset], framework: Frontend) => object[],
+    roles: Roles<TPreset>,
+    build: (input: StandardsInput[TPreset], facts: StandardsFacts) => object[],
 ): FamilyStandards<TPreset> =>
     Object.assign(
         // The blocks' inferred types disagree with ESLint's under exactOptionalPropertyTypes; ESLint validates every block at load.
-        (input: StandardsInput[TPreset], framework: Frontend) => build(input, framework) as Linter.Config[],
-        { family, roles },
+        (input: StandardsInput[TPreset], facts: StandardsFacts) => build(input, facts) as Linter.Config[],
+        { family, roles: typeof roles === 'function' ? roles : (): RoleOf<TPreset>[] => roles },
     );
 
 /** The standards, given the roles of the family they were written for. Plain blocks are spliced in as they are. */
@@ -62,27 +74,27 @@ export const buildStandards = (
         workspaces: Partial<FullstackWorkspaces>;
         layout: LayoutOverrides;
         paths: PresetPaths;
-        frontend: Frontend;
     },
+    facts: StandardsFacts,
 ): Linter.Config[] => {
-    const { workspaces, layout, paths, frontend } = roles;
+    const { workspaces, layout, paths } = roles;
     if (typeof standards !== 'function') return standards;
     switch (standards.family) {
         case 'base':
-            return standards(paths, frontend);
+            return standards(paths, facts);
         case 'fullstack':
-            return standards(fullstackLayout(workspaces), frontend);
+            return standards(fullstackLayout(workspaces), facts);
         case 'api':
-            return standards(resolveLayout('api', layout), frontend);
+            return standards(resolveLayout('api', layout), facts);
         case 'electron':
-            return standards(resolveLayout('electron', layout), frontend);
+            return standards(resolveLayout('electron', layout), facts);
         case 'library':
-            return standards(resolveLayout('library', layout), frontend);
+            return standards(resolveLayout('library', layout), facts);
         case 'spa':
-            return standards(resolveLayout('spa', layout), frontend);
+            return standards(resolveLayout('spa', layout), facts);
         case 'tauri':
-            return standards(resolveLayout('tauri', layout), frontend);
+            return standards(resolveLayout('tauri', layout), facts);
         case 'vs-extension':
-            return standards(resolveLayout('vs-extension', layout), frontend);
+            return standards(resolveLayout('vs-extension', layout), facts);
     }
 };

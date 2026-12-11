@@ -45,48 +45,52 @@ export function electronStandards(options: ElectronStandardsOptions = {}): Famil
     const { security, html, refactoring, i18n } = options;
     const roles: (keyof ElectronLayout)[] = ['src', 'main', 'preload', 'renderer'];
 
-    return familyStandards('electron', readsLocalesRole(i18n) ? [...roles, 'locales'] : roles, (layout, framework) => {
-        /** All three processes. */
-        const source = [`${layout.src}/**/*.{ts,tsx,vue}`];
-        const tests = [`${layout.tests}/**/*.{ts,tsx}`];
-        /** The renderer's components, and everything that runs in the window. */
-        const vue = [`${layout.renderer}/**/*.vue`];
-        const renderer = [`${layout.renderer}/**/*.{ts,tsx,vue}`];
-        const templates = framework === 'angular' ? angularTemplates(renderer) : [];
-        const testFiles = [...tests, '**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}'];
+    return familyStandards(
+        'electron',
+        readsLocalesRole(i18n) ? [...roles, 'locales'] : roles,
+        (layout, { framework }) => {
+            /** All three processes. */
+            const source = [`${layout.src}/**/*.{ts,tsx,vue}`];
+            const tests = [`${layout.tests}/**/*.{ts,tsx}`];
+            /** The renderer's components, and everything that runs in the window. */
+            const vue = [`${layout.renderer}/**/*.vue`];
+            const renderer = [`${layout.renderer}/**/*.{ts,tsx,vue}`];
+            const templates = framework === 'angular' ? angularTemplates(renderer) : [];
+            const testFiles = [...tests, '**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}'];
 
-        return [
-            ...securityStandards({ code: source, vue, templates, browser: renderer, tests: testFiles }, security),
-            ...loggingStandards(source),
-            ...errorHandlingStandards([`${layout.main}/**/*.ts`, `${layout.preload}/**/*.ts`]),
-            ...typescriptStandards({ source, code: [...source, ...tests], defaultExportAllowed: [] }),
-            ...envStandards(['**/lib/config.ts', ...tests, 'vitest.setup.ts', 'scripts/**/*.ts', 'build/**/*.cjs']),
-            ...(framework === 'vue'
-                ? htmlStandards({ vue, globalStylesheet: [`${layout.renderer}/App.vue`] }, html)
-                : []),
-            ...appStandards(framework, { vue, templates, frontend: renderer }),
-            ...(i18n === false
-                ? []
-                : i18nStandards(
-                      {
-                          vue,
-                          frontend: renderer,
-                          framework,
-                          localeFiles: `${layout.locales}/*.json`,
-                          usageSrc: layout.renderer,
-                      },
-                      i18n,
-                  )),
-            ...refactoringStandards(
-                {
-                    code: [...source, ...tests],
-                    source,
-                    tests,
-                    markerFiles: ['eslint/**/*.js', 'eslint.config.js', 'scripts/**/*.ts'],
-                },
-                refactoring,
-            ),
-            ...testingStandards(testFiles),
-        ];
-    });
+            return [
+                ...securityStandards({ code: source, vue, templates, browser: renderer, tests: testFiles }, security),
+                ...loggingStandards(source),
+                ...errorHandlingStandards([`${layout.main}/**/*.ts`, `${layout.preload}/**/*.ts`]),
+                ...typescriptStandards({ source, code: [...source, ...tests], defaultExportAllowed: [] }),
+                ...envStandards(['**/lib/config.ts', ...tests, 'vitest.setup.ts', 'scripts/**/*.ts', 'build/**/*.cjs']),
+                ...(framework === 'vue'
+                    ? htmlStandards({ vue, globalStylesheet: [`${layout.renderer}/App.vue`] }, html)
+                    : []),
+                ...appStandards(framework, { vue, templates, frontend: renderer }),
+                ...(i18n === false
+                    ? []
+                    : i18nStandards(
+                          {
+                              vue,
+                              frontend: renderer,
+                              framework,
+                              localeFiles: `${layout.locales}/*.json`,
+                              usageSrc: layout.renderer,
+                          },
+                          i18n,
+                      )),
+                ...refactoringStandards(
+                    {
+                        code: [...source, ...tests],
+                        source,
+                        tests,
+                        markerFiles: ['eslint/**/*.js', 'eslint.config.js', 'scripts/**/*.ts'],
+                    },
+                    refactoring,
+                ),
+                ...testingStandards(testFiles),
+            ];
+        },
+    );
 }

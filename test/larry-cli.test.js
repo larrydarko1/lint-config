@@ -50,9 +50,9 @@ const larry = (cwd, ...args) => {
 };
 
 /** The gates a config must name, each skipped: the least `gates` the types accept. */
-const required = (family, styling) =>
+const required = (family, styling, database) =>
     Object.fromEntries(
-        gatesFor(family, styling)
+        gatesFor(family, styling, database)
             .filter(isRequired)
             .map((name) => [name, { skip: `${name} is not what this test reads` }]),
     );
@@ -238,6 +238,40 @@ test("a Tailwind app doesn't run the SCSS gate, and configuring it says why", (t
     assert.match(
         result.err,
         /"scss-standards" is for a frontend styled with scss, and this one is styled with tailwind, so its options would never be read\./,
+    );
+});
+
+test('a backend stores its data in MongoDB unless it says none, and only a backend names a database', async (t) => {
+    const database = async (config) => (await loadConfig(repo(t, configFile(config)))).database;
+    assert.equal(await database({ family: 'api', gates: required('api') }), 'mongo');
+    assert.equal(await database({ family: 'fullstack', database: 'mongo', gates: required('fullstack') }), 'mongo');
+    assert.equal(await database({ family: 'api', database: 'none', gates: required('api', null, null) }), null);
+    assert.equal(await database({ family: 'spa', gates: required('spa') }), null);
+
+    const problems = (config) => larry(repo(t, configFile(config)), 'check').err;
+    assert.match(
+        problems({ family: 'api', database: 'sqlite', gates: {} }),
+        /database is 'mongo' or 'none', not "sqlite"\./,
+    );
+    assert.match(
+        problems({ family: 'spa', database: 'mongo', gates: required('spa') }),
+        /database is for a family with a backend: api, fullstack\. A spa project has none: remove the line\./,
+    );
+    const base = { family: 'base', versioning: 'semver', nodeMajor: 26, gates: required('base', null) };
+    assert.match(problems({ ...base, database: 'none' }), /A base project has none: remove the line\./);
+});
+
+test("a backend with no database doesn't run db-drift, and configuring it says why", (t) => {
+    assert.ok(gatesFor('api').includes('db-drift'));
+    assert.ok(!gatesFor('api', null, null).includes('db-drift'));
+    assert.ok(gatesFor('api', null, null).includes('security-drift'), 'only the database gate goes');
+
+    const config = { family: 'api', database: 'none', gates: { 'db-drift': { skip: 'no database yet' } } };
+    const result = larry(repo(t, configFile(config)), 'check');
+    assert.equal(result.code, 2);
+    assert.match(
+        result.err,
+        /"db-drift" is for a backend that stores its data in mongo, and this one's database is none, so its options would never be read\./,
     );
 });
 
