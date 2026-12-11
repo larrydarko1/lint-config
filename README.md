@@ -879,6 +879,15 @@ description. It measures `text` tokens against `backgrounds` tokens in every pal
 `scan` it also fails a rule that colours text and then lowers its `opacity`. An ornament that is
 hidden from assistive tech opts out with `/* contrast-exempt: <reason> */` above its rule.
 
+A Tailwind app names its theme `{ source: 'tailwind', dir: 'src/styles', reference: 'dark' }`:
+`@theme` in `tokens.css` is the palette called `reference`, and each `[data-theme]` block in
+`themes.css` is that palette with its own colours laid over it. The keys are the colour tokens
+without `--color-`, as a class names them (`text: ['text', 'text-muted']`). With `scan`, the gate
+reads the class lists in `.vue`, `.ts`, `.tsx` and `.html` files instead, and fails a text class
+dimmed by a modifier (`text-text-muted/70`) or by an `opacity-*` class in the same list. A
+`before:` or `after:` class is decorative and a `disabled:` one an inactive control, which WCAG
+exempts; anything else opts out with a `contrast-exempt: <reason>` comment on the line above.
+
 `secrets` reads every file git would commit: everything tracked, plus anything untracked that
 `.gitignore` does not cover. A real `.env` that is ignored is fine, and one that is not fails. It fails
 on files that only hold secrets (an `.env` other than `.example`, `.sample` or `.template`, a `.key`

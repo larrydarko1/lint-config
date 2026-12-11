@@ -1,11 +1,12 @@
 /**
  * A project's colour palettes, read whichever way it spells them (SCSS maps, CSS blocks,
- * JSON presets) into one shape the scss-standards gate compares.
+ * JSON presets, a Tailwind theme) into one shape the styling gates compare.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
 import { toRecord } from './json.ts';
+import { colourTokens, readTailwindTheme } from './tailwind-theme.ts';
 
 /**
  * Where the palettes live:
@@ -13,8 +14,9 @@ import { toRecord } from './json.ts';
  *   • `scss-maps`    — Sass maps run through an `emit-theme` mixin (the standard).
  *   • `css-blocks`   — literal custom-property blocks, visible to stylelint.
  *   • `json-presets` — JSON files on disk, for users to hand-edit.
+ *   • `tailwind`     — Tailwind's `@theme` in tokens.css, and `[data-theme]` overrides in themes.css.
  */
-export type ThemeSource = ScssMapThemes | CssBlockThemes | JsonPresetThemes;
+export type ThemeSource = ScssMapThemes | CssBlockThemes | JsonPresetThemes | TailwindThemes;
 
 type ScssMapThemes = {
     source: 'scss-maps';
@@ -49,6 +51,14 @@ type JsonPresetThemes = {
     reference: string;
     /** The partial whose `:root` block is the compiled-in fallback layer. */
     fallbackFile: string;
+};
+
+type TailwindThemes = {
+    source: 'tailwind';
+    /** The styles folder, holding tokens.css and themes.css. */
+    dir: string;
+    /** The name of the theme `@theme` paints, which has no `[data-theme]` block of its own. */
+    reference: string;
 };
 
 /** The palettes, whichever way the project spells them, in one shape. */
@@ -92,7 +102,25 @@ export function readPalettes({
     /** The prefix the `emit-theme` mixin puts before a map key, read from the mixin. */
     let emitPrefix = '';
 
-    if (themes.source === 'json-presets') {
+    if (themes.source === 'tailwind') {
+        // A theme overrides `@theme`'s colours; the other tokens are the same in every theme.
+        readOrFail(`${themes.dir}/tokens.css`, 'tokens');
+        readOrFail(`${themes.dir}/themes.css`, 'themes');
+        const theme = readTailwindTheme((rel) => (exists(rel) ? read(rel) : null), themes.dir);
+        palettes.set(themes.reference, new Set(colourTokens(theme.tokens).keys()));
+        for (const [name, declarations] of theme.themes) palettes.set(name, new Set(colourTokens(declarations).keys()));
+        invariant = new Set(
+            [...theme.tokens.keys()].filter((name) => !name.startsWith('--color-')).map((name) => name.slice(2)),
+        );
+        emitPrefix = 'color-';
+        if (theme.themes.size === 0 && exists(`${themes.dir}/themes.css`)) {
+            fail(
+                `${themes.dir}/themes.css`,
+                'declares no `[data-theme]` block',
+                'Each theme beside the default is one block overriding the colours. Without one, the theme toggle changes nothing.',
+            );
+        }
+    } else if (themes.source === 'json-presets') {
         const dir = themes.dir;
         const files = exists(dir)
             ? fs
@@ -260,7 +288,7 @@ export function readPalettes({
     const reference = palettes.get(themes.reference);
     if (reference === undefined && palettes.size > 0) {
         fail(
-            themes.source === 'json-presets' ? themes.dir : themes.file,
+            paletteHome(themes),
             `has no \`${themes.reference}\` palette`,
             `It is the reference shape every other palette is checked against. If it was renamed, this gate is blind and must be repointed.`,
         );
@@ -272,13 +300,20 @@ export function readPalettes({
         fallback,
         invariant,
         emitPrefix,
-        themeFile: themes.source === 'json-presets' ? themes.dir : themes.file,
+        themeFile: paletteHome(themes),
     };
+}
+
+/** The file or folder a palette finding points at. */
+export function paletteHome(themes: ThemeSource): string {
+    if (themes.source === 'tailwind') return `${themes.dir}/themes.css`;
+    return themes.source === 'json-presets' ? themes.dir : themes.file;
 }
 
 /** How to name a palette in a message, in this project's own vocabulary. */
 export function describePalette(themes: ThemeSource, name: string): string {
     if (themes.source === 'json-presets') return `\`${name}.json\``;
+    if (themes.source === 'tailwind') return name === themes.reference ? '`@theme`' : `\`[data-theme='${name}']\``;
     if (themes.source === 'css-blocks') {
         return themes.selector === 'data-theme' ? `\`[data-theme='${name}']\`` : `\`#app.${name}\``;
     }

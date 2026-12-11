@@ -9,7 +9,9 @@
  *      also lower its `opacity`. Opacity blends the text toward whatever is behind it,
  *      which voids the ratio proven in 1, and it compounds: a dimmed span in a dimmed
  *      paragraph is dimmed twice. Pseudo-elements and keyframes are exempt, and so is a
- *      rule under a `contrast-exempt: <reason>` comment.
+ *      rule under a `contrast-exempt: <reason>` comment. Under Tailwind the rule is a class
+ *      list: `text-muted/70`, or `text-muted` beside `opacity-70`, with the comment on the
+ *      line above; a `disabled:` class is exempt too, as WCAG exempts an inactive control.
  * Not checked: text over images or gradients, focus rings and borders (WCAG 1.4.11),
  * and whether a pairing looks good.
  */
@@ -20,11 +22,12 @@ import { walkFiles } from './lib/files.ts';
 import { isRecord } from './lib/json.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, plural, type GateFailure } from './lib/report.ts';
-import type { ThemeSource } from './lib/theme-palettes.ts';
+import { colourTokens, readTailwindTheme } from './lib/tailwind-theme.ts';
+import { paletteHome, type ThemeSource } from './lib/theme-palettes.ts';
 
 export type ContrastOptions = {
     root?: string;
-    /** Where the palettes live: the same object the scss-standards gate takes. */
+    /** Where the palettes live: the same object the scss-standards gate takes, or a Tailwind theme. */
     themes: ThemeSource;
     /** Palette keys painted as text. Each is measured on every one of `backgrounds`. */
     text: string[];
@@ -34,7 +37,7 @@ export type ContrastOptions = {
     minRatio?: number;
     /** Style roots swept for text dimmed with `opacity` (rule 3). Without it, rule 3 is skipped. */
     scan?: string[];
-    /** How a rule names a text colour, for rule 3. Defaults to `$color-<key>` for each of `text`. */
+    /** How a rule names a text colour, for rule 3. Defaults to `$color-<key>` for each of `text`; under Tailwind, to the key, as `text-<key>` names it. */
     textAliases?: string[];
 };
 
@@ -62,6 +65,12 @@ const EXEMPT = /\/\*[\s\S]*?contrast-exempt:[ \t]*\S[\s\S]*?\*\//;
 
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
+/** A class on generated content, rule 3's pseudo-elements in markup, or on an inactive control, which WCAG 1.4.3 exempts. */
+const EXEMPT_VARIANT = /(?:^|:)(?:before|after|marker|placeholder|selection|file|(?:group-|peer-)?(?:aria-)?disabled):/;
+
+/** The markup opt-out, in any comment syntax, with its reason. */
+const EXEMPT_LINE = /contrast-exempt:[ \t]*\S/;
+
 /** The WCAG contrast ratio between two colours, from 1 to 21. */
 export function contrastRatio(first: string, second: string): number {
     const [light, dark] = [luminance(first), luminance(second)].sort((a, b) => b - a);
@@ -77,9 +86,9 @@ export function inspectContrast(input: ContrastInput): ContrastInspection {
         backgrounds,
         minRatio = 4.5,
         scan,
-        textAliases = text.map((key) => `$color-${key}`),
+        textAliases = text.map((key) => (themes.source === 'tailwind' ? key : `$color-${key}`)),
     } = input;
-    const themeFile = themes.source === 'json-presets' ? themes.dir : themes.file;
+    const themeFile = paletteHome(themes);
     const { problems, fail } = collectFailures();
 
     // ── 1–2. Every pair, in every palette ───────────────────────────────────
@@ -125,6 +134,13 @@ export function inspectContrast(input: ContrastInput): ContrastInspection {
     }
 
     // ── 3. No text dimmed with opacity ──────────────────────────────────────
+    if (themes.source === 'tailwind') {
+        const classFiles = scan === undefined ? [] : walkFiles(root, scan, { match: /\.(?:vue|tsx?|html)$/ });
+        for (const file of classFiles) {
+            problems.push(...dimmedClassProblems(file, fs.readFileSync(path.join(root, file), 'utf8'), textAliases));
+        }
+        return { problems, pairs, palettes: [...palettes.keys()], swept: classFiles.length };
+    }
     const files = scan === undefined ? [] : walkFiles(root, scan, { match: /\.(?:s?css|vue)$/ });
     const colour = new RegExp(String.raw`(?:^|[\s;])color:\s*(${textAliases.map(RegExp.escape).join('|')})\s*;`);
     for (const file of files) {
@@ -189,7 +205,15 @@ function readPaletteColours(root: string, themes: ThemeSource): Map<string, Pale
     };
     const palettes = new Map<string, Palette>();
 
-    if (themes.source === 'json-presets') {
+    if (themes.source === 'tailwind') {
+        // Every theme is `@theme` with its own colours laid over it.
+        const theme = readTailwindTheme(read, themes.dir);
+        const base = colourTokens(theme.tokens);
+        palettes.set(themes.reference, base);
+        for (const [name, declarations] of theme.themes) {
+            palettes.set(name, new Map([...base, ...colourTokens(declarations)]));
+        }
+    } else if (themes.source === 'json-presets') {
         const dir = path.join(root, themes.dir);
         const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((file) => file.endsWith('.json')) : [];
         for (const file of files.sort()) {
@@ -231,6 +255,43 @@ function readPaletteColours(root: string, themes: ThemeSource): Map<string, Pale
         }
     }
     return palettes;
+}
+
+/**
+ * Rule 3 in markup: each quoted class list that dims a text token, through an opacity
+ * modifier (`text-muted/70`) or an `opacity-*` class beside it. A pseudo-element's variant
+ * (`before:`) is decorative and a `disabled:` one an inactive control, and a
+ * `contrast-exempt: <reason>` comment on the line above exempts the list.
+ */
+function dimmedClassProblems(file: string, source: string, aliases: string[]): GateFailure[] {
+    const { problems, fail } = collectFailures();
+    const lines = source.split('\n');
+    const names = aliases.map(RegExp.escape).join('|');
+    const textClass = new RegExp(String.raw`^(?:[\w-]+:)*text-(${names})(?:\/(\d+|\[[^\]]+\]))?$`);
+    for (const match of source.matchAll(/(['"`])((?:(?!\1)[^\\]|\\.)*)\1/g)) {
+        const classes = (match[2] ?? '').split(/\s+/).filter((name) => !EXEMPT_VARIANT.test(name));
+        const opacity = classes
+            .map((name) => /^(?:[\w-]+:)*opacity-(\d+)$/.exec(name)?.[1])
+            .find((n) => n !== undefined);
+        for (const name of classes) {
+            const [, alias = '', modifier] = textClass.exec(name) ?? [];
+            const dimmedBy =
+                modifier === undefined || modifier === '100'
+                    ? opacity !== undefined && opacity !== '100'
+                        ? `opacity-${opacity}`
+                        : undefined
+                    : `/${modifier}`;
+            if (alias === '' || dimmedBy === undefined) continue;
+            const line = source.slice(0, match.index).split('\n').length;
+            if (EXEMPT_LINE.test(lines[line - 2] ?? '')) continue;
+            fail(
+                `${file}:${line}`,
+                `\`${name}\` is dimmed by \`${dimmedBy}\``,
+                'Opacity blends the text toward what is behind it and compounds through descendants, so the proven ratio no longer holds. Use the next text token down instead, or mark an aria-hidden ornament with a `contrast-exempt: <reason>` comment on the line above.',
+            );
+        }
+    }
+    return problems;
 }
 
 /** `selector { declarations }` pairs, with whatever precedes the selector (its comment) kept on it. */
