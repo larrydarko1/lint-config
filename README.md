@@ -1329,6 +1329,17 @@ project doesn't run is a type error under `gates`, and `larry check` refuses it 
 `base` project names a styling only beside its `frontend`, and the other families have none to
 name.
 
+Under `'tailwind'`, `larry()` reads every class list with
+[eslint-plugin-better-tailwindcss](https://github.com/schoero/eslint-plugin-better-tailwindcss),
+against the entry in the `tailwind-standards` gate's `styles`, so `styles` must be written there as
+a string. The project's tokens are the classes that exist, and the palette `@theme` reset is not:
+`bg-blue-500` is an unknown class. A class built from pieces, two that set the same property, a
+repeat and a deprecated or non-canonical spelling fail too. So does what the Tailwind standard
+refuses: a `dark:` variant, a ring on `focus:` (fixed to `focus-visible:`), a `max-*` or bracketed
+breakpoint, and a bracketed colour, font size, radius, spacing, line height, letter spacing or
+shadow. A bracket for one-off layout (`grid-cols-[14rem_1fr]`, `max-w-[60ch]`) passes. An Angular
+app's templates are read as well as its code. Class order is Prettier's.
+
 `tailwind-standards` reads the four files a Tailwind styles folder holds: `index.css`, the entry,
 imports Tailwind first and then `tokens.css`, `themes.css` and `base.css`, and nothing else.
 `tokens.css` holds the one `@theme`, which resets Tailwind's palette with `--color-*: initial` and

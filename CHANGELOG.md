@@ -172,6 +172,11 @@ Run each step, then `npm run ci:check` at the end.
   and how the entry reaches the build, one `@theme` resetting the palette with colours named by
   role, `@apply` in `base.css` alone, `@reference` in component styles, theme parity and
   `color-scheme`, every `var(--…)` resolving, self-hosted fonts, and Prettier's Tailwind plugin.
+- Under `styling: 'tailwind'`, `larry()` checks class lists against the project's entry stylesheet
+  with eslint-plugin-better-tailwindcss: unknown, built, conflicting, repeated and deprecated
+  classes fail, and so do `dark:`, a ring on `focus:`, a `max-*` breakpoint and a bracketed value
+  where `@theme` has a token. The plugin needs `tailwindcss`, so installing this package now
+  installs it too, in every project.
 
 ### Changed
 

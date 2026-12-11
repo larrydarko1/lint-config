@@ -1,8 +1,9 @@
 /**
  * What larry.config.ts says about the project, for `larry()`: the one place a project names
- * its framework, and the family its preset must match. ESLint builds its config synchronously, and a TypeScript file can only be
- * imported asynchronously, so the file is parsed rather than run, and the values `larry()`
- * reads must be written as literals, as `larry init` writes them.
+ * its framework and styling, and the family its preset must match. ESLint builds its config
+ * synchronously, and a TypeScript file can only be imported asynchronously, so the file is
+ * parsed rather than run, and the values `larry()` reads must be written as literals, as
+ * `larry init` writes them.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,8 +12,14 @@ import ts from 'typescript';
 
 import { CONFIG_FILES } from '../config.ts';
 
-/** The framework as the file states it: `undefined` when it leaves it out. */
-type StatedConfig = { file: string; frontend: unknown };
+/** The framework and styling as the file states them: `undefined` when it leaves one out. */
+type StatedConfig = {
+    file: string;
+    frontend: unknown;
+    styling: unknown;
+    /** The styles folder the `tailwind-standards` gate is given, when the file writes it out. */
+    tailwindStyles: string | undefined;
+};
 
 /**
  * @param rootDir The project root, where larry.config.ts sits.
@@ -28,17 +35,18 @@ export function readStatedConfig(rootDir: string, preset: string): StatedConfig 
     const config = configObject(source);
     if (config === null) {
         throw new Error(
-            `${file} must default-export defineConfig({ … }) with the object written inside, so ESLint can read its \`family\` and \`frontend\` without running it.`,
+            `${file} must default-export defineConfig({ … }) with the object written inside, so ESLint can read its \`family\`, \`frontend\` and \`styling\` without running it.`,
         );
     }
     const frontend = statedValue(config, 'frontend', file);
+    const styling = statedValue(config, 'styling', file);
     const family = statedValue(config, 'family', file);
     if (family !== undefined && family !== preset) {
         throw new Error(
             `larry({ preset: '${preset}' }) lints as one family, and ${file} runs the gates of another, ${JSON.stringify(family)}. Name the same family in both.`,
         );
     }
-    return { file, frontend };
+    return { file, frontend, styling, tailwindStyles: nestedString(config, ['gates', 'tailwind-standards', 'styles']) };
 }
 
 /** The object literal the file default-exports, through `defineConfig(…)`, `satisfies`, `as` and a `const` in the same file. */
@@ -81,8 +89,7 @@ function statedValue(config: ts.ObjectLiteralExpression, name: string, file: str
     const property = config.properties.find(
         (candidate) =>
             (ts.isPropertyAssignment(candidate) || ts.isShorthandPropertyAssignment(candidate)) &&
-            (ts.isIdentifier(candidate.name) || ts.isStringLiteral(candidate.name)) &&
-            candidate.name.text === name,
+            keyOf(candidate.name) === name,
     );
     const literal = property !== undefined && ts.isPropertyAssignment(property) ? property.initializer : undefined;
     if (literal !== undefined && ts.isStringLiteralLike(literal)) return literal.text;
@@ -90,4 +97,24 @@ function statedValue(config: ts.ObjectLiteralExpression, name: string, file: str
     throw new Error(
         `${file}: write \`${name}\` as a string in the object itself (\`${name}: '…'\`), so ESLint can read it without running the file.`,
     );
+}
+
+/** A string inside nested object literals, or `undefined` when any level is not written out (a spread, a `const`). */
+function nestedString(config: ts.ObjectLiteralExpression, keys: string[]): string | undefined {
+    let node: ts.Expression = config;
+    for (const key of keys) {
+        if (!ts.isObjectLiteralExpression(node)) return undefined;
+        const property = node.properties.find(
+            (candidate): candidate is ts.PropertyAssignment =>
+                ts.isPropertyAssignment(candidate) && keyOf(candidate.name) === key,
+        );
+        if (property === undefined) return undefined;
+        node = property.initializer;
+    }
+    return ts.isStringLiteralLike(node) ? node.text : undefined;
+}
+
+/** A property's name when it is written plainly (`styles`, `'tailwind-standards'`). */
+function keyOf(name: ts.PropertyName): string | undefined {
+    return ts.isIdentifier(name) || ts.isStringLiteral(name) ? name.text : undefined;
 }

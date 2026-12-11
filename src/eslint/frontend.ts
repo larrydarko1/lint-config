@@ -89,6 +89,20 @@ export function resolveFrontend(
     return { frontend, vue: vue ?? frontend === 'vue' };
 }
 
+/**
+ * How larry.config.ts says the frontend is styled, held to the family and the framework.
+ * @param config The config's file name and its `styling`, or null for a project without one.
+ */
+export function resolveStyling(
+    preset: PresetName,
+    frontend: Frontend | null,
+    config: { file: string; styling: unknown } | null,
+): Styling | null {
+    const found = stylingOf(preset, frontend, config?.styling);
+    if ('problem' in found) throw new Error(`${config?.file ?? 'larry.config.ts'}: ${found.problem}`);
+    return found.styling;
+}
+
 export const isAppFamily = (family: string): family is AppFamily => APP_FAMILIES.some((name) => name === family);
 
 const isFrontend = (value: unknown): value is Frontend => FRONTENDS.some((name) => name === value);
