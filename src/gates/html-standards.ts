@@ -27,8 +27,8 @@ export type HtmlStandardsOptions = {
     indexHtml: string;
     /** The app's framework, from larry.config.ts: Angular mounts on `<app-root>` and names its entry in angular.json. */
     frontend: Frontend;
-    /** The stylesheet that owns the global reduced-motion override. Omit to skip that check. */
-    baseScss?: string;
+    /** The stylesheet that owns the global reduced-motion override: `_base.scss`, or a Tailwind app's `base.css`. Omit to skip that check. */
+    baseStylesheet?: string;
     /** The head requirements this document owes. */
     require?: HeadRequirement[];
     /** True where the meta tag IS the policy — a renderer loading over `file://`. */
@@ -215,7 +215,7 @@ export function entryPath(src: string, indexHtml: string): string {
 
 /** Every problem in one document shell, without printing anything. */
 export function inspectHtmlStandards(input: HtmlStandardsInput): HtmlStandardsInspection {
-    const { root, indexHtml, frontend, baseScss, require: required = [], csp = false, placeholderOrigin } = input;
+    const { root, indexHtml, frontend, baseStylesheet, require: required = [], csp = false, placeholderOrigin } = input;
     const angular = frontend === 'angular';
 
     const { problems, fail } = collectFailures();
@@ -315,15 +315,15 @@ export function inspectHtmlStandards(input: HtmlStandardsInput): HtmlStandardsIn
     }
 
     // ── 5. The reduced-motion escape hatch ──────────────────────────────────
-    if (baseScss !== undefined) {
-        const scss = fs.readFileSync(path.join(root, baseScss), 'utf8');
+    if (baseStylesheet !== undefined) {
+        const sheet = fs.readFileSync(path.join(root, baseStylesheet), 'utf8');
         // Column 0: a nested block is not a global override.
         const blocks = [
-            ...scss.matchAll(/^@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)\s*\{([\s\S]*?)\n\}/gm),
+            ...sheet.matchAll(/^@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)\s*\{([\s\S]*?)\n\}/gm),
         ];
         if (blocks.length === 0) {
             fail(
-                baseScss,
+                baseStylesheet,
                 'has no top-level `@media (prefers-reduced-motion: reduce)` block',
                 'It is the only place every transition and animation in the app can be switched off at once (WCAG 2.3.3). Without it each declaration would have to opt out individually.',
             );
@@ -334,7 +334,7 @@ export function inspectHtmlStandards(input: HtmlStandardsInput): HtmlStandardsIn
             );
             for (const prop of unforced) {
                 fail(
-                    baseScss,
+                    baseStylesheet,
                     `reduced-motion block does not force ${prop}`,
                     'Guarding only `scroll-behavior` leaves every other declaration running, and without `!important` the override loses the cascade to the component-scoped rules it exists to beat.',
                 );
@@ -368,7 +368,7 @@ export function checkHtmlStandards(options: HtmlStandardsOptions): void {
         summary:
             `Document shell intact — ${plural(required, 'required tag')} present, the entry module resolves, ` +
             `no remote subresources${rest.csp === true ? ', the CSP is locked' : ''}` +
-            `${rest.baseScss === undefined ? '' : ', the reduced-motion override is still there'}.`,
+            `${rest.baseStylesheet === undefined ? '' : ', the reduced-motion override is still there'}.`,
         notMachineChecked:
             'semantic element choice, ARIA appropriateness, alt-text quality, heading order — all of it is in ' +
             'the standard and none of it is decidable from the shell.',

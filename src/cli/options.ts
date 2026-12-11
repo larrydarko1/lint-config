@@ -44,7 +44,7 @@ const OPTION_NAMES = everyOption({
     'dead-code': ['budgets', 'checksDir', 'notMachineChecked', 'publicApi'],
     'declaration-order': ['exclude', 'importOrder', 'sourceRoots'],
     'duplication': ['ceilings', 'config', 'crossCloneAllowed', 'ignoreDirs', 'maxCloneTokens', 'perRoot', 'scan'],
-    'html-standards': ['baseScss', 'csp', 'indexHtml', 'placeholderOrigin', 'require'],
+    'html-standards': ['baseStylesheet', 'csp', 'indexHtml', 'placeholderOrigin', 'require'],
     'i18n': ['configFile', 'configNotes', 'customLocales', 'localeDir', 'reference'],
     'licenses': ['allowLicenses', 'allowlist', 'distribution', 'includeDev', 'today'],
     'overrides': ['allowlist', 'today'],
@@ -75,6 +75,16 @@ const OPTION_NAMES = everyOption({
         'viteConfigs',
     ],
     'secrets': ['allowlist'],
+    'tailwind-standards': [
+        'componentLocalVars',
+        'fontDir',
+        'html',
+        'mainScript',
+        'packageJson',
+        'src',
+        'styles',
+        'viteConfigs',
+    ],
     'testing': [
         'apiClient',
         'config',
@@ -260,6 +270,9 @@ export function unknownOptionProblems(
             if (moved !== undefined) return `"${gate}".${name} moved to ${moved.to}.`;
             if (name === 'frontend') {
                 return `"${gate}".frontend can't be set: the config's top-level \`frontend\` names the framework for every gate.`;
+            }
+            if (name === 'styling') {
+                return `"${gate}".styling can't be set: the config's top-level \`styling\` names it for every gate.`;
             }
             return `"${gate}" has no option \`${name}\`: it was removed, or is misspelt. ${takes}.`;
         });

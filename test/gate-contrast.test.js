@@ -202,3 +202,75 @@ test('textAliases says how this project names a text colour', (t) => {
     assert.equal(run(root, { scan: ['src'] }).problems.length, 0);
     assert.equal(run(root, { scan: ['src'], textAliases: ['$color-accent'] }).problems.length, 1);
 });
+
+// ── Tailwind ────────────────────────────────────────────────────────────────
+const TOKENS = [
+    '@theme {',
+    '    --color-*: initial;',
+    '    --color-text: #fff;',
+    '    --color-text-muted: #b0b0b0;',
+    '    --color-bg: #121212;',
+    '    --color-surface: #282828;',
+    '    --font-sans: system-ui, sans-serif;',
+    '}',
+].join('\n');
+
+const THEME_BLOCKS = [
+    '@layer base {',
+    '    :root {',
+    '        color-scheme: dark;',
+    '    }',
+    '',
+    "    [data-theme='light'] {",
+    '        color-scheme: light;',
+    '        --color-text: #1c1a15;',
+    '        --color-text-muted: #55504a;',
+    '        --color-bg: #f4f1ea;',
+    '        --color-surface: #d5cfc0;',
+    '    }',
+    '}',
+].join('\n');
+
+const TAILWIND = { source: 'tailwind', dir: 'src/styles', reference: 'dark' };
+
+test('a Tailwind theme is @theme, and each [data-theme] block laid over it', (t) => {
+    const root = tree(t, {
+        'src/styles/tokens.css': TOKENS,
+        'src/styles/themes.css': THEME_BLOCKS.replace('--color-text-muted: #55504a;\n', ''),
+    });
+    const result = run(root, { themes: TAILWIND });
+    assert.deepEqual(result.palettes, ['dark', 'light']);
+    assert.equal(result.pairs.length, 8);
+    // The light theme keeps @theme's muted text, which is too light on its background.
+    assert.match(whats(result).join('\n'), /`light`: text-muted \(#b0b0b0\) on bg \(#f4f1ea\) is 1\.\d\d:1/);
+});
+
+test('under Tailwind, a text class dimmed by a modifier or an opacity class fails, unless decorative, disabled or exempt', (t) => {
+    const root = tree(t, {
+        'src/styles/tokens.css': TOKENS,
+        'src/styles/themes.css': THEME_BLOCKS,
+        'src/components/Card.vue': [
+            '<template>',
+            '    <p class="text-text-muted/70">dimmed by a modifier</p>',
+            '    <p class="md:text-text opacity-50">dimmed by a class</p>',
+            '    <p class="text-text-muted/100 text-text">not dimmed</p>',
+            '    <span class="before:text-text/50">decorative</span>',
+            '    <button class="text-text disabled:opacity-60">inactive</button>',
+            '    <!-- contrast-exempt: an aria-hidden ornament -->',
+            '    <span aria-hidden="true" class="text-text/40">*</span>',
+            '</template>',
+        ].join('\n'),
+        'src/components/tones.ts': "export const TONES = { quiet: 'text-text-muted opacity-80' } as const;\n",
+    });
+    const result = run(root, { themes: TAILWIND, scan: ['src'] });
+    assert.deepEqual(whats(result), [
+        '`text-text-muted/70` is dimmed by `/70`',
+        '`md:text-text` is dimmed by `opacity-50`',
+        '`text-text-muted` is dimmed by `opacity-80`',
+    ]);
+    assert.deepEqual(
+        result.problems.map((p) => p.file),
+        ['src/components/Card.vue:2', 'src/components/Card.vue:3', 'src/components/tones.ts:1'],
+    );
+    assert.equal(result.swept, 2);
+});

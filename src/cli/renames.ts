@@ -27,6 +27,8 @@ type MovedOption = {
 export const RENAMED_OPTIONS: readonly RenamedOption[] = [
     // As `skip`, larry.config.ts took it for skipping the gate, so it could not be set there.
     { gate: 'refactoring', from: 'skip', to: 'skipFiles', since: '0.3.0' },
+    // A Tailwind app's base stylesheet is `base.css`, which the old name misdescribed.
+    { gate: 'html-standards', from: 'baseScss', to: 'baseStylesheet', since: '0.5.0' },
 ];
 
 /** Every option ever moved out, oldest first. */

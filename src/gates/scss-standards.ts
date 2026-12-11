@@ -27,11 +27,11 @@ import path from 'node:path';
 
 import type { Frontend } from '../eslint/frontend.ts';
 import { repoReader, walkFiles } from './lib/files.ts';
-import { dependencyNames } from './lib/json.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, type GateFailure } from './lib/report.ts';
 import { angularWiringProblems, componentLoadProblems, viteWiringProblems } from './lib/style-wiring.ts';
-import { cssCustomProps, readPalettes, type ThemeSource } from './lib/theme-palettes.ts';
+import { fontProblems, themeParityProblems, unresolvedVarProblems } from './lib/theme-checks.ts';
+import { readPalettes, type ThemeSource } from './lib/theme-palettes.ts';
 
 export type { ThemeSource } from './lib/theme-palettes.ts';
 
@@ -98,10 +98,6 @@ const INERT_AT_RULES = /^@(mixin|function|use|forward|if|else|each|for|while|ret
 /** Sass colour functions, which cannot compute on a runtime `var(--color-…)`. */
 const COLOUR_FN =
     /\b(?:lighten|darken|saturate|desaturate|transparentize|opacify|fade-in|fade-out|rgba|color\.(?:adjust|scale|change|mix|invert|complement))\(\s*\$color-[a-z0-9-]+/g;
-
-/** Hosts that serve fonts or stylesheets over the network. */
-const REMOTE_ASSET =
-    /@import\s+url\(\s*['"]?https?:|fonts\.googleapis\.com|fonts\.gstatic\.com|use\.typekit\.net|fonts\.bunny\.net|cdn\.jsdelivr\.net|unpkg\.com/gi;
 
 /** Inspect the SCSS architecture without printing. */
 export function inspectScssStandards({
@@ -262,73 +258,19 @@ export function inspectScssStandards({
         exists,
         fail,
     });
-
-    if (reference !== undefined) {
-        for (const [name, keys] of palettes) {
-            if (name === themes.reference) continue;
-            const missing = [...reference].filter((k) => !keys.has(k));
-            const extra = [...keys].filter((k) => !reference.has(k));
-            if (missing.length > 0) {
-                fail(
-                    themeFile,
-                    `${describe(themes, name)} is missing ${missing.length} token(s): ${missing.join(', ')}`,
-                    `Each one falls back to the layer underneath, so those elements are off-palette in this theme only — visible solely to whoever selected it.`,
-                );
-            }
-            if (extra.length > 0) {
-                fail(
-                    themeFile,
-                    `${describe(themes, name)} defines ${extra.length} token(s) no other theme has: ${extra.join(', ')}`,
-                    'Either every palette needs the token, or nothing reads it and it is dead weight somebody will try to edit.',
-                );
-            }
-        }
-
-        if (fallback !== undefined) {
-            const missingFallback = [...reference].filter((k) => !fallback.has(k));
-            const orphanFallback = [...fallback].filter((k) => !reference.has(k));
-            if (missingFallback.length > 0) {
-                fail(
-                    themeFile,
-                    `the fallback layer has no value for ${missingFallback.join(', ')}`,
-                    'It is what paints before a theme is applied, and what a theme that fails to load falls back to. A token missing here renders as nothing.',
-                );
-            }
-            if (orphanFallback.length > 0) {
-                fail(
-                    themeFile,
-                    `the fallback layer defines ${orphanFallback.join(', ')}, which no palette overrides`,
-                    'The token is permanently stuck at its fallback — a theme switch cannot change it, which is exactly the bug that is hardest to see.',
-                );
-            }
-        }
-    }
+    problems.push(...themeParityProblems({ themes, palettes, reference, fallback, themeFile }));
 
     // 7b. Every `var(--token)` resolves to something.
     // A map-driven project's names are reconstructed from the map keys and the mixin prefix.
-    // A property a component declares in its own styles resolves too: custom properties
-    // inherit, so whatever sets `--x` on an element reaches every `var(--x)` below it.
     const declared = new Set([
         ...(fallback ?? []),
         ...(reference ?? []),
         ...[...(reference ?? [])].map((key) => `${emitPrefix}${key}`),
         ...invariant,
         ...Object.keys(componentLocalVars),
-        ...styleFiles.flatMap((rel) => cssCustomProps(stripComments(read(rel)))),
     ]);
-    const unresolved = new Map<string, string>();
-    for (const rel of declared.size > 0 ? styleFiles : []) {
-        for (const [, token = ''] of stripComments(read(rel)).matchAll(/var\(\s*--([a-z0-9-]+)/gi)) {
-            if (!declared.has(token) && !unresolved.has(token)) unresolved.set(token, rel);
-        }
-    }
-    for (const [token, rel] of unresolved) {
-        fail(
-            rel,
-            `uses \`var(--${token})\`, which nothing declares`,
-            'Not in the fallback layer, not in any palette, and not listed as component-local in this gate. It resolves to nothing — the property is simply dropped.',
-        );
-    }
+    const swept = styleFiles.map((rel) => ({ rel, source: stripComments(read(rel)) }));
+    problems.push(...unresolvedVarProblems(declared, swept));
 
     // ── 8. No Sass colour maths on a runtime token ──────────────────────────
     for (const rel of styleFiles) {
@@ -353,47 +295,8 @@ export function inspectScssStandards({
     }
 
     // ── 10. Self-hosted fonts ───────────────────────────────────────────────
-    for (const rel of [...new Set([...styleFiles, ...html, entryPath])].filter((r) => exists(r))) {
-        for (const [hit] of read(rel).matchAll(REMOTE_ASSET)) {
-            fail(
-                rel,
-                `pulls a remote stylesheet or font (\`${hit.slice(0, 40)}…\`)`,
-                'Fonts are self-hosted: zero third-party requests, deterministic builds, offline-safe. Download the woff2 into the assets tree instead.',
-            );
-        }
-    }
-
-    if (packageJson !== undefined && exists(packageJson)) {
-        const fontPkgs = dependencyNames(JSON.parse(read(packageJson))).filter((d) => d.startsWith('@fontsource'));
-        if (fontPkgs.length > 0) {
-            fail(
-                packageJson,
-                `depends on ${fontPkgs.join(', ')}`,
-                'The standard is explicit: do not depend on font packages to ship glyphs. Vendor the woff2 files instead, so the build fingerprints them and the version cannot move under you.',
-            );
-        }
-    }
-
-    // Silent on a system font stack.
-    const fontFaceSrc = fontFaceFile !== undefined && exists(fontFaceFile) ? read(fontFaceFile) : '';
-    if (fontFaceFile !== undefined && fontFaceSrc.includes('@font-face')) {
-        for (const [, url = ''] of fontFaceSrc.matchAll(/src:\s*url\(['"]?([^'")]+)['"]?\)/g)) {
-            if (/^https?:\/\//.test(url)) {
-                fail(
-                    fontFaceFile,
-                    `@font-face loads a remote URL (${url})`,
-                    'A font must resolve to a bundled asset so the build fingerprints it and no request leaves the origin.',
-                );
-            }
-        }
-        if (fontDir !== undefined && !exists(`${fontDir}/LICENSE`)) {
-            fail(
-                fontDir,
-                'no LICENSE alongside the vendored fonts',
-                'Self-hosting a font means shipping its licence with it — the upstream terms travel with the files.',
-            );
-        }
-    }
+    const sweep = [...new Set([...styleFiles, ...html, entryPath])];
+    problems.push(...fontProblems({ root, sweep, packageJson, fontDir, fontFaceFile }));
 
     return { problems, styleFiles, palettes: [...palettes.keys()], tokenCount: reference?.size ?? 0 };
 }
@@ -450,13 +353,4 @@ function emittingHeads(source: string): string[] {
 /** Source with its comments removed. */
 function stripComments(source: string): string {
     return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
-}
-
-/** How to name a palette in a message, in this project's own vocabulary. */
-function describe(themes: ThemeSource, name: string): string {
-    if (themes.source === 'json-presets') return `\`${name}.json\``;
-    if (themes.source === 'css-blocks') {
-        return themes.selector === 'data-theme' ? `\`[data-theme='${name}']\`` : `\`#app.${name}\``;
-    }
-    return `\`$${name}\``;
 }

@@ -537,7 +537,34 @@ test('every family: the files are formatted, the pipeline gate passes, and larry
     }
 });
 
-test('every family, and a React and an Angular app: the larry.config.ts init writes type-checks, with no required gate left out', (t) => {
+test('an app that depends on tailwindcss is styled with Tailwind: its config, its Prettier and its Stylelint say so', (t) => {
+    const tailwind = {
+        name: 'app',
+        type: 'module',
+        devDependencies: { 'tailwindcss': '^4.2.0', '@tailwindcss/vite': '^4.2.0' },
+    };
+    const spa = repo(t, { 'package.json': JSON.stringify(tailwind), 'src/main.ts': 'export {};\n' });
+    const { code, out } = larry(spa, 'init', 'spa', '--distribution', 'closed');
+    assert.equal(code, 0);
+    const config = read(spa, 'larry.config.ts');
+    assert.match(config, /^ {4}styling: 'tailwind',$/m);
+    assert.match(config, /'tailwind-standards': \{\s+skip:/);
+    assert.doesNotMatch(config, /scss-standards/);
+    assert.match(read(spa, 'prettier.config.js'), /tailwindPrettierConfig\('\.\/src\/styles\/index\.css'\)/);
+    assert.match(read(spa, '.stylelintrc.mjs'), /stylelint\(\{ styling: 'tailwind' \}\)/);
+    assert.match(out, /\.stylelintrc\.mjs sets only `styling`/);
+
+    // A full-stack app's entry is in its frontend workspace.
+    const workspaces = { name: 'app', type: 'module', workspaces: ['frontend', 'api'] };
+    const fullstack = repo(t, {
+        'package.json': JSON.stringify(workspaces),
+        'frontend/package.json': JSON.stringify({ name: 'frontend', devDependencies: { tailwindcss: '^4.2.0' } }),
+    });
+    assert.equal(larry(fullstack, 'init', 'fullstack', '--distribution', 'closed').code, 0);
+    assert.match(read(fullstack, 'prettier.config.js'), /'\.\/frontend\/src\/styles\/index\.css'/);
+});
+
+test('every family, and a React, an Angular and a Tailwind app: the larry.config.ts init writes type-checks, with no required gate left out', (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'larry-init-types-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     for (const family of FAMILIES) {
@@ -553,6 +580,10 @@ test('every family, and a React and an Angular app: the larry.config.ts init wri
     const ngSpa = repo(t, { 'package.json': JSON.stringify(angular) });
     assert.equal(larry(ngSpa, 'init', 'spa', '--distribution', 'closed').code, 0);
     fs.copyFileSync(path.join(ngSpa, 'larry.config.ts'), path.join(dir, 'spa-angular.ts'));
+    const tailwind = { name: 'app', type: 'module', devDependencies: { tailwindcss: '^4.2.0' } };
+    const twSpa = repo(t, { 'package.json': JSON.stringify(tailwind) });
+    assert.equal(larry(twSpa, 'init', 'spa', '--distribution', 'closed').code, 0);
+    fs.copyFileSync(path.join(twSpa, 'larry.config.ts'), path.join(dir, 'spa-tailwind.ts'));
     fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ type: 'module' }));
     fs.writeFileSync(
         path.join(dir, 'tsconfig.json'),
@@ -565,7 +596,7 @@ test('every family, and a React and an Angular app: the larry.config.ts init wri
                     '@larrydarko/lint-config/knip': [path.join(REPO, 'src/knip.ts')],
                 },
             },
-            include: [...FAMILIES.map((family) => `${family}.ts`), 'spa-react.ts', 'spa-angular.ts'],
+            include: [...FAMILIES.map((family) => `${family}.ts`), 'spa-react.ts', 'spa-angular.ts', 'spa-tailwind.ts'],
         }),
     );
     const tsc = spawnSync(process.execPath, [path.join(REPO, 'node_modules/typescript/bin/tsc'), '-p', dir], {

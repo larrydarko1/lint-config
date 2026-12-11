@@ -29,6 +29,7 @@ const ENTRY_FIELDS = ['exports', 'main', 'bin'];
 
 /** What stylelint.ts and commitlint.ts resolve to absolute paths, which knip's plugins read back as names. */
 const CONFIG_PLUGINS = [
+    'stylelint-config-standard',
     'stylelint-config-standard-scss',
     'stylelint-scss',
     'stylelint-declaration-strict-value',

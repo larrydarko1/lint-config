@@ -13,8 +13,8 @@ import globals from 'globals';
 import ts from 'typescript-eslint';
 
 import { buildStandards, standardsName, type AnyFamilyStandards } from './family.ts';
-import { frameworkPlugins } from './framework-plugins.ts';
-import { resolveFrontend } from './frontend.ts';
+import { angularTemplates, frameworkPlugins } from './framework-plugins.ts';
+import { resolveFrontend, resolveStyling } from './frontend.ts';
 import { assertLayoutExists, assertPathsExist, assertWorkspacesCovered } from './layout-guard.ts';
 import {
     BASE_REQUIRED,
@@ -31,6 +31,7 @@ import { larryPlugin } from './rules/larry-plugin.ts';
 import { NAMING_CONVENTION } from './rules/naming.ts';
 import { NODE_TEST_RUNNER_CALLS, TEST_RELAXATIONS } from './rules/testing.ts';
 import { readStatedConfig } from './stated-config.ts';
+import { tailwindBlocks } from './tailwind.ts';
 
 export { FAMILIES, PRESETS, FULLSTACK_WORKSPACES, fullstackLayout, resolveLayout, resolvePaths } from './presets.ts';
 export { NAMING_CONVENTION } from './rules/naming.ts';
@@ -128,7 +129,11 @@ export function larry(options: LarryOptions): Linter.Config[] {
 
     // First, so an unknown preset or role is reported before the guard reads the disk for it.
     const paths = resolvePaths(preset, pathOverrides, { ...workspaces, ...layout });
-    const { frontend, vue: useVue } = resolveFrontend(preset, readStatedConfig(rootDir, preset), options.vue);
+    const stated = readStatedConfig(rootDir, preset);
+    const { frontend, vue: useVue } = resolveFrontend(preset, stated, options.vue);
+    const styling = resolveStyling(preset, frontend, stated);
+    // An Angular app's classes are in its templates as well as its code.
+    const classFiles = frontend === 'angular' ? [...paths.browser, ...angularTemplates(paths.browser)] : paths.browser;
 
     if (preset === 'fullstack') {
         assertWorkspacesCovered(rootDir, fullstackLayout(workspaces).workspaces);
@@ -160,6 +165,10 @@ export function larry(options: LarryOptions): Linter.Config[] {
 
         // ── The framework's own plugins ──────────────────────────────────────
         ...frameworkPlugins(frontend, useVue, paths.browser),
+        // A skipped gate has named no styles folder yet, and the class rules read the same entry.
+        ...(styling === 'tailwind' && (stated?.tailwindStyles !== undefined || stated?.tailwindSkipped !== true)
+            ? tailwindBlocks(rootDir, stated?.tailwindStyles, classFiles)
+            : []),
 
         // ── Which globals exist where ────────────────────────────────────────
         // ESLint refuses an empty `files`: an API has no browser code, and a base project may have no Node code.

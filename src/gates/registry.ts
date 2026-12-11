@@ -6,7 +6,7 @@
  * A gate loads on first use: each one brings its own parsers (TypeScript, YAML, jscpd),
  * and running one gate should not load the rest.
  */
-import { APP_FAMILIES, type Frontend } from '../eslint/frontend.ts';
+import { APP_FAMILIES, isAppFamily, type Frontend, type Styling } from '../eslint/frontend.ts';
 import type { PresetName } from '../eslint/presets.ts';
 import type { Versioning } from './lib/versioning.ts';
 
@@ -21,17 +21,21 @@ export type ProjectFacts = {
     nodeMajor: number;
     /** The framework the app's frontend is built with, or null for a family that has none. */
     frontend: Frontend | null;
+    /** How the app's frontend is styled, or null for a project with no frontend. */
+    styling: Styling | null;
 };
 
 type FactName = keyof ProjectFacts;
 
-type GateEntry<TFamilies extends readonly PresetName[], TOptions> = {
+type GateEntry<TFamilies extends readonly PresetName[], TOptions, TStyling extends Styling | undefined> = {
     /** The families whose projects run this gate. */
     families: TFamilies;
     /** Loads the gate's `check*` function. */
     load: () => Promise<Check<TOptions>>;
     /** The project facts `larry check` gives it, beside its own options. */
     facts: readonly FactName[];
+    /** The styling a project must use to run it, or `undefined` for a gate every styling runs. */
+    styling: TStyling | undefined;
 };
 
 /** The facts a gate's options take. An option that shares a fact's name but not its type is the gate's own. */
@@ -39,10 +43,13 @@ export type FactsTaken<TOptions> = {
     [TFact in FactName]: TOptions extends Pick<ProjectFacts, TFact> ? TFact : never;
 }[FactName];
 
-/** A gate whose options take a fact names it, or `larry check` would never give it one. */
-type FactsFlag<TOptions> = [FactsTaken<TOptions>] extends [never]
-    ? []
-    : [{ facts: Record<FactsTaken<TOptions>, true> }];
+/**
+ * A gate whose options take a fact names it, or `larry check` would never give it one. A gate
+ * for one way of styling names that too.
+ */
+type GateFlags<TOptions, TStyling extends Styling | undefined> = [FactsTaken<TOptions>] extends [never]
+    ? [] | [{ styling: TStyling }]
+    : [{ facts: Record<FactsTaken<TOptions>, true>; styling?: TStyling }];
 
 export type GateName = keyof typeof GATES;
 
@@ -51,9 +58,13 @@ export type GateOptions<TName extends GateName> = NonNullable<
     Parameters<Awaited<ReturnType<(typeof GATES)[TName]['load']>>>[0]
 >;
 
-/** The gates a project of `Family` runs. */
-export type FamilyGate<TFamily extends PresetName> = {
-    [TName in GateName]: TFamily extends (typeof GATES)[TName]['families'][number] ? TName : never;
+/** The gates a project of `TFamily` styled with `TStyling` runs. */
+export type FamilyGate<TFamily extends PresetName, TStyling extends Styling = 'scss'> = {
+    [TName in GateName]: TFamily extends (typeof GATES)[TName]['families'][number]
+        ? (typeof GATES)[TName]['styling'] extends TStyling | undefined
+            ? TName
+            : never
+        : never;
 }[GateName];
 
 /** Every fact, by name. A record, so the compiler asks for a new fact here. */
@@ -61,6 +72,7 @@ const FACTS: { readonly [TFact in FactName]: TFact } = {
     versioning: 'versioning',
     nodeMajor: 'nodeMajor',
     frontend: 'frontend',
+    styling: 'styling',
 };
 
 const ALL = ['api', 'base', 'electron', 'fullstack', 'library', 'spa', 'tauri', 'vs-extension'] as const;
@@ -77,7 +89,9 @@ export const GATES = {
     'changelog': gate(ALL, async () => (await import('./changelog.ts')).checkChangelog, {
         facts: { versioning: true },
     }),
-    'code-style': gate(ALL, async () => (await import('./code-style.ts')).checkCodeStyle),
+    'code-style': gate(ALL, async () => (await import('./code-style.ts')).checkCodeStyle, {
+        facts: { styling: true },
+    }),
     'contrast': gate(UI, async () => (await import('./contrast.ts')).checkContrast),
     'dead-code': gate(ALL, async () => (await import('./dead-code.ts')).checkDeadCode),
     'declaration-order': gate(ALL, async () => (await import('./declaration-order.ts')).checkDeclarationOrder),
@@ -95,8 +109,13 @@ export const GATES = {
     'refactoring': gate(ALL, async () => (await import('./refactoring.ts')).checkRefactoring),
     'scss-standards': gate(UI, async () => (await import('./scss-standards.ts')).checkScssStandards, {
         facts: { frontend: true },
+        styling: 'scss',
     }),
     'secrets': gate(ALL, async () => (await import('./secrets.ts')).checkSecrets),
+    'tailwind-standards': gate(UI, async () => (await import('./tailwind-standards.ts')).checkTailwindStandards, {
+        facts: { frontend: true },
+        styling: 'tailwind',
+    }),
     'testing': gate(VITEST, async () => (await import('./testing.ts')).checkTesting),
     'tsconfigs': gate(ALL, async () => (await import('./tsconfigs.ts')).checkTsconfigs),
     'electron-security': gate(['electron'], async () => (await import('./electron-security.ts')).checkElectronSecurity),
@@ -132,28 +151,40 @@ export const GATES = {
     }),
 };
 
-/** The gates a project of `family` runs, in the order they are listed above. */
-export function gatesFor<TFamily extends PresetName>(family: TFamily): FamilyGate<TFamily>[] {
+/**
+ * The gates a project of `family` runs, in the order they are listed above.
+ * @param styling How its frontend is styled: the family's default, SCSS for an app, when left out.
+ */
+export function gatesFor<TFamily extends PresetName>(
+    family: TFamily,
+    styling: Styling | null = isAppFamily(family) ? 'scss' : null,
+): FamilyGate<TFamily, Styling>[] {
     return Object.keys(GATES)
         .filter(isGateName)
-        .filter((name): name is FamilyGate<TFamily> => {
+        .filter((name): name is FamilyGate<TFamily, Styling> => {
             // Widened from the literal tuple each entry keeps.
             const families: readonly PresetName[] = GATES[name].families;
-            return families.includes(family);
+            const only: Styling | undefined = GATES[name].styling;
+            return families.includes(family) && (only === undefined || only === styling);
         });
 }
 
 /** One entry. A helper rather than a literal so each keeps its own families and options in its type. */
-function gate<const TFamilies extends readonly PresetName[], TOptions>(
+function gate<
+    const TFamilies extends readonly PresetName[],
+    TOptions,
+    const TStyling extends Styling | undefined = undefined,
+>(
     families: TFamilies,
     load: () => Promise<Check<TOptions>>,
-    ...flag: FactsFlag<TOptions>
-): GateEntry<TFamilies, TOptions> {
-    const named: readonly { facts: object }[] = flag;
+    ...flags: GateFlags<TOptions, TStyling>
+): GateEntry<TFamilies, TOptions, TStyling> {
+    const [named]: readonly { facts?: object; styling?: TStyling }[] = flags;
     return {
         families,
         load,
-        facts: Object.values(FACTS).filter((fact) => named.some(({ facts }) => Object.hasOwn(facts, fact))),
+        facts: Object.values(FACTS).filter((fact) => named?.facts !== undefined && Object.hasOwn(named.facts, fact)),
+        styling: named?.styling,
     };
 }
 

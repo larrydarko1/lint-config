@@ -88,6 +88,45 @@ test('devDependencies are skipped unless includeDev is on', (t) => {
     assert.match(whats(run(t, packages, { includeDev: true })), /GPL-3.0-only is copyleft/);
 });
 
+test('an optional package is skipped when only dev tools reach it, and read when the app does', (t) => {
+    // A build tool's engine, reached by a dev dependency and by another's optional peer, and its binary
+    const buildOnly = run(t, {
+        '': { name: 'app', devDependencies: { 'css-plugin': '^1.0.0', 'bundler': '^1.0.0' } },
+        'node_modules/css-plugin': { dev: true, dependencies: { 'css-engine': '1.0.0' } },
+        'node_modules/bundler': {
+            dev: true,
+            peerDependencies: { 'css-engine': '^1.0.0' },
+            peerDependenciesMeta: { 'css-engine': { optional: true } },
+        },
+        'node_modules/css-engine': {
+            license: 'MPL-2.0',
+            devOptional: true,
+            optionalDependencies: { 'css-engine-darwin-arm64': '1.0.0' },
+        },
+        'node_modules/css-engine-darwin-arm64': { license: 'MPL-2.0', optional: true },
+    });
+    assert.deepEqual(buildOnly.problems, []);
+
+    // The same flag on an optional binary of something the app depends on: it ships
+    const shipped = run(t, {
+        '': { name: 'app', dependencies: { 'image-lib': '^1.0.0' } },
+        'node_modules/image-lib': { optionalDependencies: { 'image-binary': '1.0.0' } },
+        'node_modules/image-binary': { license: 'LGPL-3.0-or-later', optional: true },
+    });
+    assert.match(whats(shipped), /image-binary/);
+});
+
+test('an optional package nested under a production package resolves from there', (t) => {
+    const result = run(t, {
+        '': { name: 'app', dependencies: { widget: '^1.0.0' } },
+        'node_modules/widget': { dependencies: { engine: '2.0.0' } },
+        'node_modules/widget/node_modules/engine': { license: 'GPL-3.0-only', devOptional: true, version: '2.0.0' },
+        'node_modules/engine': { license: 'MPL-2.0', devOptional: true, version: '1.0.0' },
+    });
+    assert.match(whats(result), /GPL-3\.0-only/);
+    assert.doesNotMatch(whats(result), /MPL-2\.0/);
+});
+
 // ── Closed and open ──────────────────────────────────────────────────────────
 
 test('closed: every copyleft family fails, weak or strong', (t) => {

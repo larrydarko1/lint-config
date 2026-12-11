@@ -460,6 +460,23 @@ test('globalStyles excuses only the file it names', (t) => {
     ]);
 });
 
+test("under Tailwind a component's styles are scoped CSS, with no lang", (t) => {
+    const css = SFC.replace('<style scoped lang="scss">', '<style scoped>');
+    const root = tree(t, { 'src/Card.vue': css, 'src/Widget.vue': css.replace('<style scoped>', '<style>') });
+    assert.deepEqual(whats(run(root, { casing: CAMEL, styling: 'tailwind' })), [
+        'src/Widget.vue: <style> is not `<style scoped>`',
+    ]);
+});
+
+test("under Tailwind the stylesheets are .css, and their comments are checked like an SCSS app's", (t) => {
+    const sheet = '@theme {\n    /* a note about the palette */\n    --color-bg: #000;\n}\n';
+    const root = tree(t, { 'src/styles/tokens.css': sheet });
+    assert.deepEqual(whats(run(root, { casing: CAMEL, styling: 'tailwind' })), [
+        'src/styles/tokens.css:2: non-divider style comment: /* a note about the palette */',
+    ]);
+    assert.deepEqual(run(root, { casing: CAMEL, styling: 'scss' }).problems, []);
+});
+
 test('scriptBlocks finds the setup block wherever it sits', () => {
     const source = '<script lang="ts">\n</script>\n<script setup lang="ts">\n</script>\n';
     assert.deepEqual(scriptBlocks(source), { setup: ' setup lang="ts"', others: [' lang="ts"'] });

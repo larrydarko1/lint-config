@@ -69,6 +69,8 @@ Run each step, then `npm run ci:check` at the end.
 16. Run `npx eslint .`. Where it refuses a UI framework's import in an Electron app's main process
     or shared schemas (`vue-router`, `pinia`, `vue-i18n` were allowed in main), or in a full-stack
     app's backend or shared code, move the code that needs it into the frontend.
+17. Run `npx larry upgrade`. It renames the `html-standards` gate's `baseScss` to `baseStylesheet`
+    in `larry.config.ts`.
 
 ### Added
 
@@ -163,6 +165,32 @@ Run each step, then `npm run ci:check` at the end.
   lints staged `.html` files, and passes over one no ESLint config reads.
 - The `licenses` gate accepts the Unicode data licences (`Unicode-3.0`, `Unicode-DFS-2016`), which
   the CLDR plural rules an i18n library ships carry.
+- The `contrast` gate reads a Tailwind theme, `themes: { source: 'tailwind', … }`: `@theme` and each
+  `[data-theme]` block laid over it. Its `scan` reads class lists there, and fails text dimmed by
+  a modifier (`text-text-muted/70`) or an `opacity-*` class, except on a disabled control.
+- `styling` in `larry.config.ts`, beside `frontend`: `'scss'`, the default, or `'tailwind'`. It
+  decides which styling gate runs, so a Tailwind app no longer has to skip `scss-standards`.
+- A `tailwind-standards` gate for an app styled with Tailwind: the four files of the styles folder
+  and how the entry reaches the build, one `@theme` resetting the palette with colours named by
+  role, `@apply` in `base.css` alone, `@reference` in component styles, theme parity and
+  `color-scheme`, every `var(--…)` resolving, self-hosted fonts, and Prettier's Tailwind plugin.
+- Under `styling: 'tailwind'`, `larry()` checks class lists against the project's entry stylesheet
+  with eslint-plugin-better-tailwindcss: unknown, built, conflicting, repeated and deprecated
+  classes fail, and so do `dark:`, a ring on `focus:`, a `max-*` breakpoint and a bracketed value
+  where `@theme` has a token. The plugin needs `tailwindcss`, so installing this package now
+  installs it too, in every project. While `tailwind-standards` is skipped, the class rules are
+  off, since they read the entry its `styles` names.
+- `larry init` writes `styling: 'tailwind'` for an app that depends on `tailwindcss`, skips
+  `tailwind-standards` rather than `scss-standards`, and writes the Tailwind Prettier and
+  Stylelint configs.
+- `tailwindPrettierConfig(stylesheet)` from `@larrydarko/lint-config/prettier`: the Prettier config
+  with `prettier-plugin-tailwindcss`, which sorts each class list against the project's entry
+  stylesheet, so a token's class sorts among Tailwind's own.
+- `stylelint({ styling: 'tailwind' })` lints the plain CSS of an app styled with Tailwind: Tailwind
+  v4's at-rules and functions are known, a v3 `@tailwind` directive and the deprecated `theme()`
+  fail, and the SCSS-only options are a type error beside it.
+- Under `styling: 'tailwind'`, `code-style` asks a Vue component for `<style scoped>` rather than
+  `<style scoped lang="scss">`, and checks the comments in the app's `.css` stylesheets.
 
 ### Changed
 
@@ -227,6 +255,10 @@ Run each step, then `npm run ci:check` at the end.
   list of frameworks, Angular included: a full-stack app's backend and shared code, and an
   Electron app's main process and shared schemas. Before, each list was written out on its own,
   and Electron's main process could import `vue-router`, `pinia` and `vue-i18n`.
+- **Breaking:** the `html-standards` gate's `baseScss` is called `baseStylesheet`, since a Tailwind
+  app's is `base.css`. `larry check` stops on the old name, and `larry upgrade` renames it.
+- `lintStaged()` formats staged `.css` files with Prettier, and with `stylelint: true` lints them
+  too. Before, a plain stylesheet reached CI unformatted and unlinted.
 
 ### Removed
 
@@ -239,6 +271,10 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Fixed
 
+- The `licenses` gate no longer reports a build tool's optional packages as shipped. npm flags a
+  package `optional` or `devOptional` whether the optional edge starts in the app or in a dev tool,
+  so Tailwind's MPL-2.0 `lightningcss` binaries failed every closed project that used it; the gate
+  now follows the app's own dependencies to decide.
 - `larry()` fails when its `preset` is not the `family` in `larry.config.ts`. ESLint lints by the
   preset and `larry check` runs the family's gates, so a project naming two families was linted as
   one and gated as the other, with nothing saying so.

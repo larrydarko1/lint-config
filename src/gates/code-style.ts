@@ -18,11 +18,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import type { Styling } from '../eslint/frontend.ts';
 import { HEADER_RULE, owedHeader, RUST_HEADER_RULE, type HeaderRule, weakenedRule } from './lib/file-headers.ts';
 import { walkFiles } from './lib/files.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, plural, type GateFailure } from './lib/report.ts';
-import { lexRust, rustDocBlocks, rustItems, summarySentences } from './lib/rust.ts';
+import { rustStyleProblems } from './lib/rust-style.ts';
 import { stripComments } from './lib/strip-comments.ts';
 
 export type CodeStyleOptions = {
@@ -44,6 +45,8 @@ export type CodeStyleOptions = {
      * whose comments say why a property has the value it has, which no markup can.
      */
     styleExplanations?: boolean;
+    /** How the frontend is styled, which decides what a style block and a stylesheet are. */
+    styling: Styling | null;
 };
 
 type CaseStyle = 'kebab' | 'camel' | 'pascal';
@@ -78,12 +81,6 @@ const MARKUP_COMMENT = /<!--([\s\S]*?)-->/g;
 const STYLE_COMMENT = /\/\*([\s\S]*?)\*\//g;
 const DIVIDER = /^–{2,}\s+\S[\s\S]*\S\s+–{2,}$/;
 const JSDOC_TYPE_TAG = /@(param|returns?|type)\s*\{/g;
-/** A `//` line made of rule characters: `// ── Helpers ──`, `// ======`. */
-const RUST_SECTION_LABEL = /^\s*\/\/(?![/!])[^\n]*?[─━═–—=*#~-]{3,}/gm;
-/** A getter spelled `get_x(&self)`: one receiver, no other arguments. */
-const RUST_GETTER = /\bfn\s+(get_\w+)\s*(?:<[^>]*>)?\s*\(\s*&\s*(?:'\w+\s+)?(?:mut\s+)?self\s*\)/g;
-/** Two capitals followed by a lowercase letter: `HTTPClient`, `IOError`. */
-const SHOUTED_ACRONYM = /[A-Z]{2,}[a-z]/;
 const RELATIVE_IMPORT = /(?:from|import)\s*['"](\.[^'"]*)['"]/g;
 
 /** Non-blank lines, excluding an SFC's `<style>` block. */
@@ -111,18 +108,21 @@ export function inspectCodeStyle(input: CodeStyleInput): CodeStyleInspection {
         aliasedRoots = [],
         globalStyles = [],
         styleExplanations = false,
+        styling,
     } = input;
+    const tailwind = styling === 'tailwind';
 
     const { problems, fail } = collectFailures();
     const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8');
 
     const all = walkFiles(root, scan, {
-        match: /\.(ts|tsx|vue|scss|rs)$/,
+        match: /\.(ts|tsx|vue|scss|css|rs)$/,
         exclude: (rel): boolean => isSpec(rel) || isCargoOutput(rel),
     });
     const ts = all.filter((rel) => /\.tsx?$/.test(rel) && !isDeclaration(rel));
     const vue = all.filter((rel) => rel.endsWith('.vue'));
-    const scss = all.filter((rel) => rel.endsWith('.scss'));
+    // A Tailwind app's stylesheets are plain CSS; tailwind-standards refuses an .scss file there.
+    const sheets = all.filter((rel) => rel.endsWith(tailwind ? '.css' : '.scss'));
     const rust = all.filter((rel) => rel.endsWith('.rs'));
 
     // ── 1. Filename casing ──────────────────────────────────────────────────
@@ -256,11 +256,13 @@ export function inspectCodeStyle(input: CodeStyleInput): CodeStyleInspection {
 
         const style = /<style\b([^>]*)>/.exec(source)?.[1];
         if (style !== undefined && !globalStyles.includes(rel)) {
-            if (!(style.includes('scoped') && style.includes('lang="scss"'))) {
+            // Under Tailwind the block is plain CSS, and tailwind-standards owns its `lang`.
+            if (!(style.includes('scoped') && (tailwind || style.includes('lang="scss"')))) {
+                const wanted = tailwind ? '<style scoped>' : '<style scoped lang="scss">';
                 fail(
                     rel,
-                    `<style${style}> is not \`<style scoped lang="scss">\``,
-                    'Component styles are scoped SCSS. Anything that has to cross the SFC boundary is a real global class in styles/, never an unscoped block here — and an app root that genuinely owns the global sheet belongs in `globalStyles`, named.',
+                    `<style${style}> is not \`${wanted}\``,
+                    `Component styles are scoped ${tailwind ? 'CSS' : 'SCSS'}. Anything that has to cross the SFC boundary is a real global class in styles/, never an unscoped block here — and an app root that genuinely owns the global sheet belongs in \`globalStyles\`, named.`,
                 );
             }
         }
@@ -293,9 +295,9 @@ export function inspectCodeStyle(input: CodeStyleInput): CodeStyleInspection {
     }
 
     // ── 9. Comment format in style blocks and stylesheets ───────────────────
-    for (const rel of [...vue, ...scss].sort()) {
+    for (const rel of [...vue, ...sheets].sort()) {
         const source = read(rel);
-        const globalSheet = rel.endsWith('.scss');
+        const globalSheet = !rel.endsWith('.vue');
         const blocks = globalSheet
             ? [{ text: source.replace(/^\/\*[\s\S]*?\*\//, ''), offset: 0 }]
             : [...source.matchAll(/<style[\s\S]*?<\/style>/g)].map((m) => ({ text: m[0], offset: m.index }));
@@ -365,52 +367,8 @@ export function inspectCodeStyle(input: CodeStyleInput): CodeStyleInspection {
 
     for (const rule of weakening) fail('larry.config.ts', ...weakenedRule(rule));
 
-    for (const rel of rust) {
-        const source = read(rel);
-        const lexed = lexRust(source);
-
-        // ── 13. A doc summary is one sentence ──────────────────────────────────
-        for (const block of rustDocBlocks(source, lexed)) {
-            const sentences = summarySentences(block.lines);
-            if (sentences <= 1) continue;
-            fail(
-                `${rel}:${block.line}`,
-                `the first paragraph of this \`${block.kind === 'inner' ? '//!' : '///'}\` block is ${sentences} sentences`,
-                'rustdoc shows the first paragraph alone, in module listings and the editor’s hover, so it is the summary and it is one sentence. End it after the first sentence with a blank `//!` or `///` line, and the rest becomes the body.',
-            );
-        }
-
-        // ── 14. No section labels ─────────────────────────────────────────────
-        for (const match of source.matchAll(RUST_SECTION_LABEL)) {
-            const at = match.index + (match[0].length - match[0].trimStart().length);
-            if (lexed.strings.some((str) => at > str.start && at < str.end)) continue;
-            fail(
-                `${rel}:${lineAt(source, at)}`,
-                `section-label comment: \`${match[0].trim().slice(0, 40)}\``,
-                'The item order already places every item, and a label goes stale the first time someone appends to the wrong block. Explain a why next to the code, or split the file.',
-            );
-        }
-
-        // ── 15. No `get_` on a getter ─────────────────────────────────────────
-        for (const match of lexed.code.matchAll(RUST_GETTER)) {
-            fail(
-                `${rel}:${lineAt(source, match.index)}`,
-                `\`${match[1] ?? ''}(&self)\` is a getter named with \`get_\``,
-                `A getter takes the field’s name: \`fn ${(match[1] ?? '').slice(4)}(&self)\` (Rust API Guidelines, C-GETTER). \`get\` is for a lookup that can miss, like \`HashMap::get\`.`,
-            );
-        }
-
-        // ── 16. Acronyms are words ────────────────────────────────────────────
-        for (const item of rustItems(source, lexed)) {
-            if (!['struct', 'enum', 'union', 'trait', 'type'].includes(item.kind)) continue;
-            if (!SHOUTED_ACRONYM.test(item.name)) continue;
-            fail(
-                `${rel}:${item.line}`,
-                `\`${item.name}\` writes an acronym in capitals`,
-                'Acronyms are one word in UpperCamelCase: `HttpClient`, `IoError` (RFC 430). Clippy’s `upper_case_acronyms` only flags a name in capitals throughout.',
-            );
-        }
-    }
+    // ── 13–16. Rust doc summaries, section labels, getters and acronyms ─────
+    for (const rel of rust) problems.push(...rustStyleProblems(rel, read(rel)));
 
     return { problems, files: ts.length + vue.length, rustFiles: rust.length, baselined: Object.keys(baseline).length };
 }

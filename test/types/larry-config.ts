@@ -126,3 +126,53 @@ defineConfig({
         'licenses': { distribution: 'open' },
     },
 });
+
+/** The gates a single-page app runs that have a required option, whichever way it is styled. */
+const APP_REQUIRED = {
+    ...REQUIRED,
+    'contrast': { skip: 'invented for the type test' },
+    'html-standards': { skip: 'invented for the type test' },
+    'i18n': { skip: 'invented for the type test' },
+    'testing': { skip: 'invented for the type test' },
+};
+
+/** The Tailwind gate as the README configures it. */
+const TAILWIND = {
+    'tailwind-standards': {
+        styles: 'src/styles',
+        src: 'src',
+        mainScript: 'src/main.ts',
+        viteConfigs: ['vite.config.ts'],
+    },
+};
+
+// An app styled with Tailwind runs the Tailwind gate and no SCSS gate; one left on SCSS, the reverse.
+defineConfig({ family: 'spa', styling: 'tailwind', gates: { ...APP_REQUIRED, ...TAILWIND } });
+// @ts-expect-error -- the Tailwind gate has required options, so it is configured or skipped.
+defineConfig({ family: 'spa', styling: 'tailwind', gates: APP_REQUIRED });
+defineConfig({
+    family: 'spa',
+    styling: 'tailwind',
+    gates: {
+        ...APP_REQUIRED,
+        ...TAILWIND,
+        // @ts-expect-error -- Tailwind replaces the SCSS this gate reads.
+        'scss-standards': { skip: 'invented for the type test' },
+    },
+});
+defineConfig({ family: 'spa', gates: { ...APP_REQUIRED, 'scss-standards': { skip: 'invented for the type test' } } });
+defineConfig({
+    family: 'spa',
+    gates: {
+        ...APP_REQUIRED,
+        'scss-standards': { skip: 'invented for the type test' },
+        // @ts-expect-error -- an SCSS app has no Tailwind theme to read.
+        'tailwind-standards': { skip: 'invented for the type test' },
+    },
+});
+
+// @ts-expect-error -- not a styling.
+defineConfig({ family: 'spa', styling: 'css-modules', gates: { ...APP_REQUIRED, ...TAILWIND } });
+
+// @ts-expect-error -- a library has no frontend to style.
+defineConfig({ family: 'library', styling: 'scss', gates: REQUIRED });

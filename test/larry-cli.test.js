@@ -174,6 +174,44 @@ test("the loaded config carries the app's frontend, Vue when it names none, and 
     assert.equal(await frontend({ ...base, frontend: 'react' }), 'react');
 });
 
+test('an app is styled with SCSS unless it names Tailwind, and only a project with a frontend names a styling', async (t) => {
+    const styling = async (config) => (await loadConfig(repo(t, configFile(config)))).styling;
+    assert.equal(await styling({ family: 'spa', gates: {} }), 'scss');
+    assert.equal(await styling({ family: 'tauri', styling: 'tailwind', gates: {} }), 'tailwind');
+    assert.equal(await styling(LIBRARY), null);
+    const base = { family: 'base', versioning: 'semver', nodeMajor: 26, gates: {} };
+    assert.equal(await styling(base), null);
+    assert.equal(await styling({ ...base, frontend: 'react', styling: 'tailwind' }), 'tailwind');
+
+    const problems = (config) => larry(repo(t, configFile(config)), 'check').err;
+    assert.match(
+        problems({ family: 'spa', styling: 'css', gates: {} }),
+        /styling is 'scss' or 'tailwind', not "css"\./,
+    );
+    assert.match(
+        problems({ ...LIBRARY, styling: 'scss' }),
+        /styling is for a family that ships a frontend: electron, fullstack, spa, tauri\. A library project has none: remove the line\./,
+    );
+    assert.match(
+        problems({ ...base, styling: 'tailwind' }),
+        /styling is for the frontend a base project names: add `frontend`, or remove the line\./,
+    );
+});
+
+test("a Tailwind app doesn't run the SCSS gate, and configuring it says why", (t) => {
+    assert.ok(gatesFor('spa').includes('scss-standards'));
+    assert.ok(!gatesFor('spa', 'tailwind').includes('scss-standards'));
+    assert.deepEqual(gatesFor('library'), gatesFor('library', null));
+
+    const config = { family: 'spa', styling: 'tailwind', gates: { 'scss-standards': { styles: 'src/styles' } } };
+    const result = larry(repo(t, configFile(config)), 'check');
+    assert.equal(result.code, 2);
+    assert.match(
+        result.err,
+        /"scss-standards" is for a frontend styled with scss, and this one is styled with tailwind, so its options would never be read\./,
+    );
+});
+
 test('an option the gate does not take stops the run, and names what it takes', (t) => {
     const stale = { ...LIBRARY, gates: { ...LIBRARY.gates, secrets: { allowlist: [], scanDirs: ['src'] } } };
     const result = larry(repo(t, configFile(stale)), 'check');
@@ -202,6 +240,9 @@ test('each option name gets one problem: a rename keeps its own, and root, skip 
     ]);
     assert.deepEqual(unknownOptionProblems('package-json', { nodeMajor: 26 }), [
         '"package-json".nodeMajor can\'t be set: the family fixes the Node major, or a base config\'s top-level `nodeMajor`.',
+    ]);
+    assert.deepEqual(unknownOptionProblems('contrast', { styling: 'tailwind' }), [
+        '"contrast".styling can\'t be set: the config\'s top-level `styling` names it for every gate.',
     ]);
     assert.deepEqual(unknownOptionProblems('html-standards', { indexHtml: 'index.html', frontend: 'react' }), [
         '"html-standards".frontend can\'t be set: the config\'s top-level `frontend` names the framework for every gate.',

@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { isAppFamily, type Frontend } from '../eslint/frontend.ts';
+import { isAppFamily, type Frontend, type Styling } from '../eslint/frontend.ts';
 import { FULLSTACK_WORKSPACES, type BasePaths, type PresetName } from '../eslint/presets.ts';
 import { isRecord, readJson, stringAt } from '../gates/lib/json.ts';
 import { FAMILY_NODE_MAJOR, NEWEST_LTS, firstMajor, isFloorOf, isNodeMajor } from '../gates/lib/node-major.ts';
@@ -71,6 +71,8 @@ export async function init(root: string, options: InitOptions): Promise<InitResu
     const { scan, sources } = sourceFolders(root, family, manifest);
     const engines = isRecord(manifest['engines']) ? manifest['engines'] : {};
     const nodeMajor = nodeMajorOf(family, stringAt(engines, 'node'));
+    const lists = dependencyLister(root, family, manifest);
+    const styling: Styling | null = isAppFamily(family) ? (lists('tailwindcss') ? 'tailwind' : 'scss') : null;
     const files = scaffoldFiles({
         family,
         distribution,
@@ -79,7 +81,8 @@ export async function init(root: string, options: InitOptions): Promise<InitResu
         sources,
         ciScripts,
         nodeMajor,
-        frontend: frontendOf(root, family, manifest),
+        frontend: isAppFamily(family) ? frontendOf(lists) : null,
+        styling,
         ...(family === 'base' && runtime !== null ? { basePaths: basePaths(root, sources, runtime) } : {}),
     });
 
@@ -118,7 +121,7 @@ export async function init(root: string, options: InitOptions): Promise<InitResu
         fs.writeFileSync(manifestPath, await prettify('package.json', JSON.stringify(inCanonicalOrder(updated))));
     }
 
-    result.next.push(...nextSteps(root, { family, versioning: scheme, nodeMajor }, manifest, result));
+    result.next.push(...nextSteps(root, { family, versioning: scheme, nodeMajor, styling }, manifest, result));
     return result;
 }
 
@@ -137,21 +140,23 @@ export function readManifest(root: string): Manifest {
 }
 
 /**
- * The framework an app depends on: Angular when its package.json lists `@angular/core`, React
- * when it lists `react`, Vue otherwise. A full-stack app's frontend is a workspace with a
- * package.json of its own. Null for a family with no frontend.
+ * Whether the project depends on a package. A full-stack app's frontend is a workspace with a
+ * package.json of its own, so its dependencies count too.
  */
-function frontendOf(root: string, family: PresetName, manifest: Manifest): Frontend | null {
-    if (!isAppFamily(family)) return null;
+function dependencyLister(root: string, family: PresetName, manifest: Manifest): (name: string) => boolean {
     const workspace = path.join(root, FULLSTACK_WORKSPACES.frontend, 'package.json');
     const manifests = family === 'fullstack' && fs.existsSync(workspace) ? [manifest, readJson(workspace)] : [manifest];
-    const lists = (name: string): boolean =>
+    return (name): boolean =>
         manifests.some((read) =>
             ['dependencies', 'devDependencies'].some((field) => {
                 const deps = isRecord(read) ? read[field] : undefined;
                 return isRecord(deps) && Object.hasOwn(deps, name);
             }),
         );
+}
+
+/** The framework an app depends on: Angular when it lists `@angular/core`, React when it lists `react`, Vue otherwise. */
+function frontendOf(lists: (name: string) => boolean): Frontend {
     if (lists('@angular/core')) return 'angular';
     return lists('react') ? 'react' : 'vue';
 }
@@ -203,11 +208,11 @@ function basePaths(root: string, sources: string[], runtime: Runtime): BasePaths
 
 function nextSteps(
     root: string,
-    project: { family: PresetName; versioning: Versioning; nodeMajor: number },
+    project: { family: PresetName; versioning: Versioning; nodeMajor: number; styling: Styling | null },
     manifest: Manifest,
     result: InitResult,
 ): string[] {
-    const { family, versioning, nodeMajor } = project;
+    const { family, versioning, nodeMajor, styling } = project;
     const next: string[] = [];
     if (manifest['type'] !== 'module') {
         next.push(
@@ -241,7 +246,7 @@ function nextSteps(
     if (ciCheck !== undefined && !RUNS_CHECK.test(ciCheck)) {
         next.push('package.json had a `ci:check` already: chain `npm run check` into it.');
     }
-    const skipped = unconfiguredGates(family);
+    const skipped = unconfiguredGates(family, styling);
     if (result.written.includes('larry.config.ts') && skipped.length > 0) {
         next.push(
             `larry.config.ts skips ${skipped.length} gates that need paths only this project knows: ${skipped.map(([name]) => name).join(', ')}. Give each its options and remove its skip.`,
@@ -259,7 +264,7 @@ function nextSteps(
     }
     if (isAppFamily(family) && result.written.includes('.stylelintrc.mjs')) {
         next.push(
-            ".stylelintrc.mjs uses the defaults. The README's Stylelint table lists the options a UI usually sets.",
+            `.stylelintrc.mjs ${styling === 'tailwind' ? 'sets only `styling`' : 'uses the defaults'}. The README's Stylelint table lists the options a UI usually sets.`,
         );
     }
     next.push('Run `npm install`, so `prepare` installs the git hooks, then `npx larry doctor` to check the install.');

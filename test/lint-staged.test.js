@@ -15,7 +15,7 @@ test('script files are formatted before ESLint judges them, and again after it f
 test('stylelint and extra tasks are added without touching the script-file order', () => {
     const config = lintStaged({ stylelint: true, tasks: { '*.sh': 'shellcheck' } });
     assert.deepEqual(config['*.{ts,tsx,vue}'], ['prettier --write', 'eslint --fix', 'prettier --write']);
-    assert.deepEqual(config['*.{scss,vue}'], ['stylelint --fix']);
+    assert.deepEqual(config['*.{css,scss,vue}'], ['stylelint --fix']);
     assert.equal(config['*.sh'], 'shellcheck');
 });
 

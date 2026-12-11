@@ -213,6 +213,10 @@
             "types": "./dist/gates/security-drift.d.ts",
             "default": "./dist/gates/security-drift.js"
         },
+        "./gates/tailwind-standards": {
+            "types": "./dist/gates/tailwind-standards.d.ts",
+            "default": "./dist/gates/tailwind-standards.js"
+        },
         "./gates/tauri-commands": {
             "types": "./dist/gates/tauri-commands.d.ts",
             "default": "./dist/gates/tauri-commands.js"
@@ -297,6 +301,7 @@
         "eslint": "10.16.0",
         "eslint-config-prettier": "10.1.8",
         "eslint-import-resolver-typescript": "4.4.5",
+        "eslint-plugin-better-tailwindcss": "4.12.0",
         "eslint-plugin-import-x": "4.19.0",
         "eslint-plugin-react-hooks": "7.1.1",
         "eslint-plugin-vue": "10.11.1",
@@ -310,8 +315,10 @@
         "postcss-html": "2.0.0",
         "postcss-scss": "4.0.9",
         "prettier": "3.9.10",
+        "prettier-plugin-tailwindcss": "0.8.1",
         "semver": "7.8.5",
         "stylelint": "17.16.0",
+        "stylelint-config-standard": "40.0.0",
         "stylelint-config-standard-scss": "17.0.0",
         "stylelint-declaration-strict-value": "1.12.1",
         "stylelint-scss": "7.3.0",
