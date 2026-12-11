@@ -773,11 +773,11 @@ error beside it.
 | `rules`             | `{}`     | extra commitlint rules, merged last                                  |
 
 **lint-staged.** It runs Prettier, `eslint --fix`, then Prettier again on staged `.ts`, `.tsx`,
-`.vue` and `.html` files, and Prettier on `.scss`, `.json` and `.md` files. An `.html` file no
+`.vue` and `.html` files, and Prettier on `.css`, `.scss`, `.json` and `.md` files. An `.html` file no
 ESLint config reads, such as `index.html`, is skipped without a warning. ESLint runs on Prettier's
 layout because the brace rule measures the line Prettier laid out, so with ESLint first a commit
-could pass the hook and fail CI. Pass `stylelint: true` to also run Stylelint on `.scss` and `.vue`
-files, and `tasks` to add more glob → command entries.
+could pass the hook and fail CI. Pass `stylelint: true` to also run Stylelint on `.css`, `.scss`
+and `.vue` files, and `tasks` to add more glob → command entries.
 
 ## CI gates
 

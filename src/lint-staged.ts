@@ -4,7 +4,7 @@
  */
 
 export type LintStagedOptions = {
-    /** Also run `stylelint --fix` on staged SCSS and Vue files. Defaults to false. */
+    /** Also run `stylelint --fix` on staged CSS, SCSS and Vue files. Defaults to false. */
     stylelint?: boolean;
     /** Extra glob → command entries, merged last. */
     tasks?: Record<string, string | string[]>;
@@ -18,8 +18,8 @@ export function lintStaged(options: LintStagedOptions = {}): Record<string, stri
         '*.{ts,tsx,vue}': ['prettier --write', 'eslint --fix', 'prettier --write'],
         // Angular templates; index.html, which no ESLint config parses, is skipped without a warning.
         '*.html': ['prettier --write', 'eslint --fix --no-warn-ignored', 'prettier --write'],
-        ...(stylelint ? { '*.{scss,vue}': ['stylelint --fix'] } : {}),
-        '*.{scss,json,md}': ['prettier --write'],
+        ...(stylelint ? { '*.{css,scss,vue}': ['stylelint --fix'] } : {}),
+        '*.{css,scss,json,md}': ['prettier --write'],
         ...tasks,
     };
 }

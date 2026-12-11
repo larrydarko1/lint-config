@@ -247,6 +247,8 @@ Run each step, then `npm run ci:check` at the end.
   list of frameworks, Angular included: a full-stack app's backend and shared code, and an
   Electron app's main process and shared schemas. Before, each list was written out on its own,
   and Electron's main process could import `vue-router`, `pinia` and `vue-i18n`.
+- `lintStaged()` formats staged `.css` files with Prettier, and with `stylelint: true` lints them
+  too. Before, a plain stylesheet reached CI unformatted and unlinted.
 
 ### Removed
 
