@@ -69,6 +69,8 @@ Run each step, then `npm run ci:check` at the end.
 16. Run `npx eslint .`. Where it refuses a UI framework's import in an Electron app's main process
     or shared schemas (`vue-router`, `pinia`, `vue-i18n` were allowed in main), or in a full-stack
     app's backend or shared code, move the code that needs it into the frontend.
+17. Run `npx larry upgrade`. It renames the `html-standards` gate's `baseScss` to `baseStylesheet`
+    in `larry.config.ts`.
 
 ### Added
 
@@ -249,6 +251,8 @@ Run each step, then `npm run ci:check` at the end.
   list of frameworks, Angular included: a full-stack app's backend and shared code, and an
   Electron app's main process and shared schemas. Before, each list was written out on its own,
   and Electron's main process could import `vue-router`, `pinia` and `vue-i18n`.
+- **Breaking:** the `html-standards` gate's `baseScss` is called `baseStylesheet`, since a Tailwind
+  app's is `base.css`. `larry check` stops on the old name, and `larry upgrade` renames it.
 - `lintStaged()` formats staged `.css` files with Prettier, and with `stylelint: true` lints them
   too. Before, a plain stylesheet reached CI unformatted and unlinted.
 

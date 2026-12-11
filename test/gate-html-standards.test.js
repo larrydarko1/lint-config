@@ -49,7 +49,7 @@ const good = (overrides = {}) => ({
 });
 
 const run = (root, options = {}) =>
-    inspectHtmlStandards({ root, indexHtml: 'src/index.html', baseScss: 'src/base.scss', ...options });
+    inspectHtmlStandards({ root, indexHtml: 'src/index.html', baseStylesheet: 'src/base.scss', ...options });
 
 const whats = (result) => result.problems.map((p) => p.what);
 
@@ -358,7 +358,7 @@ test('a variable is a fine duration as long as it is forced', (t) => {
     assert.deepEqual(run(tree(t, good({ 'src/base.scss': scss }))).problems, []);
 });
 
-test("no baseScss means the override is not this gate's business", (t) => {
+test("no baseStylesheet means the override is not this gate's business", (t) => {
     const root = tree(t, { 'src/index.html': SHELL, 'src/main.ts': 'export {};\n' });
     assert.deepEqual(inspectHtmlStandards({ root, indexHtml: 'src/index.html' }).problems, []);
 });

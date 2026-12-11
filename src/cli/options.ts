@@ -44,7 +44,7 @@ const OPTION_NAMES = everyOption({
     'dead-code': ['budgets', 'checksDir', 'notMachineChecked', 'publicApi'],
     'declaration-order': ['exclude', 'importOrder', 'sourceRoots'],
     'duplication': ['ceilings', 'config', 'crossCloneAllowed', 'ignoreDirs', 'maxCloneTokens', 'perRoot', 'scan'],
-    'html-standards': ['baseScss', 'csp', 'indexHtml', 'placeholderOrigin', 'require'],
+    'html-standards': ['baseStylesheet', 'csp', 'indexHtml', 'placeholderOrigin', 'require'],
     'i18n': ['configFile', 'configNotes', 'customLocales', 'localeDir', 'reference'],
     'licenses': ['allowLicenses', 'allowlist', 'distribution', 'includeDev', 'today'],
     'overrides': ['allowlist', 'today'],
