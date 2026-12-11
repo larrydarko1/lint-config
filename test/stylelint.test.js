@@ -12,10 +12,10 @@ import { stylelint } from '../src/stylelint.ts';
 const CONFIG_BASEDIR = path.resolve(import.meta.dirname, '..');
 
 /** Rules reported for `code`, deduped — the plugin names are what the tests assert on. */
-const rulesFor = async (code, options) => {
+const rulesFor = async (code, options, codeFilename = 'test.scss') => {
     const result = await stylelintApi.lint({
         code,
-        codeFilename: 'test.scss',
+        codeFilename,
         config: stylelint(options),
         configBasedir: CONFIG_BASEDIR,
     });
@@ -109,4 +109,54 @@ test('rules and overrides stay available as an escape hatch', async () => {
 
     assert.equal(config.rules['declaration-no-important'], null);
     assert.ok(config.overrides.some((o) => o.files.includes('x.scss')));
+});
+
+const TAILWIND = { styling: 'tailwind' };
+
+test("styling: 'tailwind' reads Tailwind v4's at-rules, functions and token names as CSS", async () => {
+    const code = `@import 'tailwindcss';
+@import './tokens.css';
+
+@custom-variant hocus (&:hover, &:focus-visible);
+
+@theme {
+    --color-*: initial;
+    --color-accent: oklch(58% 0.2 275deg);
+    --text-sm: 0.875rem;
+    --text-sm--line-height: 1.25rem;
+}
+
+@utility tab-4 {
+    tab-size: 4;
+}
+
+.prose a {
+    @apply underline;
+
+    color: --alpha(var(--color-accent) / 70%);
+    margin-block: --spacing(4);
+    margin-inline: calc(--spacing(2) * -1);
+}
+`;
+    assert.deepEqual(await rulesFor(code, TAILWIND, 'base.css'), []);
+});
+
+test("styling: 'tailwind' refuses a v3 directive, theme(), a url() import and a token name out of case", async () => {
+    assert.deepEqual(await rulesFor('@tailwind base;\n', TAILWIND, 'index.css'), ['at-rule-no-unknown']);
+    assert.ok(
+        (await rulesFor('.a {\n    color: theme(--color-accent);\n}\n', TAILWIND, 'a.css')).includes(
+            'function-no-unknown',
+        ),
+    );
+    assert.deepEqual(await rulesFor("@import url('./tokens.css');\n", TAILWIND, 'index.css'), ['import-notation']);
+    assert.deepEqual(await rulesFor('@theme {\n    --colorAccent: #fff;\n}\n', TAILWIND, 'tokens.css'), [
+        'custom-property-pattern',
+    ]);
+});
+
+test("styling: 'tailwind' leaves whether a var(--x) resolves to the tailwind-standards gate", async () => {
+    // Tailwind's own theme declares --radius-md; no file Stylelint reads does.
+    const code = '.a {\n    border-radius: var(--radius-md);\n}\n';
+    assert.ok((await rulesFor(code, {}, 'a.css')).includes('no-unknown-custom-properties'));
+    assert.ok(!(await rulesFor(code, TAILWIND, 'a.css')).includes('no-unknown-custom-properties'));
 });

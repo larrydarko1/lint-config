@@ -180,6 +180,9 @@ Run each step, then `npm run ci:check` at the end.
 - `tailwindPrettierConfig(stylesheet)` from `@larrydarko/lint-config/prettier`: the Prettier config
   with `prettier-plugin-tailwindcss`, which sorts each class list against the project's entry
   stylesheet, so a token's class sorts among Tailwind's own.
+- `stylelint({ styling: 'tailwind' })` lints the plain CSS of an app styled with Tailwind: Tailwind
+  v4's at-rules and functions are known, a v3 `@tailwind` directive and the deprecated `theme()`
+  fail, and the SCSS-only options are a type error beside it.
 
 ### Changed
 
