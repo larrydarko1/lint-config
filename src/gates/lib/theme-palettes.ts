@@ -276,6 +276,15 @@ export function readPalettes({
     };
 }
 
+/** How to name a palette in a message, in this project's own vocabulary. */
+export function describePalette(themes: ThemeSource, name: string): string {
+    if (themes.source === 'json-presets') return `\`${name}.json\``;
+    if (themes.source === 'css-blocks') {
+        return themes.selector === 'data-theme' ? `\`[data-theme='${name}']\`` : `\`#app.${name}\``;
+    }
+    return `\`$${name}\``;
+}
+
 /** Names of the `--custom-properties` declared in a block of CSS. */
 export function cssCustomProps(body: string): string[] {
     return [...body.matchAll(/^\s*--([a-z0-9-]+)\s*:/gim)].map((m) => m[1] ?? '');
