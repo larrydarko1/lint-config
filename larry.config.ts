@@ -18,8 +18,6 @@ export default defineConfig({
                 'src/gates/error-handling/fullstack.ts': 546,
                 'src/gates/extension-manifest.ts': 403,
                 'src/gates/ipc-standards.ts': 485,
-                // db-drift.ts's entry, moved here with the MongoDB checks it covered.
-                'src/gates/lib/db-drift/mongo.ts': 578,
                 'src/gates/lib/rust.ts': 439,
                 'src/gates/metrics.ts': 702,
                 'src/gates/pipeline.ts': 667,

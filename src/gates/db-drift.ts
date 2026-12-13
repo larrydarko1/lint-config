@@ -2,7 +2,7 @@
  * Database drift: the cross-file layer (ESLint sees one file, contract tests one module).
  * Its checks are kept by database group, and a project runs the groups its database names
  * (eslint/database.ts): the ones every database shares (shutdown, drain order, ops-script
- * safety), then the database's own (lib/db-drift/mongo.ts for MongoDB's schema, migrations
+ * safety), then the database's own (lib/db-drift/mongo/ for MongoDB's schema, migrations
  * and backups). Omit the ops and backup options where they do not apply, and say so in the shim.
  */
 import fs from 'node:fs';
@@ -10,7 +10,7 @@ import path from 'node:path';
 
 import { DATABASES, type Database, type DatabaseGroup } from '../eslint/database.ts';
 import type { DriftContext, DriftCounts, DriftGroup } from './lib/db-drift/group.ts';
-import { mongoDrift, type MongoDriftOptions } from './lib/db-drift/mongo.ts';
+import { mongoDrift, type MongoDriftOptions } from './lib/db-drift/mongo/index.ts';
 import { sharedDrift, type SharedDriftOptions } from './lib/db-drift/shared.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, plural, type GateFailure } from './lib/report.ts';
