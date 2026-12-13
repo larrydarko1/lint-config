@@ -34,7 +34,7 @@ type GateEntry<
     TFamilies extends readonly PresetName[],
     TOptions,
     TStyling extends Styling | undefined,
-    TDatabase extends Database | undefined,
+    TNeedsDatabase extends boolean,
 > = {
     /** The families whose projects run this gate. */
     families: TFamilies;
@@ -44,8 +44,8 @@ type GateEntry<
     facts: readonly FactName[];
     /** The styling a project must use to run it, or `undefined` for a gate every styling runs. */
     styling: TStyling | undefined;
-    /** The database a project must use to run it, or `undefined` for a gate every project runs, with a database or without. */
-    database: TDatabase | undefined;
+    /** Whether only a project with a database runs it: its checks are each database's own, by the database's rule groups. */
+    needsDatabase: TNeedsDatabase | undefined;
 };
 
 /** The facts a gate's options take. An option that shares a fact's name but not its type is the gate's own. */
@@ -53,21 +53,21 @@ export type FactsTaken<TOptions> = {
     [TFact in FactName]: TOptions extends Pick<ProjectFacts, TFact> ? TFact : never;
 }[FactName];
 
-/** The styling and database a gate is for, when it is for one. */
-type Scope<TStyling extends Styling | undefined, TDatabase extends Database | undefined> = {
+/** The styling a gate is for, when it is for one, and whether it is for a project with a database. */
+type Scope<TStyling extends Styling | undefined, TNeedsDatabase extends boolean> = {
     styling?: TStyling;
-    database?: TDatabase;
+    needsDatabase?: TNeedsDatabase;
 };
 
 /**
  * A gate whose options take a fact names it, or `larry check` would never give it one. A gate
- * for one way of styling, or for one database, names that too.
+ * for one way of styling, or only for a project with a database, says that too.
  */
-type GateFlags<TOptions, TStyling extends Styling | undefined, TDatabase extends Database | undefined> = [
+type GateFlags<TOptions, TStyling extends Styling | undefined, TNeedsDatabase extends boolean> = [
     FactsTaken<TOptions>,
 ] extends [never]
-    ? [] | [Scope<TStyling, TDatabase>]
-    : [{ facts: Record<FactsTaken<TOptions>, true> } & Scope<TStyling, TDatabase>];
+    ? [] | [Scope<TStyling, TNeedsDatabase>]
+    : [{ facts: Record<FactsTaken<TOptions>, true> } & Scope<TStyling, TNeedsDatabase>];
 
 export type GateName = keyof typeof GATES;
 
@@ -84,9 +84,11 @@ export type FamilyGate<
 > = {
     [TName in GateName]: TFamily extends (typeof GATES)[TName]['families'][number]
         ? (typeof GATES)[TName]['styling'] extends TStyling | undefined
-            ? (typeof GATES)[TName]['database'] extends TDatabase | undefined
-                ? TName
-                : never
+            ? true extends (typeof GATES)[TName]['needsDatabase']
+                ? [TDatabase] extends [null]
+                    ? never
+                    : TName
+                : TName
             : never
         : never;
 }[GateName];
@@ -161,7 +163,10 @@ export const GATES = {
     ),
     'publish': gate(['library'], async () => (await import('./publish.ts')).checkPublish),
     'api-standards': gate(BACKEND, async () => (await import('./api-standards.ts')).checkApiStandards),
-    'db-drift': gate(BACKEND, async () => (await import('./db-drift.ts')).checkDbDrift, { database: 'mongo' }),
+    'db-drift': gate(BACKEND, async () => (await import('./db-drift.ts')).checkDbDrift, {
+        facts: { database: true },
+        needsDatabase: true,
+    }),
     'docker': gate(BACKEND, async () => (await import('./docker.ts')).checkDocker),
     'env-drift': gate(BACKEND, async () => (await import('./env-drift.ts')).checkEnvDrift),
     'error-handling/fullstack': gate(
@@ -179,7 +184,7 @@ export const GATES = {
 /**
  * The gates a project of `family` runs, in the order they are listed above.
  * @param styling How its frontend is styled: the family's default, SCSS for an app, when left out.
- * @param database What its backend stores data in: the family's default, MongoDB for a backend, when left out.
+ * @param database What it stores data in: the family's default when left out.
  */
 export function gatesFor<TFamily extends PresetName>(
     family: TFamily,
@@ -192,11 +197,11 @@ export function gatesFor<TFamily extends PresetName>(
             // Widened from the literal tuple each entry keeps.
             const families: readonly PresetName[] = GATES[name].families;
             const forStyling: Styling | undefined = GATES[name].styling;
-            const forDatabase: Database | undefined = GATES[name].database;
+            const needsDatabase: boolean | undefined = GATES[name].needsDatabase;
             return (
                 families.includes(family) &&
                 (forStyling === undefined || forStyling === styling) &&
-                (forDatabase === undefined || forDatabase === database)
+                (needsDatabase !== true || database !== null)
             );
         });
 }
@@ -206,19 +211,19 @@ function gate<
     const TFamilies extends readonly PresetName[],
     TOptions,
     const TStyling extends Styling | undefined = undefined,
-    const TDatabase extends Database | undefined = undefined,
+    const TNeedsDatabase extends boolean = false,
 >(
     families: TFamilies,
     load: () => Promise<Check<TOptions>>,
-    ...flags: GateFlags<TOptions, TStyling, TDatabase>
-): GateEntry<TFamilies, TOptions, TStyling, TDatabase> {
-    const [named]: readonly ({ facts?: object } & Scope<TStyling, TDatabase>)[] = flags;
+    ...flags: GateFlags<TOptions, TStyling, TNeedsDatabase>
+): GateEntry<TFamilies, TOptions, TStyling, TNeedsDatabase> {
+    const [named]: readonly ({ facts?: object } & Scope<TStyling, TNeedsDatabase>)[] = flags;
     return {
         families,
         load,
         facts: Object.values(FACTS).filter((fact) => named?.facts !== undefined && Object.hasOwn(named.facts, fact)),
         styling: named?.styling,
-        database: named?.database,
+        needsDatabase: named?.needsDatabase,
     };
 }
 

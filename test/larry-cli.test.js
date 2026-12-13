@@ -271,7 +271,7 @@ test("a backend with no database doesn't run db-drift, and configuring it says w
     assert.equal(result.code, 2);
     assert.match(
         result.err,
-        /"db-drift" is for a backend that stores its data in mongo, and this one's database is none, so its options would never be read\./,
+        /"db-drift" checks the project's database, and this one's database is none, so its options would never be read\./,
     );
 });
 

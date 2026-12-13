@@ -9,7 +9,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { CONFIG_FILES } from '../config.ts';
-import { databaseOf } from '../eslint/database.ts';
+import { databaseOf, defaultDatabase } from '../eslint/database.ts';
 import { frameworkOf, stylingOf } from '../eslint/frontend.ts';
 import { FAMILIES, isFamily, type PresetName } from '../eslint/presets.ts';
 import { isRecord } from '../gates/lib/json.ts';
@@ -164,15 +164,17 @@ function notRunProblem(
     stored: Pick<ProjectFacts, 'database'> | { problem: string },
 ): string {
     const forStyling = GATES[name].styling;
-    const forDatabase = GATES[name].database;
     const runIn = (styling: ProjectFacts['styling'], database: ProjectFacts['database']): boolean =>
         (gatesFor(family, styling, database) as readonly string[]).includes(name);
     if (forStyling !== undefined && runIn(forStyling, 'problem' in stored ? null : stored.database)) {
         return `"${name}" is for a frontend styled with ${forStyling}, and this one is styled with ${'problem' in styled ? 'something else' : styled.styling}, so its options would never be read.`;
     }
-    if (forDatabase !== undefined && runIn('problem' in styled ? null : styled.styling, forDatabase)) {
-        const current = 'problem' in stored ? 'something else' : (stored.database ?? 'none');
-        return `"${name}" is for a backend that stores its data in ${forDatabase}, and this one's database is ${current}, so its options would never be read.`;
+    if (
+        GATES[name].needsDatabase === true &&
+        runIn('problem' in styled ? null : styled.styling, defaultDatabase(family))
+    ) {
+        const current = 'problem' in stored ? 'something else' : 'none';
+        return `"${name}" checks the project's database, and this one's database is ${current}, so its options would never be read.`;
     }
     return `"${name}" is not a gate ${family} projects run, so its options would never be read.`;
 }

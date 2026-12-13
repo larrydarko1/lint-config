@@ -1,0 +1,38 @@
+/**
+ * What each database group's part of db-drift is given and gives back. The gate stacks the
+ * groups a database names, `shared` first, as ESLint stacks their rules.
+ */
+import type { GateFailure } from '../report.ts';
+
+/** A deployable process that holds a database connection. */
+export type DbService = {
+    name: string;
+    /** Its entry file, which must handle SIGTERM/SIGINT. */
+    entry: string;
+    /** Set false for a process that closes its client some other way. Default: true. */
+    closes?: boolean;
+};
+
+/** The gate's state, which every group's checks read from and report into. */
+export type DriftContext = {
+    read: (rel: string) => string;
+    exists: (rel: string) => boolean;
+    fail: (file: string | null, what: string, why: string) => void;
+    problems: GateFailure[];
+    /** Advisories that must never fail a build — a stale drill, a late backup. */
+    warnings: string[];
+    root: string;
+};
+
+/** What the summary line counts. */
+export type DriftCounts = { collections: string[]; indexes: number; migrations: number };
+
+/** What a group's checks give back: `halted` when a failure leaves the rest with nothing to read. */
+export type DriftResult = { halted: boolean; counts?: DriftCounts };
+
+/** One group's checks. */
+export type DriftGroup<TOptions> = {
+    /** Paths every check of the group reads. A moved one stops the gate, so no rule passes on nothing. */
+    anchors: (options: TOptions) => string[];
+    inspect: (options: TOptions, context: DriftContext) => Promise<DriftResult>;
+};

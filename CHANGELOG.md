@@ -199,6 +199,8 @@ Run each step, then `npm run ci:check` at the end.
   the default, or `'none'` for a backend with no database. It replaces `apiStandards({ mongo })`,
   so the database is named once, and `larry check` reads it too: under `'none'`, `db-drift` doesn't
   run. A full-stack app can now leave out the Mongo rules as well, in its api and its services.
+  Called directly rather than by `larry check`, `checkDbDrift()` takes the database as
+  `checkChangelog()` takes `versioning`: `checkDbDrift({ database: 'mongo', … })`.
 
 ### Changed
 

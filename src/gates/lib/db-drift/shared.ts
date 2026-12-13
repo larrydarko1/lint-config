@@ -1,0 +1,173 @@
+/**
+ * The drift checks no database changes: every process drains before it exits, a queue
+ * worker in dependency order, no migrate-down script, and the ops scripts' safety.
+ */
+import { recordAt } from '../json.ts';
+import type { DbService, DriftGroup, DriftResult } from './group.ts';
+
+/** An ordered drain, from what produces work to what stores it. */
+type DrainOrder = {
+    file: string;
+    stages: { what: string; pattern: RegExp }[];
+};
+
+type SharedOps = {
+    /** Destructive scripts that must refuse to run when NODE_ENV=production. */
+    productionRefusals?: string[];
+    /** The wipe script: needs a TTY check and a prompt to type the database name. */
+    wipe?: {
+        file: string;
+        /** How the script names the target database, e.g. `cfg.mongoDb`. */
+        dbNameExpression: string;
+    };
+    /** The restore script, which must flush Redis BEFORE it re-queues. */
+    restore?: { file: string };
+    /** Scripts that must all read env through one loader, so they cannot target different databases. */
+    envLoaderConsumers?: string[];
+    /** The loader's module path fragment. Default: `lib/env`. */
+    envLoader?: string;
+};
+
+export type SharedDriftOptions = {
+    /** Every process that holds a connection. */
+    services?: DbService[];
+    /** A queue worker's ordered shutdown. */
+    drainOrder?: DrainOrder;
+    /** Manifests to check for a migrate-down script. */
+    packageManifests?: string[];
+    /** Operational script safety. Omit in a repo with no ops scripts. */
+    ops?: SharedOps;
+};
+
+export const sharedDrift: DriftGroup<SharedDriftOptions> = {
+    anchors: (): string[] => [],
+    inspect: (
+        { services = [], drainOrder, packageManifests = [], ops },
+        { read, exists, fail },
+    ): Promise<DriftResult> => {
+        // ── 12. Every service drains before it exits ─────────────────────────────
+        for (const service of services) {
+            const source = read(service.entry);
+            for (const signal of ['SIGTERM', 'SIGINT']) {
+                // Quoted, so a comment naming the signal does not count.
+                if (new RegExp(`['"]${RegExp.escape(signal)}['"]`).test(source)) continue;
+                fail(
+                    service.entry,
+                    `has no ${signal} handler`,
+                    'Every rolling deploy and pod eviction sends it. Without a handler, in-flight queries are severed mid-write rather than drained — and an HTTP server without one fails loudly on the next deploy, while a worker without one just silently corrupts whatever job was running.',
+                );
+            }
+        }
+
+        // ── 13. A queue worker drains in dependency order ────────────────────────
+        // Consumers stop before the database client closes: active jobs are in-flight writes.
+        if (drainOrder !== undefined) {
+            const source = read(drainOrder.file);
+            const found = drainOrder.stages.map((stage) => ({ ...stage, at: source.search(stage.pattern) }));
+            const missing = found.filter((stage) => stage.at === -1);
+
+            if (missing.length > 0) {
+                fail(
+                    drainOrder.file,
+                    `the shutdown is missing ${missing.map((stage) => stage.what).join(', ')}`,
+                    'Either the shutdown was restructured — in which case re-point this rule — or a stage was dropped. Both need a human, because neither shows up until a deploy.',
+                );
+            }
+            const pairs =
+                missing.length > 0 ? [] : found.slice(1).map((current, i) => ({ previous: found[i], current }));
+            for (const { previous, current } of pairs) {
+                if (previous === undefined || previous.at < current.at) continue;
+                fail(
+                    drainOrder.file,
+                    `${current.what} happens before ${previous.what}`,
+                    'The drain has to run in dependency order, from the thing that produces work to the thing that stores it. Any other order severs a write that was already in progress.',
+                );
+            }
+        }
+
+        // ── 15. No migrate-down script ──────────────────────────────────────────
+        for (const rel of packageManifests) {
+            if (!exists(rel)) continue;
+            const scripts = recordAt(JSON.parse(read(rel)), 'scripts');
+            const down = Object.keys(scripts).filter((name) => /migrate.*down|down.*migrate/i.test(name));
+            if (down.length === 0) continue;
+            fail(
+                rel,
+                `exposes ${down.map((name) => `\`${name}\``).join(', ')}`,
+                'It puts an unreviewed, untested, data-losing migration one keystroke away from the migrate script — reachable during an incident, which is the only time anyone would reach for it.',
+            );
+        }
+
+        // ── 16. Ops script safety ────────────────────────────────────────────────
+        if (ops !== undefined) {
+            for (const rel of ops.productionRefusals ?? []) {
+                if (!exists(rel)) continue;
+                if (/process\.env(?:\.NODE_ENV|\['NODE_ENV'\]) === 'production'/.test(read(rel))) continue;
+                fail(
+                    rel,
+                    'has no NODE_ENV=production refusal',
+                    'It is destructive and not reversible by a script. The refusal is the last thing standing between a mistyped command and real data.',
+                );
+            }
+
+            if (ops.wipe !== undefined) {
+                const source = read(ops.wipe.file);
+                const dbName = RegExp.escape(ops.wipe.dbNameExpression);
+                if (!/\bisTTY\b/.test(source)) {
+                    fail(
+                        ops.wipe.file,
+                        'has no TTY check',
+                        'This is the guard that actually keeps it out of CI. A misconfigured CI variable pointing at a real database is exactly how this ends badly, and "we just will not add it to the workflow" is not a control.',
+                    );
+                }
+                if (!new RegExp(String.raw`confirm\(\x60[^\x60]*\$\{${dbName}`).test(source)) {
+                    fail(
+                        ops.wipe.file,
+                        'no longer names the database in its confirmation prompt',
+                        'A prompt you answer with "yes" is one you can muscle-memory through without ever reading which database you are pointed at.',
+                    );
+                }
+                if (!new RegExp(String.raw`answer !== ${dbName}`).test(source)) {
+                    fail(
+                        ops.wipe.file,
+                        'no longer compares the typed answer to the database name',
+                        'Any input proceeds, so the prompt has become a keystroke rather than a check.',
+                    );
+                }
+            }
+
+            if (ops.restore !== undefined) {
+                const source = read(ops.restore.file);
+                // With the dot, so an inline type's `flushdb(): …` does not count.
+                const flush = source.search(/\.flushdb\s*\(\s*\)/);
+                const enqueue = source.search(/queue\.add\(/);
+
+                if (flush === -1) {
+                    fail(
+                        ops.restore.file,
+                        'does not flush Redis',
+                        'Stale cache entries point at pre-restore rows, so the restored database is served through a cache describing the old one.',
+                    );
+                } else if (enqueue !== -1 && flush > enqueue) {
+                    fail(
+                        ops.restore.file,
+                        'flushes Redis after queueing jobs',
+                        'The job queue lives in Redis too, so the flush deletes the jobs it just queued. The restore reports success and every item waiting on derived state stays unprocessed forever. Flush first.',
+                    );
+                }
+            }
+
+            for (const rel of ops.envLoaderConsumers ?? []) {
+                if (!exists(rel)) continue;
+                const loader = new RegExp(`from\\s*['"][^'"]*${RegExp.escape(ops.envLoader ?? 'lib/env')}`);
+                if (loader.test(read(rel))) continue;
+                fail(
+                    rel,
+                    `does not load env through ${ops.envLoader ?? 'the shared loader'}`,
+                    'Two loaders means two .env precedence rules, and then the migrate script and the backup script can quietly target two different databases. That is not a hypothetical: it is the failure the shared loader was written for.',
+                );
+            }
+        }
+        return Promise.resolve({ halted: false });
+    },
+};

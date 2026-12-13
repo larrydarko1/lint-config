@@ -4,8 +4,8 @@
  * none says `'none'`; a family no database is for leaves the line out.
  *
  * Each database is a stack of rule groups: the rules every database shares, then its own.
- * ESLint's rules (api/database-rules.ts) are kept in a record over every group, so a group
- * cannot be added without its rules.
+ * ESLint's rules (api/database-rules.ts) and db-drift's checks (gates/lib/db-drift/) are each
+ * kept in a record over every group, so a group cannot be added without both.
  */
 import type { PresetName } from './presets.ts';
 

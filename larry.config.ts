@@ -12,13 +12,14 @@ export default defineConfig({
             baseline: {
                 'src/eslint/presets.ts': 401,
                 'src/gates/api-standards.ts': 1604,
-                'src/gates/db-drift.ts': 752,
                 'src/gates/declaration-order.ts': 531,
                 'src/gates/docker.ts': 574,
                 'src/gates/electron-security.ts': 451,
                 'src/gates/error-handling/fullstack.ts': 546,
                 'src/gates/extension-manifest.ts': 403,
                 'src/gates/ipc-standards.ts': 485,
+                // db-drift.ts's entry, moved here with the MongoDB checks it covered.
+                'src/gates/lib/db-drift/mongo.ts': 578,
                 'src/gates/lib/rust.ts': 439,
                 'src/gates/metrics.ts': 702,
                 'src/gates/pipeline.ts': 667,

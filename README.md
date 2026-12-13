@@ -1415,6 +1415,13 @@ ban, typed collections, one client in `src/lib/db.ts`, indexes in the manifest, 
 migrations) from the api, its services and `db/migrations/`, and no longer needs the api's
 `dbModule` to exist.
 
+Each database's rules are a stack of groups: the ones every database shares, then its own. ESLint
+and `db-drift` both run the groups of the database named here. Today MongoDB is the only database,
+and the shared group holds `db-drift`'s checks that name none: every process drains on SIGTERM and
+SIGINT, a worker in dependency order, no migrate-down script, and the ops scripts' safety.
+Called directly rather than by `larry check`, `checkDbDrift()` takes the database as an option:
+`checkDbDrift({ database: 'mongo', … })`.
+
 ## Response schemas
 
 An API response should carry only the fields the frontend uses. The reliable way to get that is
