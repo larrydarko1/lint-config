@@ -15,7 +15,7 @@ export type BackupOptions = {
 };
 
 /** How an engine's backups are made and counted. */
-export type DumpShape = {
+type DumpShape = {
     /** The dump tool, named in the reason a drill matters. */
     dumpTool: string;
     /** The field of latest.json holding the dump's total count. */
