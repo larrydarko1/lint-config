@@ -1,14 +1,15 @@
 import type { SyntaxBan } from '../rules/code-style.ts';
 
 /** What the messages point the reader at: each family's own files. */
-type DbMessagePaths = {
+export type DbMessagePaths = {
     /** The index manifest ensureIndexes() applies. */
     indexManifest: string;
     /** Where each collection's document type is declared. */
     documentTypes: string;
 };
 
-type MongoArea = 'migration' | 'application' | 'dbModule' | 'serviceEntry';
+/** Where a backend meets its database: migrations, application code, its db module and a service's. */
+export type DbArea = 'migration' | 'application' | 'dbModule' | 'serviceEntry';
 
 const DOWN_MESSAGE =
     'Migrations are forward-only: no down(). A reversal that loses data is not a rollback (the bootstrap down() dropped all 28 collections). To undo a migration, write a new forward migration. See db/migrations/README.md.';
@@ -66,7 +67,7 @@ const noMigrationDown = [
 export const scriptEnvSelectors = [noEnvFallbackInScripts];
 
 /** Each area's selectors, with the messages pointing at `paths`. */
-export const mongoSelectors = ({ indexManifest, documentTypes }: DbMessagePaths): Record<MongoArea, SyntaxBan[]> => ({
+export const mongoSelectors = ({ indexManifest, documentTypes }: DbMessagePaths): Record<DbArea, SyntaxBan[]> => ({
     /** A migration: forward-only, and no indexes of its own. */
     migration: [...noMigrationDown, noCreateIndexInMigration(indexManifest)],
     /** Application code: the manifest owns indexes, lib/db.ts owns the client. */

@@ -9,6 +9,7 @@
  */
 import { httpServiceSelectors } from '../api/api.ts';
 import { apiAreas, nodeRepoAreas } from '../api/areas.ts';
+import { databaseRules } from '../api/database-rules.ts';
 import { mongoSelectors } from '../api/db.ts';
 import { familyStandards, type FamilyStandards } from '../family.ts';
 import { angularTemplates } from '../framework-plugins.ts';
@@ -86,11 +87,12 @@ export function fullstackStandards(options: FullstackStandardsOptions = {}): Ful
     const { security, logging = {}, html, refactoring, i18n } = options;
     const { consoleAllowed = [] } = logging;
 
-    return familyStandards('fullstack', [], (layout, framework) => {
+    return familyStandards('fullstack', [], (layout, { framework, database }) => {
         const { vue, frontend, source, workspaces } = layout;
         const sharedCode = workspaces.shared.map((dir) => `${dir}/**/*.ts`);
         const api = apiWorkspaceLayout(layout);
         const templates = framework === 'angular' ? angularTemplates(frontend) : [];
+        const db = databaseRules(database);
 
         return [
             ...securityStandards(
@@ -143,10 +145,10 @@ export function fullstackStandards(options: FullstackStandardsOptions = {}): Ful
             ...testingStandards(['**/__tests__/**/*.{ts,tsx}', '**/*.test.{ts,tsx}', 'e2e/**/*.spec.ts']),
 
             ...frontendAreas(`${workspaces.frontend}/src`, apiClientRules(layout)),
-            ...apiAreas(api, { mongo: true, redis: true, ws: true, namedShapes: sharedShapes(layout) }),
-            ...workspaces.services.flatMap((dir) => serviceAreas(dir, api)),
+            ...apiAreas(api, { db, redis: true, ws: true, namedShapes: sharedShapes(layout) }),
+            ...workspaces.services.flatMap((dir) => serviceAreas(dir, api, db)),
             ...workspaces.shared.flatMap(sharedAreas),
-            ...nodeRepoAreas(api, { mongo: true }),
+            ...nodeRepoAreas(api, db),
             ...(consoleAllowed.length > 0 ? [{ files: consoleAllowed, rules: { 'no-console': 'off' } }] : []),
         ];
     });

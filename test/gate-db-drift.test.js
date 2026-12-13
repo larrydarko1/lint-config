@@ -159,6 +159,7 @@ const good = (overrides = {}) => {
 };
 
 const OPTIONS = {
+    database: 'mongo',
     manifest: 'packages/shared/src/db/indexes.ts',
     manifestSpecifier: '../../packages/shared/src/db/indexes.ts',
     typesFile: 'packages/shared/src/db/collections.ts',
@@ -676,6 +677,17 @@ test('a signal named only in a comment does not count as a handler', async (t) =
     const entry = API_ENTRY.replace("process.on('SIGTERM', shutdown);", '// Kubernetes sends SIGTERM on pod eviction.');
     const result = await run(t, good({ 'api/src/index.ts': entry }));
     assert.deepEqual(whats(result), ['has no SIGTERM handler']);
+});
+
+test("a problem the checks every database shares find leaves MongoDB's own checks running", async (t) => {
+    const result = await run(
+        t,
+        good({
+            'api/src/index.ts': API_ENTRY.replace("process.on('SIGTERM', shutdown);\n", ''),
+            'db/migrations/20260101000000-bootstrap.js': `const COLLECTIONS = ['Users'];\nexport async function up(db) {}\n`,
+        }),
+    );
+    assert.deepEqual(whats(result).sort(), ['declares its own collection list', 'has no SIGTERM handler']);
 });
 
 test('a handler registered from an array of quoted signals counts', async (t) => {

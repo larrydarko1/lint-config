@@ -12,7 +12,6 @@ export default defineConfig({
             baseline: {
                 'src/eslint/presets.ts': 401,
                 'src/gates/api-standards.ts': 1604,
-                'src/gates/db-drift.ts': 752,
                 'src/gates/declaration-order.ts': 531,
                 'src/gates/docker.ts': 574,
                 'src/gates/electron-security.ts': 451,

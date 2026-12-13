@@ -4,6 +4,7 @@
  * the editor offers each gate's own options, a gate the family does not run is an
  * error, and a gate with a required option cannot be left out.
  */
+import type { Database, DatabaseFamily } from './eslint/database.ts';
 import type { AppFamily, Frontend, Styling } from './eslint/frontend.ts';
 import type { PresetName } from './eslint/presets.ts';
 import type { NodeMajor } from './gates/lib/node-major.ts';
@@ -28,11 +29,25 @@ export type RequiredGate = {
     [TName in GateName]: TName extends Optional<TName> ? never : TName;
 }[GateName];
 
-export type GatesConfig<TFamily extends PresetName, TStyling extends Styling = 'scss'> = {
-    [TName in FamilyGate<TFamily, TStyling> as TName extends Optional<TName> ? never : TName]:
+/** What larry.config.ts writes for the database: one by name, or `'none'` for a backend without one. */
+export type StatedDatabase = Database | 'none';
+
+/** The gates a project runs, from how it is styled and what it stores data in. */
+type Runs<TFamily extends PresetName, TStyling extends Styling, TDatabase extends StatedDatabase> = FamilyGate<
+    TFamily,
+    TStyling,
+    TDatabase extends 'none' ? null : TDatabase
+>;
+
+export type GatesConfig<
+    TFamily extends PresetName,
+    TStyling extends Styling = 'scss',
+    TDatabase extends StatedDatabase = 'mongo',
+> = {
+    [TName in Runs<TFamily, TStyling, TDatabase> as TName extends Optional<TName> ? never : TName]:
         ConfiguredOptions<TName> | SkippedGate;
 } & {
-    [TName in FamilyGate<TFamily, TStyling> as TName extends Optional<TName> ? TName : never]?:
+    [TName in Runs<TFamily, TStyling, TDatabase> as TName extends Optional<TName> ? TName : never]?:
         ConfiguredOptions<TName> | SkippedGate;
 };
 
@@ -73,23 +88,47 @@ type AppChoices<TFamily extends PresetName, TStyling extends Styling> = TFamily 
             styling?: never;
         };
 
-export type LarryConfig<TFamily extends PresetName = PresetName, TStyling extends Styling = 'scss'> = {
+/** Only a family some database is for has one to name. */
+type DatabaseChoices<TFamily extends PresetName, TDatabase extends StatedDatabase> = TFamily extends DatabaseFamily
+    ? {
+          /** What the backend stores its data in, `mongo` when left out; `'none'` for one with no database. It decides which database gates run, and ESLint's `larry()` reads it too, so write it as a string. */
+          database?: TDatabase;
+      }
+    : {
+          /** The family has no backend. */
+          database?: never;
+      };
+
+export type LarryConfig<
+    TFamily extends PresetName = PresetName,
+    TStyling extends Styling = 'scss',
+    TDatabase extends StatedDatabase = 'mongo',
+> = {
     /** Which family's gates `larry check` runs: the same name as the ESLint preset. */
     family: TFamily;
     /** Each gate's options, keyed by its name in the README's gate table. */
-    gates: GatesConfig<TFamily, TStyling>;
+    gates: GatesConfig<TFamily, TStyling, TDatabase>;
 } & BaseChoices<TFamily> &
-    AppChoices<TFamily, TStyling>;
+    AppChoices<TFamily, TStyling> &
+    DatabaseChoices<TFamily, TDatabase>;
 
 /** Where `larry` looks for the config, in this order, at the repository root. Node strips a `.ts` config's types itself. */
 export const CONFIG_FILES = ['larry.config.ts', 'larry.config.js'];
 
 /**
  * Types `larry.config.ts`. It returns the config as given; `larry check` validates it again when it runs.
- * The family and styling are read from `family` and `styling` alone, so gates typed for another cannot widen them.
+ * The family, styling and database are read from `family`, `styling` and `database` alone, so gates typed for another cannot widen them.
  */
-export function defineConfig<TFamily extends PresetName, TStyling extends Styling = 'scss'>(
-    config: { family: TFamily; styling?: TStyling } & LarryConfig<NoInfer<TFamily>, NoInfer<TStyling>>,
-): LarryConfig<TFamily, TStyling> {
+export function defineConfig<
+    TFamily extends PresetName,
+    TStyling extends Styling = 'scss',
+    TDatabase extends StatedDatabase = 'mongo',
+>(
+    config: { family: TFamily; styling?: TStyling; database?: TDatabase } & LarryConfig<
+        NoInfer<TFamily>,
+        NoInfer<TStyling>,
+        NoInfer<TDatabase>
+    >,
+): LarryConfig<TFamily, TStyling, TDatabase> {
     return config;
 }

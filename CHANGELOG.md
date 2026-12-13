@@ -71,6 +71,9 @@ Run each step, then `npm run ci:check` at the end.
     app's backend or shared code, move the code that needs it into the frontend.
 17. Run `npx larry upgrade`. It renames the `html-standards` gate's `baseScss` to `baseStylesheet`
     in `larry.config.ts`.
+18. In an API whose `eslint.config.js` passes `apiStandards({ mongo: false })`, delete `mongo` there
+    and add `database: 'none'` to `larry.config.ts`, then delete the `db-drift` entry from its
+    `gates`. `npx eslint .` names the first, `npx larry check` the second.
 
 ### Added
 
@@ -192,6 +195,12 @@ Run each step, then `npm run ci:check` at the end.
   fail, and the SCSS-only options are a type error beside it.
 - Under `styling: 'tailwind'`, `code-style` leaves a Vue component's `<style>` block to
   `tailwind-standards`, which refuses one, and checks the comments in the app's `.css` stylesheets.
+- **Breaking:** `database` in `larry.config.ts`, for the `api` and `fullstack` families: `'mongo'`,
+  the default, or `'none'` for a backend with no database. It replaces `apiStandards({ mongo })`,
+  so the database is named once, and `larry check` reads it too: under `'none'`, `db-drift` doesn't
+  run. A full-stack app can now leave out the Mongo rules as well, in its api and its services.
+  Called directly rather than by `larry check`, `checkDbDrift()` takes the database as
+  `checkChangelog()` takes `versioning`: `checkDbDrift({ database: 'mongo', … })`.
 
 ### Changed
 

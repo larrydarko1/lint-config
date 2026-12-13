@@ -52,7 +52,7 @@ export function spaStandards(options: SpaStandardsOptions = {}): FamilyStandards
     const { security, logging = {}, html, refactoring, i18n } = options;
     const { consoleAllowed = [] } = logging;
 
-    return familyStandards('spa', readsLocalesRole(i18n) ? ['src', 'locales'] : ['src'], (layout, framework) => {
+    return familyStandards('spa', readsLocalesRole(i18n) ? ['src', 'locales'] : ['src'], (layout, { framework }) => {
         /** The app's own code: what ships, and everything that runs in the app. */
         const source = [`${layout.src}/**/*.{ts,tsx,vue}`];
         const vue = [`${layout.src}/**/*.vue`];
