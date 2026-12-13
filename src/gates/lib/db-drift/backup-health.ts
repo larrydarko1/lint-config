@@ -58,7 +58,8 @@ export function checkBackupHealth(
         }
 
         if (backups.dir !== undefined) {
-            const ignored = gitIgnores(root, backups.dir);
+            // Asked as a directory: a `backups/` pattern does not match a path git cannot see, such as a fresh clone's.
+            const ignored = gitIgnores(root, `${backups.dir.replace(/\/+$/, '')}/`);
             if (ignored === null) {
                 warnings.push(
                     `Could not ask git whether ${backups.dir} is ignored (no repository here?), so that rule did not run.`,

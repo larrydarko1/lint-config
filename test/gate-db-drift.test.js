@@ -1082,6 +1082,22 @@ test('an ignored backups directory is silent', async (t) => {
     assert.deepEqual(result.warnings, []);
 });
 
+test('a backups directory named without its slash is ignored by a directory pattern before it exists', async (t) => {
+    // A fresh clone, as in CI: the dumps were never committed, so the directory is not there.
+    const files = good({
+        'docs/ops/restore-drills.md': `| Date | Result |\n|---|---|\n| ${day(1)} | Passed. |\n`,
+        '.gitignore': 'backups/\n',
+    });
+    const root = tree(t, files);
+    execFileSync('git', ['init', '-q'], { cwd: root });
+    const result = await inspectDbDrift({
+        root,
+        ...OPTIONS,
+        backups: { drills: 'docs/ops/restore-drills.md', dir: 'backups' },
+    });
+    assert.deepEqual(result.problems, []);
+});
+
 test('a stale backup warns', async (t) => {
     const files = good({
         'docs/ops/restore-drills.md': `| Date | Result |\n|---|---|\n| ${day(1)} | Passed. |\n`,
