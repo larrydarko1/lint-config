@@ -20,6 +20,7 @@ import { testingStandards } from '../rules/testing.ts';
 import { typescriptStandards } from '../rules/typescript.ts';
 import { httpServiceSelectors } from './api.ts';
 import { apiAreas, nodeRepoAreas } from './areas.ts';
+import { databaseRules } from './database-rules.ts';
 import { mongoSelectors } from './db.ts';
 
 export { bannedCryptoModules } from '../rules/security.ts';
@@ -85,14 +86,14 @@ export function apiStandards(options: ApiStandardsOptions = {}): FamilyStandards
         'routes',
         'config',
         'errorHandler',
-        ...(database === 'mongo' ? (['dbModule'] as const) : []),
+        ...databaseRules(database).roles,
         ...(ws ? (['gateway'] as const) : []),
     ];
 
     return familyStandards('api', roles, (layout, { database }) => {
         /** The service's own code: what ships. */
         const source = [`${layout.src}/**/*.ts`];
-        const mongo = database === 'mongo';
+        const db = databaseRules(database);
 
         return [
             ...securityStandards({ code: source, vue: [], templates: [], browser: [], tests: TESTS }),
@@ -110,8 +111,8 @@ export function apiStandards(options: ApiStandardsOptions = {}): FamilyStandards
                 refactoring,
             ),
             ...testingStandards(['**/__tests__/**/*.{ts,tsx}', '**/*.test.{ts,tsx}', 'e2e/**/*.spec.ts']),
-            ...apiAreas(layout, { mongo, redis, ws, namedShapes: NAMED_SHAPES }),
-            ...nodeRepoAreas(layout, { mongo }),
+            ...apiAreas(layout, { db, redis, ws, namedShapes: NAMED_SHAPES }),
+            ...nodeRepoAreas(layout, db),
             ...(consoleAllowed.length > 0 ? [{ files: consoleAllowed, rules: { 'no-console': 'off' } }] : []),
         ];
     });

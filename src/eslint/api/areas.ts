@@ -13,13 +13,15 @@ import { layeredImports, libBannedImportPatterns, type ImportPath } from '../rul
 import { bannedCryptoModules } from '../rules/security.ts';
 import { tsSourceSelectors } from '../rules/typescript.ts';
 import { apiBannedImports, apiRoutesOnlySelectors, httpServiceSelectors, proxyWorkBannedImports } from './api.ts';
-import { dbBannedImports, mongoSelectors, scriptEnvSelectors } from './db.ts';
+import type { DatabaseRules } from './database-rules.ts';
+import { scriptEnvSelectors } from './db.ts';
 import { errorHandlingSelectors } from './error-handling.ts';
 import { loggerCallSelectors, noDirectErrorResponse } from './logging.ts';
 import { wsEventNameSelectors, wsGatewayBannedImports, wsGatewaySelectors } from './ws.ts';
 
 type ApiAreaOptions = {
-    mongo: boolean;
+    /** The rules of the database the service stores its data in. */
+    db: DatabaseRules;
     redis: boolean;
     ws: boolean;
     /** Named in a message: where a returned shape is declared, and who compiles against it. */
@@ -42,18 +44,18 @@ export const testsBlock = (src: string): object =>
     syntaxBlock([`${src}/**/__tests__/**/*.ts`, `${src}/**/*.test.ts`, `${src}/**/*.spec.ts`], testCodeSelectors, []);
 
 /** The modules a backend's own code may not import, by which of its dependencies it has. */
-export const backendBannedImports = ({ mongo, redis }: { mongo: boolean; redis: boolean }): ImportPath[] => [
+export const backendBannedImports = ({ db, redis }: { db: DatabaseRules; redis: boolean }): ImportPath[] => [
     ...bannedCryptoModules,
-    ...(mongo ? dbBannedImports : []),
+    ...db.bannedImports,
     ...(redis ? apiBannedImports : proxyWorkBannedImports),
 ];
 
 export const apiAreas = (layout: ApiLayout, options: ApiAreaOptions): object[] => {
-    const { mongo: useMongo, redis, ws, namedShapes } = options;
+    const { db: rules, redis, ws, namedShapes } = options;
     const source = [`${layout.src}/**/*.ts`];
     const gateway = [`${layout.gateway}/**/*.ts`];
-    const mongo = mongoSelectors(layout);
-    const db = useMongo ? mongo.application : [];
+    const selectors = rules.selectors(layout);
+    const db = selectors.application;
     /** Every area of the service shares these; each block below adds or swaps its own. */
     const common = [
         ...httpServiceSelectors({ appError: layout.appError, namedShapes }),
@@ -62,7 +64,7 @@ export const apiAreas = (layout: ApiLayout, options: ApiAreaOptions): object[] =
         ...tsSourceSelectors,
         noSingleLetterDeclaration,
     ];
-    const bannedImports = backendBannedImports({ mongo: useMongo, redis });
+    const bannedImports = backendBannedImports({ db: rules, redis });
 
     return [
         { files: source, ignores: NOT_TESTS, rules: { 'no-console': 'error' } },
@@ -73,8 +75,8 @@ export const apiAreas = (layout: ApiLayout, options: ApiAreaOptions): object[] =
         syntaxBlock([`${layout.routes}/**/*.ts`], [...common, ...apiRoutesOnlySelectors, noDirectErrorResponse, ...db]),
         // The handler is where an error becomes a response, so it answers directly.
         syntaxBlock([layout.errorHandler], [...common, ...db], []),
-        ...(useMongo
-            ? [syntaxBlock([layout.dbModule], [...common, noDirectErrorResponse, ...mongo.dbModule], [])]
+        ...(rules.roles.includes('dbModule')
+            ? [syntaxBlock([layout.dbModule], [...common, noDirectErrorResponse, ...selectors.dbModule], [])]
             : []),
         ...(ws
             ? [
@@ -114,20 +116,21 @@ export const apiAreas = (layout: ApiLayout, options: ApiAreaOptions): object[] =
  * migrations, which sit at the root in both families.
  *
  * @param layout `database` holds the migrations.
+ * @param db The rules of the database the migrations run against.
  */
 export const nodeRepoAreas = (
     layout: Pick<ApiLayout, 'database' | 'indexManifest' | 'documentTypes'>,
-    options: { mongo: boolean },
+    db: DatabaseRules,
 ): object[] => [
     syntaxBlock(E2E, testCodeSelectors, []),
     syntaxBlock(['scripts/**/*.ts'], scriptEnvSelectors, []),
-    ...(options.mongo
+    ...(db.migrations.length > 0
         ? [
               {
-                  files: [`${layout.database}/migrations/**/*.js`],
+                  files: db.migrations.map((glob) => `${layout.database}/${glob}`),
                   rules: {
-                      'no-restricted-syntax': ['error', ...mongoSelectors(layout).migration],
-                      'no-restricted-imports': ['error', { paths: dbBannedImports }],
+                      'no-restricted-syntax': ['error', ...db.selectors(layout).migration],
+                      'no-restricted-imports': ['error', { paths: db.bannedImports }],
                   },
               },
           ]

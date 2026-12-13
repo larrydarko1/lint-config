@@ -6,7 +6,7 @@
  * A gate loads on first use: each one brings its own parsers (TypeScript, YAML, jscpd),
  * and running one gate should not load the rest.
  */
-import { BACKEND_FAMILIES, isBackendFamily, type Database } from '../eslint/database.ts';
+import { BACKEND_FAMILIES, defaultDatabase, type Database } from '../eslint/database.ts';
 import { APP_FAMILIES, isAppFamily, type Frontend, type Styling } from '../eslint/frontend.ts';
 import type { PresetName } from '../eslint/presets.ts';
 import type { Versioning } from './lib/versioning.ts';
@@ -184,7 +184,7 @@ export const GATES = {
 export function gatesFor<TFamily extends PresetName>(
     family: TFamily,
     styling: Styling | null = isAppFamily(family) ? 'scss' : null,
-    database: Database | null = isBackendFamily(family) ? 'mongo' : null,
+    database: Database | null = defaultDatabase(family),
 ): FamilyGate<TFamily, Styling, Database | null>[] {
     return Object.keys(GATES)
         .filter(isGateName)

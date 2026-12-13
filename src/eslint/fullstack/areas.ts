@@ -5,7 +5,7 @@
  */
 import { frontendSelectors, outboundCallSelectors } from '../api/api.ts';
 import { backendBannedImports, NOT_TESTS, syntaxBlock, testsBlock } from '../api/areas.ts';
-import { mongoSelectors } from '../api/db.ts';
+import type { DatabaseRules } from '../api/database-rules.ts';
 import { errorHandlingSelectors } from '../api/error-handling.ts';
 import { loggerCallSelectors } from '../api/logging.ts';
 import { wsEventNameSelectors, wsSocketClientBannedImports } from '../api/ws.ts';
@@ -45,25 +45,25 @@ export const sharedShapes = (layout: FullstackLayout): string => {
  * A Node process outside the request cycle: it makes outbound calls but serves no HTTP,
  * and its one database client is in its own `src/lib/db.ts`, as the api's is. Only the
  * api applies the index manifest, so `createIndex` stays banned there.
- * @param options.mongo Whether the project stores its data in MongoDB, whose rules then apply.
+ * @param db The rules of the database the project stores its data in.
  */
 export const serviceAreas = (
     dir: string,
     messagePaths: Pick<ApiLayout, 'indexManifest' | 'documentTypes'>,
-    options: { mongo: boolean },
+    db: DatabaseRules,
 ): object[] => {
     const source = [`${dir}/src/**/*.ts`];
     const lib = `${dir}/src/lib`;
-    const mongo = options.mongo ? mongoSelectors(messagePaths) : { application: [], serviceEntry: [] };
+    const selectors = db.selectors(messagePaths);
     const common = [...outboundCallSelectors, ...loggerCallSelectors, ...errorHandlingSelectors];
     const tail = [...tsSourceSelectors, noSingleLetterDeclaration];
-    const bannedImports = backendBannedImports({ mongo: options.mongo, redis: true });
+    const bannedImports = backendBannedImports({ db, redis: true });
 
     return [
         { files: source, ignores: NOT_TESTS, rules: { 'no-console': 'error' } },
         { files: source, ignores: NOT_TESTS, rules: { 'larry/no-caught-message-leak': 'error' } },
-        syntaxBlock(source, [...common, ...mongo.application, ...tail]),
-        syntaxBlock([`${lib}/db.ts`], [...common, ...mongo.serviceEntry, ...tail], []),
+        syntaxBlock(source, [...common, ...selectors.application, ...tail]),
+        syntaxBlock([`${lib}/db.ts`], [...common, ...selectors.serviceEntry, ...tail], []),
         syntaxBlock([`${lib}/config.ts`], [...configModuleSelectors, ...tail], []),
         testsBlock(`${dir}/src`),
         { files: source, rules: { 'no-restricted-imports': ['error', { paths: bannedImports }] } },

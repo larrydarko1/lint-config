@@ -4,7 +4,7 @@
  * the editor offers each gate's own options, a gate the family does not run is an
  * error, and a gate with a required option cannot be left out.
  */
-import type { BackendFamily, Database } from './eslint/database.ts';
+import type { Database, DatabaseFamily } from './eslint/database.ts';
 import type { AppFamily, Frontend, Styling } from './eslint/frontend.ts';
 import type { PresetName } from './eslint/presets.ts';
 import type { NodeMajor } from './gates/lib/node-major.ts';
@@ -88,8 +88,8 @@ type AppChoices<TFamily extends PresetName, TStyling extends Styling> = TFamily 
             styling?: never;
         };
 
-/** Only a family with a backend has a database to name. */
-type BackendChoices<TFamily extends PresetName, TDatabase extends StatedDatabase> = TFamily extends BackendFamily
+/** Only a family some database is for has one to name. */
+type DatabaseChoices<TFamily extends PresetName, TDatabase extends StatedDatabase> = TFamily extends DatabaseFamily
     ? {
           /** What the backend stores its data in, `mongo` when left out; `'none'` for one with no database. It decides which database gates run, and ESLint's `larry()` reads it too, so write it as a string. */
           database?: TDatabase;
@@ -110,7 +110,7 @@ export type LarryConfig<
     gates: GatesConfig<TFamily, TStyling, TDatabase>;
 } & BaseChoices<TFamily> &
     AppChoices<TFamily, TStyling> &
-    BackendChoices<TFamily, TDatabase>;
+    DatabaseChoices<TFamily, TDatabase>;
 
 /** Where `larry` looks for the config, in this order, at the repository root. Node strips a `.ts` config's types itself. */
 export const CONFIG_FILES = ['larry.config.ts', 'larry.config.js'];

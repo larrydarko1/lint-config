@@ -11,6 +11,7 @@ import path from 'node:path';
 import { ESLint } from 'eslint';
 
 import { larry } from '../src/eslint/index.ts';
+import { DATABASES } from '../src/eslint/database.ts';
 import { apiStandards } from '../src/eslint/api/index.ts';
 import { fullstackStandards } from '../src/eslint/fullstack/index.ts';
 import { spaStandards } from '../src/eslint/spa/index.ts';
@@ -91,4 +92,12 @@ test('database is for a family with a backend, and one larry() knows', () => {
 
 test('apiStandards({ mongo }) points at larry.config.ts, where the database is named now', () => {
     assert.throws(() => apiStandards({ mongo: false }), /moved to larry\.config\.ts.*database: 'none'/);
+});
+
+test('every database stacks the shared group first and its own last, each group once', () => {
+    for (const [name, { groups }] of Object.entries(DATABASES)) {
+        assert.equal(groups[0], 'shared', `${name} starts with the shared group`);
+        assert.equal(groups.at(-1), name, `${name} ends with its own group`);
+        assert.equal(new Set(groups).size, groups.length, `${name} names each group once`);
+    }
 });
