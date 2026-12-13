@@ -9,11 +9,11 @@
 import type { ApiLayout } from '../presets.ts';
 import { noSingleLetterDeclaration, testCodeSelectors } from '../rules/code-style.ts';
 import { configModuleSelectors } from '../rules/env.ts';
-import { layeredImports, libBannedImportPatterns, type ImportPath } from '../rules/layering.ts';
+import { importBans, layeredImports, libBannedImportPatterns, type ImportPath } from '../rules/layering.ts';
 import { bannedCryptoModules } from '../rules/security.ts';
 import { tsSourceSelectors } from '../rules/typescript.ts';
 import { apiBannedImports, apiRoutesOnlySelectors, httpServiceSelectors, proxyWorkBannedImports } from './api.ts';
-import type { DatabaseRules } from './database-rules.ts';
+import { driverBans, type DatabaseRules } from './database-rules.ts';
 import { scriptEnvSelectors } from './db.ts';
 import { errorHandlingSelectors } from './error-handling.ts';
 import { loggerCallSelectors, noDirectErrorResponse } from './logging.ts';
@@ -65,6 +65,7 @@ export const apiAreas = (layout: ApiLayout, options: ApiAreaOptions): object[] =
         noSingleLetterDeclaration,
     ];
     const bannedImports = backendBannedImports({ db: rules, redis });
+    const drivers = driverBans(rules);
 
     return [
         { files: source, ignores: NOT_TESTS, rules: { 'no-console': 'error' } },
@@ -92,21 +93,25 @@ export const apiAreas = (layout: ApiLayout, options: ApiAreaOptions): object[] =
         syntaxBlock([layout.config], [...configModuleSelectors, ...tsSourceSelectors, noSingleLetterDeclaration], []),
         testsBlock(layout.src),
 
-        { files: source, rules: { 'no-restricted-imports': ['error', { paths: bannedImports }] } },
+        { files: source, rules: importBans([...bannedImports, ...drivers]) },
         {
             files: [`${layout.lib}/**/*.ts`],
             ignores: NOT_TESTS,
-            rules: layeredImports(bannedImports, [], libBannedImportPatterns),
+            rules: layeredImports([...bannedImports, ...drivers], [], libBannedImportPatterns),
         },
-        ...(ws
+        // The one module that opens the database's connections.
+        ...(drivers.length > 0
             ? [
                   {
-                      files: gateway,
-                      rules: {
-                          'no-restricted-imports': ['error', { paths: [...bannedImports, ...wsGatewayBannedImports] }],
-                      },
+                      files: [layout.dbModule],
+                      rules: layout.dbModule.startsWith(`${layout.lib}/`)
+                          ? layeredImports(bannedImports, [], libBannedImportPatterns)
+                          : importBans(bannedImports),
                   },
               ]
+            : []),
+        ...(ws
+            ? [{ files: gateway, rules: importBans([...bannedImports, ...drivers, ...wsGatewayBannedImports]) }]
             : []),
     ];
 };
@@ -122,6 +127,7 @@ export const nodeRepoAreas = (
     layout: Pick<ApiLayout, 'database' | 'indexManifest' | 'documentTypes'>,
     db: DatabaseRules,
 ): object[] => [
+    ...(db.generated.length > 0 ? [{ ignores: db.generated.map((file) => `${layout.database}/${file}`) }] : []),
     syntaxBlock(E2E, testCodeSelectors, []),
     syntaxBlock(['scripts/**/*.ts'], scriptEnvSelectors, []),
     ...(db.migrations.length > 0

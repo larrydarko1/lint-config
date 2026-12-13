@@ -214,6 +214,38 @@ defineConfig({
     },
 });
 
+// Each database is offered its own drift options.
+const POSTGRES_DRIFT = {
+    migrationsDir: 'db/migrations',
+    testsDir: 'db/__tests__',
+    checksums: 'db/migrations/.checksums.json',
+    architecture: 'db/docs/architecture.md',
+    examplesDir: 'db/docs/examples',
+    typesFile: 'db/types.generated.ts',
+    dbModules: ['src/lib/db.ts'],
+};
+defineConfig({ family: 'api', database: 'postgres', gates: { ...API_REQUIRED, 'db-drift': POSTGRES_DRIFT } });
+// @ts-expect-error -- the database gate has required options, so it is configured or skipped.
+defineConfig({ family: 'api', database: 'postgres', gates: API_REQUIRED });
+defineConfig({
+    family: 'api',
+    database: 'postgres',
+    gates: {
+        ...API_REQUIRED,
+        // @ts-expect-error -- an index manifest is MongoDB's: Postgres creates its indexes in migrations.
+        'db-drift': { ...POSTGRES_DRIFT, manifest: 'src/db/indexes.ts' },
+    },
+});
+defineConfig({
+    family: 'api',
+    database: 'mongo',
+    gates: {
+        ...API_REQUIRED,
+        // @ts-expect-error -- MongoDB's options are its own: a Postgres set leaves out the manifest.
+        'db-drift': POSTGRES_DRIFT,
+    },
+});
+
 // @ts-expect-error -- not a database larry knows.
 defineConfig({ family: 'api', database: 'sqlite', gates: API_REQUIRED });
 

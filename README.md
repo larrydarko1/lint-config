@@ -889,7 +889,7 @@ its source roots, its services, and exceptions it has approved, each with a stat
 | `extension-manifest`       | vs-extension             | commands, views and settings agree with the source; activation, trust, package     |
 | `publish`                  | library                  | the packed tarball installs: no TS source, every entry point loads and type-checks |
 | `api-standards`            | api, fullstack           | route map, middleware order, rate limits, response schemas, the contract           |
-| `db-drift`                 | api, fullstack           | collection registry, indexes, migrations, drain order, ops scripts                 |
+| `db-drift`                 | api, fullstack           | schema against its docs and types, indexes, migrations, drain order, ops scripts   |
 | `docker`                   | api, fullstack           | image rules that need no Docker daemon, including no secrets in layers             |
 | `env-drift`                | api, fullstack           | the env schema and `.env.example` files agree; secrets have no default             |
 | `error-handling/fullstack` | api, fullstack           | the status policy, error codes and their translations                              |
@@ -1409,18 +1409,80 @@ export default defineConfig({
 
 The families with an Express backend take it: `api` and `fullstack`. On any other family it is a
 type error in the editor, and `larry check` refuses it, as it refuses a database other than
-`'mongo'` or `'none'`. It decides whether `db-drift` runs: under `'none'` the gate is a type error
+`'mongo'`, `'postgres'` or `'none'`. `larry init` writes `database: 'postgres'` for a backend that
+depends on `kysely` or `pg`. It decides whether `db-drift` runs: under `'none'` the gate is a type error
 under `gates`, and `larry check` refuses it with the reason. ESLint drops the Mongo rules (the ODM
 ban, typed collections, one client in `src/lib/db.ts`, indexes in the manifest, forward-only
 migrations) from the api, its services and `db/migrations/`, and no longer needs the api's
 `dbModule` to exist.
 
 Each database's rules are a stack of groups: the ones every database shares, then its own. ESLint
-and `db-drift` both run the groups of the database named here. Today MongoDB is the only database,
-and the shared group holds `db-drift`'s checks that name none: every process drains on SIGTERM and
-SIGINT, a worker in dependency order, no migrate-down script, and the ops scripts' safety.
-Called directly rather than by `larry check`, `checkDbDrift()` takes the database as an option:
-`checkDbDrift({ database: 'mongo', … })`.
+and `db-drift` both run the groups of the database named here. The shared group holds the checks
+that name no database: every process drains on SIGTERM and SIGINT, a worker in dependency order, no
+migrate-down script, the ops scripts' safety, a test and a recorded checksum per migration, and the
+restore-drill log. ESLint's shared group bans `uuid`. Called directly rather than by `larry check`,
+`checkDbDrift()` takes the database as an option: `checkDbDrift({ database: 'mongo', … })`.
+
+#### PostgreSQL
+
+`database: 'postgres'` is a backend that writes SQL through Kysely over one `pg` pool, with
+node-pg-migrate running the migrations. ESLint, in the api and its services:
+
+- bans an ORM (`@prisma/client`, `typeorm`, `sequelize`, `@mikro-orm/core`), `drizzle-orm` and the
+  `postgres` driver;
+- allows `pg`, and `Kysely` and `PostgresDialect` from `kysely`, in the db module only
+  (`src/lib/db.ts`), which creates the pool and closes it. Anywhere else they are type imports;
+- refuses `selectAll()`, `sql.raw()` of anything but a string literal, and a query on `db` inside a
+  function whose first parameter is `trx`;
+- refuses a `down` export in `db/migrations/`, and leaves `db/types.generated.ts` unlinted.
+
+`db-drift` parses every migration with Postgres's own parser (libpg-query) and replays them into
+the schema they build, so nothing needs a running database:
+
+```ts
+'db-drift': {
+    migrationsDir: 'db/migrations',
+    testsDir: 'db/__tests__',
+    checksums: 'db/migrations/.checksums.json',
+    architecture: 'db/docs/architecture.md',
+    examplesDir: 'db/docs/examples',
+    typesFile: 'db/types.generated.ts',
+    dbModules: ['src/lib/db.ts'],
+    services: [{ name: 'api', entry: 'src/index.ts' }],
+    backups: { drills: 'docs/ops/restore-drills.md', latest: 'backups/latest.json', dir: 'backups' },
+    ops: { backup: { file: 'scripts/backup.ts' } },
+},
+```
+
+- **Migrations** are named `<17-digit UTC time>_<kebab-name>.sql`, which is what
+  `node-pg-migrate create --migration-filename-format utc` writes. Each starts with
+  `SET lock_timeout`, has no `-- Down Migration` section and no `IF [NOT] EXISTS`, names tables and
+  columns in snake_case, and uses none of `timestamp`, `json`, `varchar`, `char`, `money`, `serial`,
+  an identity column, an enum type, or a float for a money-named column. A `.ts` migration exists
+  only to call `pgm.noTransaction()` (for `CREATE INDEX CONCURRENTLY`), with its SQL in
+  `pgm.sql('…')` literals.
+- **Keys**: every table has a primary key, and every foreign key writes out its `ON DELETE` and
+  leads some index or key.
+- **The schema agrees with what describes it**: a `#### <table>` section in the architecture doc
+  listing exactly its columns, the table count, one history row per migration, one
+  `examples/<table>.json` with exactly its columns, and kysely-codegen's `typesFile` with exactly
+  its tables and their camelCased columns.
+- **Each pool** in `dbModules` sets `statement_timeout` and `idle_in_transaction_session_timeout`,
+  unless a migration sets them on the role or the database, and each service calls `closeDb()`.
+- **The backup script** dumps in the custom format, counts rows in the dump's own snapshot, records
+  the server's version, writes `manifest.json` and `latest.json`, and fails on zero rows.
+
+kysely-codegen formats the generated types its own way, so `larry init` lists
+`db/types.generated.ts` in `.prettierignore`; add the line to a project set up before. They also
+declare a type per table whether the code names it yet or not, so tell knip (and list the client
+tools the backup and restore scripts run):
+
+```js
+export default knip({
+    ignoreBinaries: ['pg_dump', 'pg_restore'],
+    ignoreIssues: { 'db/types.generated.ts': ['types'] },
+});
+```
 
 ## Response schemas
 

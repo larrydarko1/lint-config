@@ -9,7 +9,10 @@ import type { FactsTaken, GateName, GateOptions } from '../gates/registry.ts';
 import { MOVED_OPTIONS, RENAMED_OPTIONS, type RenamedOption } from './renames.ts';
 
 /** What larry.config.ts may set: `root` is where the config sits, and a project fact comes from its top level. */
-type OptionName<TName extends GateName> = Exclude<keyof GateOptions<TName>, 'root' | FactsTaken<GateOptions<TName>>>;
+type OptionName<TName extends GateName> = Exclude<KeyOf<GateOptions<TName>>, 'root' | FactsTaken<GateOptions<TName>>>;
+
+/** Every key of every member: a gate whose options differ by database takes each database's. */
+type KeyOf<TOptions> = TOptions extends unknown ? keyof TOptions : never;
 
 type OptionLists = { readonly [TName in GateName]: readonly OptionName<TName>[] };
 
@@ -143,6 +146,7 @@ const OPTION_NAMES = everyOption({
         'checksums',
         'collectionTypes',
         'collectionsExport',
+        'dbModules',
         'drainOrder',
         'examplesDir',
         'indexAppliers',

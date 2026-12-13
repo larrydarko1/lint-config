@@ -201,6 +201,15 @@ Run each step, then `npm run ci:check` at the end.
   run. A full-stack app can now leave out the Mongo rules as well, in its api and its services.
   Called directly rather than by `larry check`, `checkDbDrift()` takes the database as
   `checkChangelog()` takes `versioning`: `checkDbDrift({ database: 'mongo', … })`.
+- `database: 'postgres'`, for a backend that writes SQL through Kysely over one `pg` pool and runs
+  node-pg-migrate. ESLint bans an ORM, keeps the driver to the db module, and refuses
+  `selectAll()`, a non-literal `sql.raw()` and a query on `db` inside a transaction. `db-drift`
+  replays the migrations with Postgres's own parser into the schema they build, and holds it to the
+  architecture doc, the example rows and kysely-codegen's types; it also checks each migration's
+  name, lock timeout and column types, every foreign key's `ON DELETE` and index, each pool's
+  timeouts and the backup script. `larry init` names it for a backend that depends on `kysely` or
+  `pg`, in a full-stack app's api or services too, and lists the generated types in
+  `.prettierignore`. The README's Database section lists every rule.
 
 ### Changed
 

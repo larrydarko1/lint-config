@@ -24,15 +24,20 @@ export type DriftContext = {
     root: string;
 };
 
-/** What the summary line counts. */
+/** What MongoDB's summary line counts. */
 export type DriftCounts = { collections: string[]; indexes: number; migrations: number };
 
-/** What a group's checks give back: `halted` when a failure leaves the rest with nothing to read. */
-export type DriftResult = { halted: boolean; counts?: DriftCounts };
+/**
+ * What a group's checks give back: `halted` when a failure leaves the rest with nothing to
+ * read, and the database's own group says what was checked.
+ */
+export type DriftResult = { halted: boolean; counts?: DriftCounts; summary?: string };
 
 /** One group's checks. */
 export type DriftGroup<TOptions> = {
     /** Paths every check of the group reads. A moved one stops the gate, so no rule passes on nothing. */
     anchors: (options: TOptions) => string[];
     inspect: (options: TOptions, context: DriftContext) => Promise<DriftResult>;
+    /** What the database's own group leaves to a person, for the report. */
+    notChecked?: string;
 };

@@ -3,9 +3,11 @@
  * shared config with what only this project knows left to its options, and every gate
  * whose options name the project's own files skipped with what it needs.
  */
+import { databaseRules } from '../eslint/api/database-rules.ts';
+import { defaultDatabase, type Database } from '../eslint/database.ts';
 import { standardsName } from '../eslint/family.ts';
 import { isAppFamily, type Frontend, type Styling } from '../eslint/frontend.ts';
-import { FULLSTACK_WORKSPACES, type BasePaths, type PresetName } from '../eslint/presets.ts';
+import { FULLSTACK_WORKSPACES, resolveLayout, type BasePaths, type PresetName } from '../eslint/presets.ts';
 import { SCHEMES, type Versioning } from '../gates/lib/versioning.ts';
 import { gatesFor } from '../gates/registry.ts';
 import { SELF_NAME } from '../toolchain.ts';
@@ -32,6 +34,8 @@ type Scaffold = {
     frontend: Frontend | null;
     /** How an app's frontend is styled, or null for a family that has none. */
     styling: Styling | null;
+    /** What the backend stores its data in, or null for a family with no backend. */
+    database: Database | null;
     /** The base family only: the paths its eslint.config.js names, since it assumes none. */
     basePaths?: BasePaths;
 };
@@ -43,8 +47,6 @@ type Scaffold = {
 const NEEDS: Partial<Record<string, string>> = {
     'api-standards': '`routesDir`, `indexFile`, `rateLimiters`, `tokenBucket` and `schemas`',
     'contrast': '`themes`, `text` and `backgrounds`',
-    'db-drift':
-        '`manifest`, `manifestSpecifier`, `typesFile`, `collectionTypes`, `bootstrap`, `architecture`, `examplesDir`, `migrationsDir`, `testsDir` and `checksums`',
     'env-drift': '`services`',
     'html-standards': '`indexHtml`',
     'i18n': '`localeDir` and `configFile`',
@@ -55,6 +57,12 @@ const NEEDS: Partial<Record<string, string>> = {
     'security-drift': '`entry`, `config`, `envModule`, `backendDirs` and `auth`',
     'testing': '`config` and `layout`',
     'ws-standards': '`gateway`, `gatewayDir`, `serverDirs` and `rooms`',
+};
+
+/** What db-drift needs, by the database: each one's schema lives in different files. */
+const DRIFT_NEEDS: Record<Database, string> = {
+    mongo: '`manifest`, `manifestSpecifier`, `typesFile`, `collectionTypes`, `bootstrap`, `architecture`, `examplesDir`, `migrationsDir`, `testsDir` and `checksums`',
+    postgres: '`migrationsDir`, `testsDir`, `checksums`, `architecture`, `examplesDir`, `typesFile` and `dbModules`',
 };
 
 /** actions/checkout and actions/setup-node, pinned to a commit as `pipeline` requires. */
@@ -74,6 +82,10 @@ export function scaffoldFiles(scaffold: Scaffold): Record<string, string> {
     const extension = family === 'vs-extension';
     /** Where the build writes: an extension's bundle goes to `out/`, as the editor's own templates have it. */
     const build = extension ? 'out' : 'dist';
+    // A tool writes these as it likes, so Prettier leaves them alone, as ESLint does.
+    const generated = databaseRules(scaffold.database).generated.map(
+        (file) => `${resolveLayout('api').database}/${file}`,
+    );
     return {
         'larry.config.ts': larryConfig(scaffold),
         'eslint.config.js': lines(
@@ -126,7 +138,7 @@ export function scaffoldFiles(scaffold: Scaffold): Record<string, string> {
             null,
             4,
         )}\n`,
-        '.prettierignore': lines('package-lock.json', build),
+        '.prettierignore': lines('package-lock.json', build, ...generated),
         // An extension's E2E suite downloads editors into .vscode-test/, and `vsce package` writes a .vsix.
         '.gitignore': lines('node_modules', build, ...(extension ? ['.vscode-test', '*.vsix'] : []), '.env'),
         // vsce ships whatever this does not leave out, so it leaves out everything and names what ships.
@@ -148,10 +160,14 @@ export function scaffoldFiles(scaffold: Scaffold): Record<string, string> {
     };
 }
 
-/** The required gates init skips for `family` styled with `styling`, each with what it needs. */
-export function unconfiguredGates(family: PresetName, styling: Styling | null): [string, string][] {
-    return gatesFor(family, styling).flatMap((name) => {
-        const needs = NEEDS[name];
+/** The required gates init skips for `family` styled with `styling` and storing data in `database`, each with what it needs. */
+export function unconfiguredGates(
+    family: PresetName,
+    styling: Styling | null,
+    database: Database | null,
+): [string, string][] {
+    return gatesFor(family, styling, database).flatMap((name) => {
+        const needs = name === 'db-drift' && database !== null ? DRIFT_NEEDS[database] : NEEDS[name];
         return needs === undefined ? [] : [[name, needs] as [string, string]];
     });
 }
@@ -174,7 +190,7 @@ function changelogIntro(versioning: Versioning): string[] {
 }
 
 function larryConfig(scaffold: Scaffold): string {
-    const { family, frontend, styling, distribution, scan, sources } = scaffold;
+    const { family, frontend, styling, database, distribution, scan, sources } = scaffold;
     const ceilings = `{ ${['typescript', ...templateFormats(frontend)].map((format) => `${format}: 2`).join(', ')} }`;
     const configured: [string, string][] = [
         ['code-style', `{ scan: ${list(scan)} }`],
@@ -186,7 +202,7 @@ function larryConfig(scaffold: Scaffold): string {
         ['duplication', `{ scan: ${list(sources)}, ceilings: ${ceilings} }`],
         ['licenses', `{ distribution: '${distribution}' }`],
     ];
-    const skipped = unconfiguredGates(family, styling);
+    const skipped = unconfiguredGates(family, styling, database);
     return lines(
         "// The gates `larry check` runs, and each one's options. The editor lists every option a gate takes.",
         `import { defineConfig } from '${SELF_NAME}/config';`,
@@ -199,6 +215,7 @@ function larryConfig(scaffold: Scaffold): string {
             : []),
         ...(frontend !== null && frontend !== 'vue' ? [`    frontend: '${frontend}',`] : []),
         ...(styling === 'tailwind' ? ["    styling: 'tailwind',"] : []),
+        ...(database !== null && database !== defaultDatabase(family) ? [`    database: '${database}',`] : []),
         '    gates: {',
         ...configured.map(([name, options]) => `        '${name}': ${options},`),
         ...(skipped.length > 0

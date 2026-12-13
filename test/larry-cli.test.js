@@ -251,7 +251,7 @@ test('a backend stores its data in MongoDB unless it says none, and only a backe
     const problems = (config) => larry(repo(t, configFile(config)), 'check').err;
     assert.match(
         problems({ family: 'api', database: 'sqlite', gates: {} }),
-        /database is 'mongo' or 'none', not "sqlite"\./,
+        /database is 'mongo', 'postgres' or 'none', not "sqlite"\./,
     );
     assert.match(
         problems({ family: 'spa', database: 'mongo', gates: required('spa') }),
