@@ -1422,6 +1422,9 @@ that name no database: every process drains on SIGTERM and SIGINT, a worker in d
 migrate-down script, the ops scripts' safety, a test and a recorded checksum per migration, and the
 restore-drill log. ESLint's shared group bans `uuid`. Called directly rather than by `larry check`,
 `checkDbDrift()` takes the database as an option: `checkDbDrift({ database: 'mongo', … })`.
+`checkDeadCode()` takes it too, `null` for a project with no database: `dead-code` reports no
+export in a file the database's tools write, such as Postgres's `types.generated.ts`, though the
+file itself unused still fails.
 
 #### PostgreSQL
 
@@ -1473,15 +1476,12 @@ the schema they build, so nothing needs a running database:
   the server's version, writes `manifest.json` and `latest.json`, and fails on zero rows.
 
 kysely-codegen formats the generated types its own way, so `larry init` lists
-`db/types.generated.ts` in `.prettierignore`; add the line to a project set up before. They also
-declare a type per table whether the code names it yet or not, so tell knip (and list the client
-tools the backup and restore scripts run):
+`db/types.generated.ts` in `.prettierignore`; add the line to a project set up before. They declare
+a type per table whether the code names it yet or not, which `dead-code` leaves alone. knip needs
+only the client tools the backup and restore scripts run:
 
 ```js
-export default knip({
-    ignoreBinaries: ['pg_dump', 'pg_restore'],
-    ignoreIssues: { 'db/types.generated.ts': ['types'] },
-});
+export default knip({ ignoreBinaries: ['pg_dump', 'pg_restore'] });
 ```
 
 ## Response schemas

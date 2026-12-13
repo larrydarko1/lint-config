@@ -74,6 +74,8 @@ Run each step, then `npm run ci:check` at the end.
 18. In an API whose `eslint.config.js` passes `apiStandards({ mongo: false })`, delete `mongo` there
     and add `database: 'none'` to `larry.config.ts`, then delete the `db-drift` entry from its
     `gates`. `npx eslint .` names the first, `npx larry check` the second.
+19. A script that calls `checkDeadCode` itself passes the database: `checkDeadCode({ database: null })`
+    in a project without one, `'mongo'` in a MongoDB API.
 
 ### Added
 
@@ -209,7 +211,8 @@ Run each step, then `npm run ci:check` at the end.
   name, lock timeout and column types, every foreign key's `ON DELETE` and index, each pool's
   timeouts and the backup script. `larry init` names it for a backend that depends on `kysely` or
   `pg`, in a full-stack app's api or services too, and lists the generated types in
-  `.prettierignore`. The README's Database section lists every rule.
+  `.prettierignore`. `dead-code` reports no export in the generated types, so knip needs no
+  `ignoreIssues` for them. The README's Database section lists every rule.
 
 ### Changed
 
