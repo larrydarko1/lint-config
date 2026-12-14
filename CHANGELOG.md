@@ -349,9 +349,11 @@ Run each step, then `npm run ci:check` at the end.
   rules, and a `.test.tsx` file the test rules. It got only the shared TypeScript rules, so the
   HTML-sink, RegExp and return-type rules missed it. `lintStaged()` formats and lints staged `.tsx`
   files too.
-- The `db-drift` gate no longer reports a `backups` directory as committed on a fresh clone. With
-  `backups: { dir: 'backups' }` and `backups/` in `.gitignore`, git could not tell a directory that
-  was not there yet from a file, so every CI run failed; the gate now asks about it as a directory.
+- The `db-drift` gate no longer reports a `backups` directory as committed when the directory is
+  not there yet, as on a fresh CI checkout. It happened only with `dir` written without its
+  trailing slash (`backups: { dir: 'backups' }`) and `backups/` in `.gitignore`: git could not tell
+  a missing path was a directory, so the pattern did not match. `dir: 'backups/'` was never
+  affected. The gate now asks about it as a directory, whichever way `dir` is written.
 
 ## [0.4.1] - 2026-11-28
 
