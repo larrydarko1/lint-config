@@ -304,8 +304,8 @@ throws, a `.` or `*` widens the match, and `(a+)+$` backtracks until the process
 doesn't follow a value through a `for` loop or a callback's parameter, so escape it where it is used.
 A pattern meant to come from outside, such as a search box that takes a regex, gets
 `// eslint-disable-next-line larry/no-unescaped-regexp -- <reason>`. Tests are left out, since they
-never ship. A `$regex` handed to Mongo stays in the `security-drift` gate, which follows the value
-one hop back.
+never ship. A `$regex` handed to Mongo, or a value handed to a Postgres regex operator, stays in
+the `security-drift` gate, which follows the value one hop back.
 
 **The SPA family is the full-stack frontend on its own.** It applies the shared standards to
 `src/`, with each area's `no-restricted-syntax` and `no-restricted-imports`: the app's source,
@@ -1416,8 +1416,8 @@ ban, typed collections, one client in `src/lib/db.ts`, indexes in the manifest, 
 migrations) from the api, its services and `db/migrations/`, and no longer needs the api's
 `dbModule` to exist.
 
-Each database's rules are a stack of groups: the ones every database shares, then its own. ESLint
-and `db-drift` both run the groups of the database named here. The shared group holds the checks
+Each database's rules are a stack of groups: the ones every database shares, then its own. ESLint,
+`db-drift` and `security-drift` run the groups of the database named here. The shared group holds the checks
 that name no database: every process drains on SIGTERM and SIGINT, a worker in dependency order, no
 migrate-down script, the ops scripts' safety, a test and a recorded checksum per migration, and the
 restore-drill log. ESLint's shared group bans `uuid`. Called directly rather than by `larry check`,
@@ -1425,6 +1425,15 @@ restore-drill log. ESLint's shared group bans `uuid`. Called directly rather tha
 `checkDeadCode()` takes it too, `null` for a project with no database: `dead-code` reports no
 export in a file the database's tools write, such as Postgres's `types.generated.ts`, though the
 file itself unused still fails.
+
+`security-drift`'s shared group holds what every backend has, whatever it stores: helmet, CORS,
+trust proxy and the timeouts, Argon2 and the dummy hash, the password schema, the refresh cookie,
+the login throttle, a timing-uniform login, the session ceiling carried through rotation, the reset
+token's lifetime, and the edge (nginx, Traefik, the open mounts, the file routes). A backend with
+`'none'` runs it alone. MongoDB's group adds the request sanitizer (`auth.sanitizer`), the token
+writes as the driver makes them (a `findOneAndUpdate` claim, `deleteMany` of the family on reuse,
+hashed `insertOne`s, `deleteOne` of a used reset token) and no `$regex` built from input. Called
+directly, `checkSecurityDrift()` takes the database: `checkSecurityDrift({ database: 'mongo', … })`.
 
 #### PostgreSQL
 
@@ -1474,6 +1483,17 @@ the schema they build, so nothing needs a running database:
   unless a migration sets them on the role or the database, and each service calls `closeDb()`.
 - **The backup script** dumps in the custom format, counts rows in the dump's own snapshot, records
   the server's version, writes `manifest.json` and `latest.json`, and fails on zero rows.
+
+`security-drift` reads the token writes as Kysely makes them. Rotation claims the old token in one
+`updateTable(…).set({ used: true }).where('tokenHash', …).where('used', '=', false).returning(…)`,
+so of two refreshes racing on one token only one gets a row back. The `if (record === undefined)`
+branch deletes the token's family with `deleteFrom(…).where('familyId', …)`. Refresh and reset
+tokens are inserted hashed, and completing a reset deletes its row. A value handed to a regex
+operator (`~`, `~*`, `!~`, `!~*`, `similar to`) is a literal or goes through `escapeRegex(…)`, inline
+or where it is bound. `RegExp.escape(…)` doesn't count: it writes `,` as `\x2c`, and a Postgres
+pattern reads that together with any hex digits after it, so `a,b` escaped matches something else.
+There is no `auth.sanitizer`: Kysely passes every value as a parameter, so a key in a body never
+becomes part of the query.
 
 kysely-codegen formats the generated types its own way, so `larry init` lists
 `db/types.generated.ts` in `.prettierignore`; add the line to a project set up before. They declare

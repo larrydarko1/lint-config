@@ -177,7 +177,9 @@ export const GATES = {
         { facts: { frontend: true } },
     ),
     'metrics': gate(BACKEND, async () => (await import('./metrics.ts')).checkMetrics),
-    'security-drift': gate(BACKEND, async () => (await import('./security-drift.ts')).checkSecurityDrift),
+    'security-drift': gate(BACKEND, async () => (await import('./security-drift.ts')).checkSecurityDrift, {
+        facts: { database: true },
+    }),
     'ws-standards': gate(BACKEND, async () => (await import('./ws-standards.ts')).checkWsStandards, {
         facts: { frontend: true },
     }),

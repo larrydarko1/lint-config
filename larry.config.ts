@@ -21,7 +21,6 @@ export default defineConfig({
                 'src/gates/lib/rust.ts': 439,
                 'src/gates/metrics.ts': 702,
                 'src/gates/pipeline.ts': 667,
-                'src/gates/security-drift.ts': 893,
                 'src/gates/tauri-commands.ts': 520,
                 'src/gates/tauri-security.ts': 439,
                 'src/gates/testing.ts': 410,
