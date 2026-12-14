@@ -242,6 +242,8 @@ Run each step, then `npm run ci:check` at the end.
   reports no export in them, and the `knip()` wrapper leaves `supabase/functions/` to Deno and
   knows the `supabase` CLI, so knip needs no `ignore` or `ignoreBinaries` for them. The wrapper
   reads the database from `larry.config.ts`, as ESLint does.
+- `secrets` fails on a Supabase secret key (`sb_secret_…`), which bypasses row level security.
+  The one every local stack gets from `supabase start` passes: it opens nothing but that stack.
 
 ### Changed
 

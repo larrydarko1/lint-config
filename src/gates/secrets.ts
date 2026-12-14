@@ -35,6 +35,7 @@ type SecretRule =
     | 'slack-token'
     | 'slack-webhook'
     | 'stripe-key'
+    | 'supabase-secret-key'
     | 'google-api-key'
     | 'npm-token'
     | 'anthropic-key'
@@ -127,6 +128,13 @@ const CONTENT_RULES: ContentRule[] = [
         show: (): string => 'https://hooks.slack.com/services/…',
     },
     { id: 'stripe-key', label: 'a live Stripe key', pattern: /\b(?:sk|rk)_live_[A-Za-z0-9]{24,}/ },
+    {
+        id: 'supabase-secret-key',
+        label: 'a Supabase secret key',
+        pattern: /\bsb_secret_[A-Za-z0-9_-]{20,}/,
+        // `supabase start` gives every local stack this one, which opens nothing but that stack.
+        accept: (m): boolean => m[0] !== 'sb_secret_N7UND0UgjKTVK-Uodkm0Hg_xSvEMPvz',
+    },
     { id: 'google-api-key', label: 'a Google API key', pattern: /\bAIza[0-9A-Za-z_-]{35}/ },
     { id: 'npm-token', label: 'an npm token', pattern: /\bnpm_[A-Za-z0-9]{36}\b/ },
     { id: 'anthropic-key', label: 'an Anthropic API key', pattern: /\bsk-ant-[A-Za-z0-9_-]{32,}/ },

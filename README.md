@@ -918,7 +918,7 @@ exempts; anything else opts out with a `contrast-exempt: <reason>` comment on th
 `.gitignore` does not cover. A real `.env` that is ignored is fine, and one that is not fails. It fails
 on files that only hold secrets (an `.env` other than `.example`, `.sample` or `.template`, a `.key`
 or keystore, an SSH private key, `.netrc`), on tokens whose shape names their issuer (AWS, GitHub,
-GitLab, Slack, Stripe, Google, npm, Anthropic, OpenAI, SendGrid), on private key blocks, on a password
+GitLab, Slack, Stripe, Supabase, Google, npm, Anthropic, OpenAI, SendGrid), on private key blocks, on a password
 in a URL to a host other than `localhost`, on a literal token in `.npmrc`, and on a random-looking
 string assigned to a name like `password`, `secret` or `apiKey`. A report shows the first characters
 of what it found, never the whole value, because CI logs are often readable by more people than the
