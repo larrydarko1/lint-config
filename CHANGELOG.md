@@ -144,7 +144,9 @@ Run each step, then `npm run ci:check` at the end.
 - Three rules for Angular: `larry/no-raw-text` (a template writes no copy, in text or in an
   attribute a person reads), `larry/no-html-binding` (no `[innerHTML]` or `[outerHTML]`, unless
   `security.vHtmlAllowed` names the template) and `larry/angular-imports` (no `@Injectable`,
-  `NgModule`, zone.js, `@angular/forms` or `HttpTestingController`, which the standard replaced).
+  `NgModule`, zone.js, `@angular/forms` or `HttpTestingController`, which the standard replaced, nor
+  `@jsverse/transloco-messageformat` or `@messageformat/core`, whose `new Function` the CSP refuses,
+  leaving the app blank).
 - `larry/no-unsanitized-html` checks Angular's `DomSanitizer.bypassSecurityTrust*`: the value it
   is given must be markup the project wrote or a sanitizer's output, as for `innerHTML`.
 - The gates read an Angular app's angular.json, where a Vite app keeps what they need in its Vite

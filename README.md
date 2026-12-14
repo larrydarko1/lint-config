@@ -607,8 +607,9 @@ whole-file exception at the very top.
   `@intlify/vue-i18n/no-raw-text` for this, and React has i18next-cli's `lint`. On with the i18n rules.
 - `larry/angular-imports` — none of the Angular APIs the standard replaced: `@Injectable` (a service is
   `@Service()`), `NgModule`, `provideZoneChangeDetection` and zone.js (the app is zoneless), `@angular/forms`
-  (Signal Forms, from `@angular/forms/signals`), and `HttpTestingController` (tests answer HTTP with MSW). On an
-  Angular app's code.
+  (Signal Forms, from `@angular/forms/signals`), `HttpTestingController` (tests answer HTTP with MSW), and
+  `@jsverse/transloco-messageformat` and `@messageformat/core` (messageformat compiles each message with
+  `new Function`, which the CSP refuses, so the app renders nothing). On an Angular app's code.
 - `larry/no-tauri-outside-bridge` — `@tauri-apps/*` is imported in `src/bridge/` and nowhere else, types
   included, and nothing else reads `window.__TAURI__` or `__TAURI_INTERNALS__`, or tests for them with `in`. A local
   module whose path merely contains `tauri` passes. On the Tauri webview outside its bridge.
@@ -1306,8 +1307,10 @@ nothing. `lint` fails on text written into a component rather than through `t()`
 `checkTranslationPlaceholders: 'error'`, on a translation whose `{{placeholders}}` differ from the
 first locale's. On its default, `'warn'`, that one prints and passes.
 
-An Angular app's is [Transloco](https://jsverse.gitbook.io/transloco), with
-`@jsverse/transloco-messageformat` for plurals. The gate holds what it holds for Vue, with ICU
+An Angular app's is [Transloco](https://jsverse.gitbook.io/transloco), with a transpiler of the
+app's own on [intl-messageformat](https://formatjs.github.io/docs/intl-messageformat) for plurals
+(`larry/angular-imports` refuses `@jsverse/transloco-messageformat`: its `new Function` fails under the
+CSP). The gate holds what it holds for Vue, with ICU
 messages in place of `|` segments: each message parses, has an `other`, and uses only the plural
 forms its language has; each translation uses the same `{{name}}` placeholders and ICU arguments as
 the first locale's. It holds `provideTransloco`'s options too: `availableLangs`, `fallbackLang`,

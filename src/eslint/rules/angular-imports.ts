@@ -9,6 +9,9 @@ import { AST_NODE_TYPES, type TSESLint } from '@typescript-eslint/utils';
 
 type Ban = { names?: string[]; why: string };
 
+const EVAL_ICU =
+    "messageformat compiles every message with `new Function`, which the CSP's `script-src 'self'` refuses, so the app renders nothing. Messages go through the app's own Transloco transpiler on `intl-messageformat`, which interprets them.";
+
 /** By module: the names it may not give, or every one when `names` is absent. */
 const BANNED: Record<string, Ban[]> = {
     '@angular/core': [
@@ -38,6 +41,8 @@ const BANNED: Record<string, Ban[]> = {
     'zone.js': [
         { why: 'The app is zoneless: Angular re-renders when a signal changes, not after every browser event.' },
     ],
+    '@jsverse/transloco-messageformat': [{ why: EVAL_ICU }],
+    '@messageformat/core': [{ why: EVAL_ICU }],
 };
 
 const angularImports: TSESLint.RuleModule<'banned'> = {
@@ -46,7 +51,7 @@ const angularImports: TSESLint.RuleModule<'banned'> = {
         type: 'problem',
         docs: {
             description:
-                'No Angular API the standard replaced: `@Injectable`, `NgModule`, zone.js, `@angular/forms`, `HttpTestingController`.',
+                'No Angular API the standard replaced: `@Injectable`, `NgModule`, zone.js, `@angular/forms`, `HttpTestingController`, messageformat.',
         },
         schema: [],
         messages: { banned: '`{{name}}` from `{{module}}`: {{why}}' },
