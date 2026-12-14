@@ -5,11 +5,15 @@
  * and the compiler holds the list to those types both ways.
  */
 import type { RequiredGate } from '../config.ts';
+import type { Database } from '../eslint/database.ts';
 import type { FactsTaken, GateName, GateOptions } from '../gates/registry.ts';
 import { MOVED_OPTIONS, RENAMED_OPTIONS, type RenamedOption } from './renames.ts';
 
 /** What larry.config.ts may set: `root` is where the config sits, and a project fact comes from its top level. */
-type OptionName<TName extends GateName> = Exclude<keyof GateOptions<TName>, 'root' | FactsTaken<GateOptions<TName>>>;
+type OptionName<TName extends GateName> = Exclude<KeyOf<GateOptions<TName>>, 'root' | FactsTaken<GateOptions<TName>>>;
+
+/** Every key of every member: a gate whose options differ by database takes each database's. */
+type KeyOf<TOptions> = TOptions extends unknown ? keyof TOptions : never;
 
 type OptionLists = { readonly [TName in GateName]: readonly OptionName<TName>[] };
 
@@ -26,6 +30,49 @@ type NoSkipOption = {
         ? { renameSkip: 'larry.config.ts reads `skip` as skipping the gate' }
         : unknown;
 };
+
+/** A project's database as larry.config.ts writes it, `none` included. */
+type DatabaseName = Database | 'none';
+
+/** The options a project on `TKey` sets for `TName`, or never for a gate it does not run. */
+type OptionsOn<TName extends GateName, TKey extends DatabaseName> = Extract<
+    GateOptions<TName>,
+    { database: TKey extends 'none' ? null : TKey }
+>;
+
+/** The options of `TName` a project on `TKey` cannot set, though a project on another database can. */
+type RefusedOn<TName extends GateName, TKey extends DatabaseName> = TKey extends DatabaseName
+    ? [OptionsOn<TName, TKey>] extends [never]
+        ? never
+        : Exclude<OptionName<TName>, KeyOf<OptionsOn<TName, TKey>>>
+    : never;
+
+/** Each gate whose options differ by database, and what each database refuses. */
+type RefusalLists = {
+    readonly [TName in GateName as [RefusedOn<TName, DatabaseName>] extends [never] ? never : TName]: {
+        readonly [TKey in DatabaseName as [RefusedOn<TName, TKey>] extends [never] ? never : TKey]: readonly RefusedOn<
+            TName,
+            TKey
+        >[];
+    };
+};
+
+/** Each refusal a list leaves out, as a property the compiler then asks for by name. */
+type UnlistedRefusals<TLists extends RefusalLists> = {
+    [TName in keyof RefusalLists]: {
+        [TKey in keyof RefusalLists[TName]]: [
+            Exclude<RefusedOn<TName, TKey & DatabaseName>, ListedIn<TLists[TName], TKey>>,
+        ] extends [never]
+            ? unknown
+            : { unlisted: Exclude<RefusedOn<TName, TKey & DatabaseName>, ListedIn<TLists[TName], TKey>> };
+    };
+};
+
+type ListedIn<TByDatabase, TKey> = TKey extends keyof TByDatabase
+    ? TByDatabase[TKey] extends readonly (infer TName)[]
+        ? TName
+        : never
+    : never;
 
 /** Every gate's options. A name the gate does not take is a type error, and so is one left out. */
 const OPTION_NAMES = everyOption({
@@ -143,6 +190,7 @@ const OPTION_NAMES = everyOption({
         'checksums',
         'collectionTypes',
         'collectionsExport',
+        'dbModules',
         'drainOrder',
         'examplesDir',
         'indexAppliers',
@@ -259,6 +307,29 @@ const REQUIRED: Readonly<Record<RequiredGate, true>> = {
     'ws-standards': true,
 };
 
+/**
+ * The options another database's rules read, by the database that refuses them. OPTION_NAMES
+ * takes every database's, so without this a project would set one and the gate never read it.
+ */
+const REFUSED_ON: Partial<Record<GateName, Partial<Record<DatabaseName, readonly string[]>>>> = everyRefusal({
+    'db-drift': {
+        mongo: ['dbModules'],
+        postgres: [
+            'appDirs',
+            'bootstrap',
+            'collectionTypes',
+            'collectionsExport',
+            'indexAppliers',
+            'indexExports',
+            'manifest',
+            'manifestSpecifier',
+            'noIndexByDesign',
+            'ttlFields',
+        ],
+    },
+    'security-drift': { none: ['regexDirs'] },
+});
+
 /** Whether larry.config.ts must name `gate`, with its options or a reason to skip it. */
 export const isRequired = (gate: GateName): boolean => Object.hasOwn(REQUIRED, gate);
 
@@ -304,7 +375,28 @@ export function unknownOptionProblems(
         });
 }
 
+/** A problem for each option `gate` takes on another database but not on the project's. */
+export function databaseOptionProblems(
+    gate: GateName,
+    options: Record<string, unknown>,
+    database: Database | null,
+): string[] {
+    const key = database ?? 'none';
+    const refused = REFUSED_ON[gate]?.[key] ?? [];
+    return Object.keys(options)
+        .filter((name) => refused.includes(name))
+        .map(
+            (name) =>
+                `"${gate}".${name} is not read with \`database: '${key}'\`: another database's rules take it. Delete the line, or check \`database\`.`,
+        );
+}
+
 /** Returns the lists as given. A function so the compiler can name the options a list leaves out. */
 function everyOption<const TLists extends OptionLists>(lists: TLists & Unlisted<TLists> & NoSkipOption): TLists {
+    return lists;
+}
+
+/** Returns the lists as given. A function so the compiler can name the refusals a list leaves out. */
+function everyRefusal<const TLists extends RefusalLists>(lists: TLists & UnlistedRefusals<TLists>): TLists {
     return lists;
 }

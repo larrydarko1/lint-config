@@ -98,7 +98,7 @@ export type ApiLayout = {
     indexManifest: string;
     /** Named in messages: the document type of every collection. */
     documentTypes: string;
-    /** The JavaScript Node runs against the database: migrations in `<database>/migrations/`. */
+    /** The database's folder: migrations in `<database>/migrations/` (JavaScript or SQL), and Kysely's generated types. */
     database: string;
 };
 

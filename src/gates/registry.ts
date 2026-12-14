@@ -120,7 +120,9 @@ export const GATES = {
         facts: { styling: true },
     }),
     'contrast': gate(UI, async () => (await import('./contrast.ts')).checkContrast),
-    'dead-code': gate(ALL, async () => (await import('./dead-code.ts')).checkDeadCode),
+    'dead-code': gate(ALL, async () => (await import('./dead-code.ts')).checkDeadCode, {
+        facts: { database: true },
+    }),
     'declaration-order': gate(ALL, async () => (await import('./declaration-order.ts')).checkDeclarationOrder),
     'duplication': gate(ALL, async () => (await import('./duplication.ts')).checkDuplication),
     'html-standards': gate(UI, async () => (await import('./html-standards.ts')).checkHtmlStandards, {
@@ -175,7 +177,9 @@ export const GATES = {
         { facts: { frontend: true } },
     ),
     'metrics': gate(BACKEND, async () => (await import('./metrics.ts')).checkMetrics),
-    'security-drift': gate(BACKEND, async () => (await import('./security-drift.ts')).checkSecurityDrift),
+    'security-drift': gate(BACKEND, async () => (await import('./security-drift.ts')).checkSecurityDrift, {
+        facts: { database: true },
+    }),
     'ws-standards': gate(BACKEND, async () => (await import('./ws-standards.ts')).checkWsStandards, {
         facts: { frontend: true },
     }),

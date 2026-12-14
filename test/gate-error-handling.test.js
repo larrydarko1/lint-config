@@ -347,6 +347,39 @@ test('fullstack: an api project skips the interceptor, since its clients live el
     assert.equal(failed, false, err);
 });
 
+test('fullstack NEGATIVE: files missing at the default paths are reported, not read', () => {
+    // An api project's service is the root's src/, not the full-stack api/src/.
+    const atRoot = Object.fromEntries(
+        Object.entries(FULLSTACK)
+            .filter(([rel]) => /^(?:api|packages)\//.test(rel))
+            .map(([rel, body]) => [rel.replace(/^api\//, ''), body]),
+    );
+    const root = project(atRoot);
+    const run = (options) =>
+        capture(() =>
+            checkFullstackErrorHandling({
+                root,
+                handlerBranches: ['AppError', 'ZodError'],
+                frontend: null,
+                ...options,
+            }),
+        );
+
+    const { failed, err } = run({});
+    assert.equal(failed, true);
+    for (const rel of ['api/src', 'api/src/middleware/error-handler.ts', 'api/src/index.ts']) {
+        assert.match(err, new RegExp(`${RegExp.escape(rel)}[\\s\\S]*?not found`));
+    }
+
+    const named = run({
+        apiDir: 'src',
+        appError: 'src/lib/app-error.ts',
+        handler: 'src/middleware/error-handler.ts',
+        entry: 'src/index.ts',
+    });
+    assert.equal(named.failed, false, named.err);
+});
+
 test('fullstack: a React frontend translates through i18next, and is held to it', () => {
     const i18next = {
         'frontend/src/api/client.ts': `

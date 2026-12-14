@@ -2,8 +2,8 @@
  * Database drift: the cross-file layer (ESLint sees one file, contract tests one module).
  * Its checks are kept by database group, and a project runs the groups its database names
  * (eslint/database.ts): the ones every database shares (shutdown, drain order, ops-script
- * safety), then the database's own (lib/db-drift/mongo/ for MongoDB's schema, migrations
- * and backups). Omit the ops and backup options where they do not apply, and say so in the shim.
+ * safety), then the database's own (lib/db-drift/mongo/ and lib/db-drift/postgres/, each for
+ * its schema, migrations and backups). Omit the ops and backup options where they do not apply, and say so in the shim.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,38 +11,60 @@ import path from 'node:path';
 import { DATABASES, type Database, type DatabaseGroup } from '../eslint/database.ts';
 import type { DriftContext, DriftCounts, DriftGroup } from './lib/db-drift/group.ts';
 import { mongoDrift, type MongoDriftOptions } from './lib/db-drift/mongo/index.ts';
+import { postgresDrift, type PostgresDriftOptions } from './lib/db-drift/postgres/index.ts';
 import { sharedDrift, type SharedDriftOptions } from './lib/db-drift/shared.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
-import { collectFailures, createGateReport, plural, type GateFailure } from './lib/report.ts';
+import { collectFailures, createGateReport, type GateFailure } from './lib/report.ts';
 
-export type DbDriftOptions = Omit<DbDriftInput, 'root'> & {
+export type DbDriftOptions = DbDriftShape<{
     /** Defaults to the repository root. */
     root?: string;
+}>;
+
+/** Each database's options: the ones its groups read. */
+type DatabaseOptions = {
+    mongo: SharedDriftOptions & MongoDriftOptions;
+    postgres: SharedDriftOptions & PostgresDriftOptions;
 };
 
-/** Every group's options: a project gives the ones its database's groups read. */
-type GroupOptions = SharedDriftOptions & MongoDriftOptions;
+/** Every group's options, which a group reads only the part of that is its own. */
+type GroupOptions = SharedDriftOptions & MongoDriftOptions & PostgresDriftOptions;
 
-type DbDriftInput = GroupOptions & {
+/** One database's options, by the database, so larry.config.ts is offered its own. */
+type DbDriftShape<TRoot> = {
+    [TDatabase in Database]: DatabaseOptions[TDatabase] &
+        TRoot & {
+            /** The database the project stores its data in, from larry.config.ts. */
+            database: TDatabase;
+        };
+}[Database];
+
+type DbDriftInput = DbDriftShape<{
     /** Repository root; every path below is relative to it. */
     root: string;
-    /** The database the project stores its data in, from larry.config.ts. */
-    database: Database;
-};
+}>;
 
 type DbDriftInspection = DriftCounts & {
     problems: GateFailure[];
     /** Advisories that must never fail a build — a stale drill, a late backup. */
     warnings: string[];
+    /** What the database's own group checked, as the report's summary line. */
+    summary: string;
 };
 
 /** A record over every group, so a group cannot be added without its checks. */
-const GROUP_DRIFT: Record<DatabaseGroup, DriftGroup<GroupOptions>> = { shared: sharedDrift, mongo: mongoDrift };
+const GROUP_DRIFT: Record<DatabaseGroup, DriftGroup<GroupOptions>> = {
+    shared: sharedDrift,
+    mongo: mongoDrift,
+    postgres: postgresDrift,
+};
 
 const NO_COUNTS: DriftCounts = { collections: [], indexes: 0, migrations: 0 };
 
 /** Read the gate's findings without printing them. */
-export async function inspectDbDrift({ root, database, ...options }: DbDriftInput): Promise<DbDriftInspection> {
+export async function inspectDbDrift({ root, database, ...given }: DbDriftInput): Promise<DbDriftInspection> {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- sound: a database stacks only the groups whose options DatabaseOptions gives it, and destructuring `database` loses that link.
+    const options = given as GroupOptions;
     const { problems, fail } = collectFailures();
     const warnings: string[] = [];
     const context: DriftContext = {
@@ -66,32 +88,28 @@ export async function inspectDbDrift({ root, database, ...options }: DbDriftInpu
             );
         }
     }
-    if (problems.length > 0) return { problems, warnings, ...NO_COUNTS };
+    if (problems.length > 0) return { problems, warnings, ...NO_COUNTS, summary: '' };
 
     let counts = NO_COUNTS;
+    let summary = '';
     for (const group of groups) {
         const result = await group.inspect(options, context);
         counts = result.counts ?? counts;
+        summary = result.summary ?? summary;
         if (result.halted) break;
     }
-    return { problems, warnings, ...counts };
+    return { problems, warnings, ...counts, summary };
 }
 
 /** Run the gate and print. */
 export async function checkDbDrift({ root = REPO_ROOT, ...rest }: DbDriftOptions): Promise<void> {
     const report = createGateReport({ name: 'Database drift' });
-    const { problems, warnings, collections, indexes, migrations } = await inspectDbDrift({ root, ...rest });
+    const { problems, warnings, summary } = await inspectDbDrift({ root, ...rest });
 
     for (const { file, what, why } of problems) report.fail(file, what, why);
 
-    report.done({
-        summary:
-            `${plural(collections.length, 'collection')}, each indexed or exempted, documented and exampled against its real type; ` +
-            `${plural(indexes, 'index', 'indexes')} each explaining itself; ` +
-            `${plural(migrations, 'migration')} each tested, forward-only and unchanged since commit.`,
-        notMachineChecked:
-            'Whether an index is the RIGHT index for the queries that run, whether a migration is genuinely idempotent against real data, whether a `why` is true, and whether the restore actually works — only running one proves that.',
-    });
+    const notChecked = DATABASES[rest.database].groups.map((group) => GROUP_DRIFT[group].notChecked);
+    report.done({ summary, notMachineChecked: notChecked.findLast((text) => text !== undefined) ?? '' });
 
     if (report.count === 0) {
         for (const warning of warnings) console.warn(`\n⚠ ${warning}`);

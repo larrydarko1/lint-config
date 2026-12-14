@@ -18,11 +18,24 @@ export type SkippedGate = { skip: string };
  * `root` is where the config sits; a gate is never pointed somewhere else from it. A project
  * fact comes from the config's top level, so one value reaches every gate that reads it.
  */
-type ConfiguredOptions<TName extends GateName> = Omit<GateOptions<TName>, 'root' | FactsTaken<GateOptions<TName>>>;
+type ConfiguredOptions<TName extends GateName, TDatabase = Database | null> = ForDatabase<
+    GateOptions<TName>,
+    TDatabase
+>;
+
+/**
+ * A gate's options as larry.config.ts writes them. A gate whose options differ by database
+ * (db-drift) takes them as one set per database, and a project is offered its database's.
+ */
+type ForDatabase<TOptions, TDatabase> = TOptions extends { database: infer TStored }
+    ? TDatabase extends TStored
+        ? Omit<TOptions, 'root' | FactsTaken<TOptions>>
+        : never
+    : Omit<TOptions, 'root' | FactsTaken<TOptions>>;
 
 /** A gate with no required option may be left out, and then runs on its defaults. */
-type Optional<TName extends GateName> =
-    Partial<ConfiguredOptions<TName>> extends ConfiguredOptions<TName> ? TName : never;
+type Optional<TName extends GateName, TDatabase = Database | null> =
+    Partial<ConfiguredOptions<TName, TDatabase>> extends ConfiguredOptions<TName, TDatabase> ? TName : never;
 
 /** The gates with an option only the project can give, which larry.config.ts must therefore name, if only to skip them. */
 export type RequiredGate = {
@@ -36,7 +49,7 @@ export type StatedDatabase = Database | 'none';
 type Runs<TFamily extends PresetName, TStyling extends Styling, TDatabase extends StatedDatabase> = FamilyGate<
     TFamily,
     TStyling,
-    TDatabase extends 'none' ? null : TDatabase
+    Stored<TDatabase>
 >;
 
 export type GatesConfig<
@@ -44,12 +57,15 @@ export type GatesConfig<
     TStyling extends Styling = 'scss',
     TDatabase extends StatedDatabase = 'mongo',
 > = {
-    [TName in Runs<TFamily, TStyling, TDatabase> as TName extends Optional<TName> ? never : TName]:
-        ConfiguredOptions<TName> | SkippedGate;
+    [TName in Runs<TFamily, TStyling, TDatabase> as TName extends Optional<TName, Stored<TDatabase>> ? never : TName]:
+        ConfiguredOptions<TName, Stored<TDatabase>> | SkippedGate;
 } & {
-    [TName in Runs<TFamily, TStyling, TDatabase> as TName extends Optional<TName> ? TName : never]?:
-        ConfiguredOptions<TName> | SkippedGate;
+    [TName in Runs<TFamily, TStyling, TDatabase> as TName extends Optional<TName, Stored<TDatabase>> ? TName : never]?:
+        ConfiguredOptions<TName, Stored<TDatabase>> | SkippedGate;
 };
+
+/** The database a gate is given for what larry.config.ts states. */
+type Stored<TDatabase extends StatedDatabase> = TDatabase extends 'none' ? null : TDatabase;
 
 /** What a project ships fixes how its releases are numbered and which Node it is written for, so only base names them. */
 type BaseChoices<TFamily extends PresetName> = TFamily extends 'base'
@@ -129,6 +145,6 @@ export function defineConfig<
         NoInfer<TStyling>,
         NoInfer<TDatabase>
     >,
-): LarryConfig<TFamily, TStyling, TDatabase> {
+): typeof config {
     return config;
 }

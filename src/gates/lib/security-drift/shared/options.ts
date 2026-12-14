@@ -1,0 +1,78 @@
+/** What the shared group reads: the Express entry, the config, the auth surface and the edge. */
+
+/** The auth surface: the files the credential rules read, and the names inside them. */
+export type AuthSurface = {
+    /** Where the refresh cookie is set. */
+    cookieFile: string;
+    /** The function header, when it is not `function setRefreshCookie`. */
+    cookieFn?: string;
+    /** The scoped cookie path. Defaults to `/api/auth`. */
+    cookiePath?: string;
+    /** Login, rotation and `DUMMY_HASH`. */
+    tokensFile: string;
+    /** Exported login function name. Defaults to `loginUser`. */
+    loginFn?: string;
+    /** Exported rotation function name. Defaults to `rotateRefreshToken`. */
+    rotateFn?: string;
+    /** The call rotation issues the replacement through. Defaults to `issueRefreshToken`. */
+    issueFn?: string;
+    /** The three throttle functions. Its own call sites are exempt from the derived-key rule. */
+    throttleFile: string;
+    /** Where the password schema lives. */
+    schemasFile: string;
+    /** The schema's name. Defaults to `passwordSchema`. */
+    passwordSchema?: string;
+    /**
+     * The request sanitizer, and the prefix of its strip helpers (`stripUnsafeKeys` → `strip`).
+     * It strips what it finds and refuses the request when it found anything.
+     */
+    sanitizer: { file: string; fn: string; strip?: string };
+    /** The auth middleware's name, for the unauthenticated-mount rule. Defaults to `requireAuth`. */
+    requireAuth?: string;
+    /** Where `escapeHtml` lives. Omit where the server renders no HTML. */
+    escapeHtmlFile?: string;
+    /** Password reset, and the config key holding its TTL. Omit where there is no reset flow. */
+    passwordReset?: { file: string; ttlKey: string };
+};
+
+/** An unauthenticated `sendFile` route and the controls that stand in for its authentication. */
+export type FileRoute = {
+    file: string;
+    why: string;
+    originCheck?: RegExp;
+    /**
+     * Where the route's path-segment schema is declared, when it is not in the
+     * route file: a contract that keeps every request schema in a shared package
+     * (`api-standards`' `contract`) forbids one there. The route must hand the
+     * validator `params: <schema>`, and the schema must give each `:segment` a
+     * `z.string().regex(…)`.
+     */
+    params?: { file: string; schema: string };
+};
+
+export type SharedSecurityOptions = {
+    /** The Express entry: helmet, cors, trust proxy, the timeouts, the mounts. */
+    entry: string;
+    /** The config module: Argon2 parameters, TTLs, the hop-count schema. */
+    config: string;
+    /** The shared env module holding `DEV_PLACEHOLDERS`. */
+    envModule: string;
+    /** Every shipped backend tree — JWT calls, throttle call sites. Tests are skipped. */
+    backendDirs: string[];
+    auth: AuthSurface;
+    /** The reverse-proxy config, when the repo ships one. */
+    nginx?: string;
+    /** The Traefik TLS floor, when the repo ships one. */
+    traefik?: { tlsOption: string; ingress: string; optionName: string };
+    /** Mounts that are open by design. Omit where auth is applied inside each router. */
+    unauthenticatedMounts?: string[];
+    /** Unauthenticated `sendFile` routes, why each one is open, and how it checks the origin. */
+    fileRoutes?: FileRoute[];
+    /** Names that hold a submitted credential. Defaults cover email/username/password/identifier/phone. */
+    credentials?: string[];
+    /** Calls that make a credential safe to store. Defaults cover blind indexes and hashes. */
+    derivations?: string[];
+};
+
+/** The three functions a login throttle is made of. */
+export const THROTTLE_FNS = ['assertLoginAllowed', 'recordLoginFailure', 'clearLoginFailures'];

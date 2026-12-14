@@ -1,9 +1,8 @@
 /**
  * migrate-mongo's migrations: the bootstrap reads the registry's collections, and each
- * migration is tested, loads, exports `up()` only, creates no index, and is unchanged since
- * it was committed.
+ * migration loads, exports `up()` only and creates no index. Its test and its checksum are
+ * checked as every database's are (../migration-files.ts).
  */
-import crypto from 'node:crypto';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -31,19 +30,6 @@ export function checkBootstrap(
             bootstrap,
             `does not import ${collectionsExport} from '${manifestSpecifier}'`,
             'A fresh database gets its collections from this migration, so it has to read the same list the running app does rather than a list of its own.',
-        );
-    }
-}
-
-export function checkMigrationTests({ migrationFiles, testsDir }: MongoState, { exists, fail }: DriftContext): void {
-    // ── 8. Every migration has a test ────────────────────────────────────────
-    for (const file of migrationFiles) {
-        const testName = `${file.replace(/^\d{14}-/, '').replace(/\.js$/, '')}.test.ts`;
-        if (exists(path.join(testsDir, testName))) continue;
-        fail(
-            `${testsDir}/${testName}`,
-            'is missing',
-            'Migrations run once, against real data, usually under pressure, and are close to impossible to debug afterwards. The test has to prove up() does the thing AND that running it twice changes nothing.',
         );
     }
 }
@@ -95,52 +81,6 @@ export async function checkMigrationModules(
                 rel,
                 `fails to import under plain Node (${code ?? 'error'})`,
                 `migrate-mongo would fail the same way, at deploy time. ${message.split('\n')[0]}`,
-            );
-        }
-    }
-}
-
-export function checkChecksums(
-    { migrationFiles, migrationsDir, checksums }: MongoState,
-    { read, exists, fail }: DriftContext,
-): void {
-    // ── 10. A merged migration is immutable ──────────────────────────────────
-    const hash = (file: string): string =>
-        crypto
-            .createHash('sha256')
-            .update(read(path.join(migrationsDir, file)))
-            .digest('hex');
-
-    if (!exists(checksums)) {
-        fail(
-            checksums,
-            'is missing',
-            'It is the record of what each migration looked like when it was committed. Without it, an edit to an already-applied migration is undetectable.',
-        );
-    } else {
-        const recorded = toRecord(JSON.parse(read(checksums)));
-
-        for (const file of migrationFiles) {
-            if (!(file in recorded)) {
-                fail(
-                    `${migrationsDir}/${file}`,
-                    'has no recorded checksum',
-                    'If it is new, re-baseline the checksum file in the same commit that adds it.',
-                );
-            } else if (recorded[file] !== hash(file)) {
-                fail(
-                    `${migrationsDir}/${file}`,
-                    'has been modified since it was committed',
-                    'A migration that has already run in an environment cannot be changed: editing it does nothing there, while desynchronising it from every environment that has not run it yet. Write a new forward migration. (If it has genuinely never been applied anywhere, re-baseline it.)',
-                );
-            }
-        }
-        for (const file of Object.keys(recorded)) {
-            if (migrationFiles.includes(file)) continue;
-            fail(
-                checksums,
-                `records ${file}, which no longer exists`,
-                'A merged migration must never be deleted — an environment that has not run it yet now never will, and its schema silently diverges.',
             );
         }
     }

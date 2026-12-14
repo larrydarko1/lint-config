@@ -302,6 +302,7 @@ const FILES = {
 const good = (overrides = {}) => ({ ...FILES, ...overrides });
 
 const OPTIONS = {
+    database: 'mongo',
     entry: 'api/src/index.ts',
     config: 'api/src/lib/config.ts',
     envModule: 'packages/shared/src/config/env.ts',
@@ -729,7 +730,20 @@ test('dropping the dotted-key test is reported', (t) => {
 
 test('dropping the prototype keys is reported', (t) => {
     const root = tree(t, good({ 'api/src/middleware/sanitizer.ts': SANITIZER.replace("'__proto__', ", '') }));
-    assert.deepEqual(whats(root), ['no longer strips keys by the prototype keys']);
+    assert.deepEqual(whats(root), ['never names the prototype key `__proto__`']);
+});
+
+test('a sanitizer refusing __proto__ alone is reported: constructor.prototype reaches the same object', (t) => {
+    const root = tree(
+        t,
+        good({
+            'api/src/middleware/sanitizer.ts': SANITIZER.replace(
+                "new Set(['__proto__', 'constructor', 'prototype'])",
+                "new Set(['__proto__'])",
+            ),
+        }),
+    );
+    assert.deepEqual(whats(root), ['never names the prototype keys `constructor`, `prototype`']);
 });
 
 test('a comment naming __proto__ does not satisfy the prototype rule', (t) => {
@@ -739,7 +753,7 @@ test('a comment naming __proto__ does not satisfy the prototype rule', (t) => {
             'api/src/middleware/sanitizer.ts': SANITIZER.replace("'__proto__', ", '/* __proto__ is handled below */ '),
         }),
     );
-    assert.deepEqual(whats(root), ['no longer strips keys by the prototype keys']);
+    assert.deepEqual(whats(root), ['never names the prototype key `__proto__`']);
 });
 
 test('a sanitizer that strips but never refuses is reported', (t) => {
@@ -1335,4 +1349,217 @@ test('an expiry taken from a variable instead of the record is reported', (t) =>
 test('an IngressRoute naming a different TLSOption is reported', (t) => {
     const root = tree(t, good({ 'k8s/traefik/ingress.yaml': INGRESS.replace('name: app-tls', 'name: default-tls') }));
     assert.match(whats(root)[0], /does not reference the `app-tls` TLSOption/);
+});
+
+// ─── Databases: the groups a database stacks ─────────────────────────────────
+
+const PG_TOKENS = `import crypto from 'node:crypto';
+import argon2 from 'argon2';
+
+const DUMMY_HASH = '$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQ$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+export async function issueRefreshToken(userId: string, opts: { expiresAt: Date }): Promise<string> {
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+    await db.insertInto('refreshTokens').values({ userId, tokenHash, expiresAt: opts.expiresAt }).execute();
+    return rawToken;
+}
+
+export async function loginUser(email: string, password: string): Promise<Session> {
+    const emailIndex = emailBlindIndex(email);
+    await assertLoginAllowed(emailIndex);
+
+    const user = await db.selectFrom('users').selectAll().where('emailIndex', '=', emailIndex).executeTakeFirst();
+    const ok = await argon2.verify(user?.passwordHash ?? DUMMY_HASH, password);
+    if (user === undefined || !ok) {
+        await recordLoginFailure(emailIndex);
+        throw new AppError(401, 'INVALID_CREDENTIALS');
+    }
+    await clearLoginFailures(emailIndex);
+    return session(user);
+}
+
+export async function rotateRefreshToken(rawToken: string): Promise<Session> {
+    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+    const record = await db
+        .updateTable('refreshTokens')
+        .set({ used: true })
+        .where('tokenHash', '=', tokenHash)
+        .where('used', '=', false)
+        .returning(['userId', 'familyId', 'expiresAt'])
+        .executeTakeFirst();
+    if (record === undefined) {
+        const used = await db.selectFrom('refreshTokens').select('familyId').where('tokenHash', '=', tokenHash).executeTakeFirst();
+        await db.deleteFrom('refreshTokens').where('familyId', '=', used?.familyId ?? '').execute();
+        throw new AppError(401, 'TOKEN_REUSE');
+    }
+    return issueRefreshToken(record.userId, { expiresAt: record.expiresAt });
+}
+`;
+
+const PG_RESET = `export async function forgotPassword(email: string): Promise<void> {
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+    await db.insertInto('passwordResets').values({ tokenHash, userId, expiresAt }).execute();
+}
+
+export async function resetPassword(token: string, password: string): Promise<void> {
+    await db.transaction().execute(async (trx) => {
+        const record = await trx.deleteFrom('passwordResets').where('tokenHash', '=', sha256(token)).returning('userId').executeTakeFirst();
+        await revokeAllUserTokens(record.userId, trx);
+    });
+}
+`;
+
+/** A sanitizer for a backend no key can steer the queries of: it refuses the prototype keys only. */
+const PG_SANITIZER = SANITIZER.replace("key.startsWith('$') || key.includes('.') || ", '');
+
+const pgFiles = (overrides = {}) =>
+    good({
+        'api/src/services/auth/auth-tokens.ts': PG_TOKENS,
+        'api/src/services/auth/auth-verification.ts': PG_RESET,
+        'api/src/middleware/sanitizer.ts': PG_SANITIZER,
+        ...overrides,
+    });
+
+const PG_OPTIONS = { ...OPTIONS, database: 'postgres' };
+const pgWhats = (root, overrides = {}) =>
+    inspectSecurityDrift({ root, ...PG_OPTIONS, ...overrides }).problems.map((p) => p.what);
+
+test('a Postgres backend that satisfies every rule reports nothing, its sanitizer refusing prototype keys only', (t) => {
+    const root = tree(t, pgFiles());
+    assert.deepEqual(pgWhats(root), []);
+});
+
+test('a Postgres backend says what its own rules checked', (t) => {
+    const root = tree(t, pgFiles());
+    const { checked } = inspectSecurityDrift({ root, ...PG_OPTIONS });
+    assert.ok(checked.includes('no regex operator fed user input'));
+    assert.ok(checked.includes('the sanitizer refusing prototype keys'));
+    assert.ok(!checked.includes('the sanitizer refusing operator and path keys'));
+});
+
+test('every backend refuses prototype keys, whatever its database', (t) => {
+    const unsafe = {
+        'no __proto__': PG_SANITIZER.replace("'__proto__', ", ''),
+        'no refusal': PG_SANITIZER.replace(
+            "next(new AppError(422, 'VALIDATION_FAILED', 'Request carried an operator key', { securityEvent: true }));",
+            'next();',
+        ),
+        'no req.query': PG_SANITIZER.replace('stripUnsafeKeysInPlace(req.query);', ''),
+    };
+    for (const database of ['postgres', null]) {
+        const [proto, refusal, query] = Object.values(unsafe).map((sanitizer) =>
+            pgWhats(tree(t, pgFiles({ 'api/src/middleware/sanitizer.ts': sanitizer })), { database }),
+        );
+        assert.deepEqual(proto, ['never names the prototype key `__proto__`'], String(database));
+        assert.deepEqual(refusal, ['sanitizeRequest() never refuses a request that carried one of those keys']);
+        assert.deepEqual(query, ['sanitizeRequest() never passes req.query to a strip function']);
+    }
+});
+
+test("MongoDB's token calls do not satisfy a Postgres backend", (t) => {
+    const root = tree(t, pgFiles({ 'api/src/services/auth/auth-tokens.ts': TOKENS }));
+    assert.deepEqual(pgWhats(root), [
+        'rotation does not claim the old token atomically',
+        'the reuse branch does not revoke the whole token family',
+    ]);
+});
+
+test('a Postgres claim missing any part of its conditional update is reported', (t) => {
+    for (const part of [
+        '\n        .set({ used: true })',
+        "\n        .where('tokenHash', '=', tokenHash)",
+        "\n        .where('used', '=', false)",
+        "\n        .returning(['userId', 'familyId', 'expiresAt'])",
+    ]) {
+        const root = tree(t, pgFiles({ 'api/src/services/auth/auth-tokens.ts': PG_TOKENS.replace(part, '') }));
+        assert.deepEqual(pgWhats(root), ['rotation does not claim the old token atomically'], part);
+    }
+});
+
+test('a Postgres reuse branch that deletes only the presented token is reported', (t) => {
+    const one = PG_TOKENS.replace("where('familyId', '=', used?.familyId ?? '')", "where('tokenHash', '=', tokenHash)");
+    const root = tree(t, pgFiles({ 'api/src/services/auth/auth-tokens.ts': one }));
+    assert.deepEqual(pgWhats(root), ['the reuse branch does not revoke the whole token family']);
+});
+
+test('a refresh token inserted raw into a Postgres table is reported, as a table', (t) => {
+    const raw = PG_TOKENS.replace('values({ userId, tokenHash,', 'values({ userId, rawToken,');
+    const root = tree(t, pgFiles({ 'api/src/services/auth/auth-tokens.ts': raw }));
+    const problems = inspectSecurityDrift({ root, ...PG_OPTIONS }).problems;
+    assert.deepEqual(
+        problems.map((p) => p.what),
+        ['refresh tokens are not stored hashed'],
+    );
+    assert.match(problems[0].why, /read the table/);
+});
+
+test('a Postgres reset token stored raw, or never consumed, is reported', (t) => {
+    const raw = PG_RESET.replace('values({ tokenHash, userId', 'values({ token: rawToken, userId');
+    const kept = PG_RESET.replace("trx.deleteFrom('passwordResets')", "trx.selectFrom('passwordResets')");
+    assert.deepEqual(pgWhats(tree(t, pgFiles({ 'api/src/services/auth/auth-verification.ts': raw }))), [
+        'reset tokens are not hashed at rest',
+    ]);
+    assert.deepEqual(pgWhats(tree(t, pgFiles({ 'api/src/services/auth/auth-verification.ts': kept }))), [
+        'completing a reset is not single-use, or does not revoke the sessions',
+    ]);
+});
+
+test('a regex operator fed a raw value is reported, whichever operator', (t) => {
+    const root = tree(
+        t,
+        pgFiles({
+            'api/src/lib/search.ts':
+                "db.selectFrom('media').where('title', '~*', term);\ndb.selectFrom('media').where('name', '!~', name);\neb('slug', 'similar to', slug);",
+        }),
+    );
+    assert.deepEqual(pgWhats(root), [
+        'passes `~* term` straight to Postgres',
+        'passes `!~ name` straight to Postgres',
+        'passes `similar to slug` straight to Postgres',
+    ]);
+});
+
+test('a regex operator fed escapeRegex, inline or through a binding, or a literal, passes', (t) => {
+    const root = tree(
+        t,
+        pgFiles({
+            'api/src/lib/search.ts':
+                "const safe = escapeRegex(term);\ndb.selectFrom('media').where('title', '~*', safe);\ndb.selectFrom('media').where('name', '~', escapeRegex(name));\ndb.selectFrom('media').where('kind', '~', '^img');",
+        }),
+    );
+    assert.deepEqual(pgWhats(root), []);
+});
+
+test('RegExp.escape does not make a Postgres pattern safe: Postgres reads its \\x escapes differently', (t) => {
+    const root = tree(
+        t,
+        pgFiles({ 'api/src/lib/search.ts': "db.selectFrom('media').where('title', '~*', RegExp.escape(term));" }),
+    );
+    assert.deepEqual(pgWhats(root), ['passes `~* RegExp.escape(term)` straight to Postgres']);
+});
+
+test('an ordinary comparison is not read as a regex operator', (t) => {
+    const root = tree(t, pgFiles({ 'api/src/lib/search.ts': "db.selectFrom('media').where('title', '=', term);" }));
+    assert.deepEqual(pgWhats(root), []);
+});
+
+test('every backend needs its sanitizer: a missing one stops the gate', (t) => {
+    const files = good();
+    delete files['api/src/middleware/sanitizer.ts'];
+    const root = tree(t, files);
+    for (const database of ['mongo', 'postgres', null]) {
+        assert.deepEqual(whats(root, { database }), ['not found (moved or renamed?)'], String(database));
+    }
+});
+
+test('a backend with no database runs the shared rules alone', (t) => {
+    const files = pgFiles({
+        'api/src/services/auth/auth-tokens.ts': PG_TOKENS.replace("\n        .where('used', '=', false)", ''),
+        'api/src/lib/jwt.ts': 'jwt.verify(token, secret);',
+        'api/src/lib/search.ts': "db.selectFrom('media').where('title', '~*', term);",
+    });
+    const root = tree(t, files);
+    assert.deepEqual(pgWhats(root, { database: null }), ['calls jwt.verify() without pinning `algorithms`']);
 });

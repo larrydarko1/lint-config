@@ -5,14 +5,14 @@
  */
 import { frontendSelectors, outboundCallSelectors } from '../api/api.ts';
 import { backendBannedImports, NOT_TESTS, syntaxBlock, testsBlock } from '../api/areas.ts';
-import type { DatabaseRules } from '../api/database-rules.ts';
+import { driverBans, type DatabaseRules } from '../api/database-rules.ts';
 import { errorHandlingSelectors } from '../api/error-handling.ts';
 import { loggerCallSelectors } from '../api/logging.ts';
 import { wsEventNameSelectors, wsSocketClientBannedImports } from '../api/ws.ts';
 import { resolveLayout, type ApiLayout, type FullstackLayout } from '../presets.ts';
 import { noFileURLToPath, noSingleLetterDeclaration } from '../rules/code-style.ts';
 import { configModuleSelectors } from '../rules/env.ts';
-import { layeredImports, libBannedImportPatterns } from '../rules/layering.ts';
+import { importBans, layeredImports, libBannedImportPatterns } from '../rules/layering.ts';
 import { bannedCryptoModules } from '../rules/security.ts';
 import { tsSourceSelectors } from '../rules/typescript.ts';
 import type { ApiClientRules } from '../spa/areas.ts';
@@ -58,6 +58,7 @@ export const serviceAreas = (
     const common = [...outboundCallSelectors, ...loggerCallSelectors, ...errorHandlingSelectors];
     const tail = [...tsSourceSelectors, noSingleLetterDeclaration];
     const bannedImports = backendBannedImports({ db, redis: true });
+    const drivers = driverBans(db);
 
     return [
         { files: source, ignores: NOT_TESTS, rules: { 'no-console': 'error' } },
@@ -66,12 +67,16 @@ export const serviceAreas = (
         syntaxBlock([`${lib}/db.ts`], [...common, ...selectors.serviceEntry, ...tail], []),
         syntaxBlock([`${lib}/config.ts`], [...configModuleSelectors, ...tail], []),
         testsBlock(`${dir}/src`),
-        { files: source, rules: { 'no-restricted-imports': ['error', { paths: bannedImports }] } },
+        { files: source, rules: importBans([...bannedImports, ...drivers]) },
         {
             files: [`${lib}/**/*.ts`],
             ignores: NOT_TESTS,
-            rules: layeredImports(bannedImports, [], libBannedImportPatterns),
+            rules: layeredImports([...bannedImports, ...drivers], [], libBannedImportPatterns),
         },
+        // The one module that opens this process's connections.
+        ...(drivers.length > 0
+            ? [{ files: [`${lib}/db.ts`], rules: layeredImports(bannedImports, [], libBannedImportPatterns) }]
+            : []),
     ];
 };
 

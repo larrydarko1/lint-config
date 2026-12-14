@@ -44,6 +44,10 @@ export const dbBannedImports = [
         name: '@prisma/client',
         message: 'No ORM/ODM. Use the native mongodb driver.',
     },
+];
+
+/** Modules no backend imports, whatever its database. */
+export const sharedBannedImports = [
     {
         name: 'uuid',
         message:
@@ -51,25 +55,20 @@ export const dbBannedImports = [
     },
 ];
 
-const noMigrationDown = [
-    {
-        selector: "ExportNamedDeclaration > FunctionDeclaration[id.name='down']",
-        message: DOWN_MESSAGE,
-    },
-    {
-        selector: "ExportNamedDeclaration > VariableDeclaration > VariableDeclarator[id.name='down']",
-        message: DOWN_MESSAGE,
-    },
-    { selector: "Property[key.name='down']", message: DOWN_MESSAGE },
-];
-
 /** Ops scripts: no guessed default for a variable that picks what they touch. */
 export const scriptEnvSelectors = [noEnvFallbackInScripts];
+
+/** A migration's `down`, however the module exports it. */
+export const migrationDownBans = (message: string): SyntaxBan[] => [
+    { selector: "ExportNamedDeclaration > FunctionDeclaration[id.name='down']", message },
+    { selector: "ExportNamedDeclaration > VariableDeclaration > VariableDeclarator[id.name='down']", message },
+    { selector: "Property[key.name='down']", message },
+];
 
 /** Each area's selectors, with the messages pointing at `paths`. */
 export const mongoSelectors = ({ indexManifest, documentTypes }: DbMessagePaths): Record<DbArea, SyntaxBan[]> => ({
     /** A migration: forward-only, and no indexes of its own. */
-    migration: [...noMigrationDown, noCreateIndexInMigration(indexManifest)],
+    migration: [...migrationDownBans(DOWN_MESSAGE), noCreateIndexInMigration(indexManifest)],
     /** Application code: the manifest owns indexes, lib/db.ts owns the client. */
     application: [
         noCreateIndexInApi(indexManifest),

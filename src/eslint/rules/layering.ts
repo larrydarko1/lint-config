@@ -9,6 +9,9 @@
  * path breaks on a move whether or not the symbol survives to runtime.
  */
 export type ImportPath = { name: string; message: string };
+
+/** A module banned by name, or only some of its exports; `allowTypeImports` lets `import type` through. */
+export type RestrictedPath = ImportPath & { importNames?: readonly string[]; allowTypeImports?: boolean };
 type ImportPattern = ({ group: string[] } | { regex: string }) & { message: string };
 
 export const utilsBannedImportPatterns = [
@@ -28,12 +31,21 @@ export const libBannedImportPatterns = [
 ];
 
 /**
- * @param paths Modules banned outright, type imports included.
+ * The import rule for `paths`: the base one, or the typescript-eslint one once a path lets
+ * `import type` through, which the base rule cannot tell apart.
+ */
+export const importBans = (paths: RestrictedPath[]): Record<string, unknown> =>
+    paths.some((entry) => entry.allowTypeImports === true)
+        ? { 'no-restricted-imports': 'off', '@typescript-eslint/no-restricted-imports': ['error', { paths }] }
+        : { 'no-restricted-imports': ['error', { paths }] };
+
+/**
+ * @param paths Modules banned, type imports included unless the entry allows them.
  * @param patterns Patterns banned outright, type imports included.
  * @param layering Patterns banned for what they would load, so `import type` passes.
  */
 export const layeredImports = (
-    paths: ImportPath[],
+    paths: RestrictedPath[],
     patterns: ImportPattern[],
     layering: ImportPattern[],
 ): Record<string, unknown> => ({

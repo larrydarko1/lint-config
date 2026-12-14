@@ -8,11 +8,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { plural } from '../../report.ts';
+import { checkBackupHealth } from '../backup-health.ts';
 import type { DriftGroup, DriftResult } from '../group.ts';
-import { checkBackupHealth, checkBackupScript } from './backups.ts';
+import { checkChecksums, checkMigrationTests, type MigrationFiles } from '../migration-files.ts';
+import { checkBackupScript } from './backups.ts';
 import { checkDocumentation } from './documentation.ts';
 import { checkIndexAppliers, checkIndexCoverage, checkIndexDrops, checkIndexEntries } from './indexes.ts';
-import { checkBootstrap, checkChecksums, checkMigrationModules, checkMigrationTests } from './migrations.ts';
+import { checkBootstrap, checkMigrationModules } from './migrations.ts';
 import type { MongoDriftOptions, MongoState } from './options.ts';
 import { loadRegistry } from './registry.ts';
 import { checkClientsClose, checkNoStartupMigration } from './services.ts';
@@ -22,7 +25,12 @@ export type { MongoDriftOptions } from './options.ts';
 /** Fields whose name says the index is meant to expire documents, not just sort them. */
 const DEFAULT_TTL_FIELDS = ['expiresAt', 'expireAt', 'expiresOn'];
 
+/** mongodump's backups, as latest.json counts them. */
+const MONGO_DUMP = { dumpTool: 'mongodump', totalField: 'totalDocuments', unit: 'documents' };
+
 export const mongoDrift: DriftGroup<MongoDriftOptions> = {
+    notChecked:
+        'Whether an index is the RIGHT index for the queries that run, whether a migration is genuinely idempotent against real data, whether a `why` is true, and whether the restore actually works — only running one proves that.',
     anchors: ({ manifest, typesFile, bootstrap, architecture, examplesDir, migrationsDir, testsDir }): string[] => [
         manifest,
         typesFile,
@@ -58,17 +66,29 @@ export const mongoDrift: DriftGroup<MongoDriftOptions> = {
         checkIndexCoverage(state, context);
         checkIndexEntries(state, context);
         checkDocumentation(state, context);
-        checkMigrationTests(state, context);
+        const files: MigrationFiles = {
+            ...state,
+            testName: (file): string => `${file.replace(/^\d{14}-/, '').replace(/\.js$/, '')}.test.ts`,
+            proves: 'up() does the thing',
+        };
+        checkMigrationTests(files, context);
         await checkMigrationModules(state, context);
-        checkChecksums(state, context);
+        checkChecksums(files, context);
         checkIndexDrops(state, context);
         checkClientsClose(state, context);
         checkIndexAppliers(state, context);
         checkNoStartupMigration(state, context);
         checkBackupScript(state, context);
-        checkBackupHealth(state, context);
+        checkBackupHealth(state.backups, MONGO_DUMP, context);
 
         const { collections, indexes, migrationFiles } = state;
-        return { halted: false, counts: { collections, indexes: indexes.length, migrations: migrationFiles.length } };
+        return {
+            halted: false,
+            counts: { collections, indexes: indexes.length, migrations: migrationFiles.length },
+            summary:
+                `${plural(collections.length, 'collection')}, each indexed or exempted, documented and exampled against its real type; ` +
+                `${plural(indexes.length, 'index', 'indexes')} each explaining itself; ` +
+                `${plural(migrationFiles.length, 'migration')} each tested, forward-only and unchanged since commit.`,
+        };
     },
 };

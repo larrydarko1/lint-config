@@ -149,6 +149,26 @@ test("a library's public types are not local-only, even when only their own file
     assert.deepEqual(names(found[LOCAL_ONLY_TYPES.key]), ['src/lib/walk.ts:3 WalkState']);
 });
 
+test('an export in a file a tool writes is reported by no pass, but the file unused still is', () => {
+    const generated = 'db/types.generated.ts';
+    const knip = knipStub(
+        {
+            types: [{ file: generated, name: 'Timestamp', line: 14 }],
+            files: [{ file: generated, name: generated, line: undefined }],
+        },
+        { exports: [{ file: generated, name: 'DB', line: 40 }] },
+    );
+    const hits = () => [
+        { file: generated, name: 'Products', line: 21 },
+        { file: 'src/lib/db.ts', name: 'Pool', line: 3 },
+    ];
+    const found = inspectDeadCode(knip, hits, [], ['**/types.generated.ts']);
+    assert.deepEqual(names(found.types), []);
+    assert.deepEqual(names(found[TEST_ONLY.key]), []);
+    assert.deepEqual(names(found[LOCAL_ONLY_TYPES.key]), ['src/lib/db.ts:3 Pool']);
+    assert.equal(found.files?.length, 1);
+});
+
 test('an export only a test imports lands in testOnlyExports', () => {
     const knip = knipStub({ exports: [] }, { exports: [{ file: 'src/a.ts', name: 'requireOwner', line: 4 }] });
     const found = inspectDeadCode(knip);

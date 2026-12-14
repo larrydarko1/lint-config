@@ -1,4 +1,5 @@
 /** The options MongoDB's drift checks take, and the state each check reads. */
+import type { BackupOptions } from '../backup-health.ts';
 import type { DbService } from '../group.ts';
 
 /** One entry of the index manifest, reduced to what this gate reads. */
@@ -8,17 +9,6 @@ export type IndexSpec = {
     options?: { expireAfterSeconds?: number };
     /** Which query or constraint the index serves. The standard requires it on every entry. */
     why?: string;
-};
-
-type BackupOptions = {
-    /** The restore-drill log. An untested backup is not a backup. */
-    drills: string;
-    /** The fixed-path manifest of the most recent backup. */
-    latest?: string;
-    /** The dump directory, which git must ignore. */
-    dir?: string;
-    /** How stale a drill may be before it warns. Default: 90. */
-    maxAgeDays?: number;
 };
 
 export type MongoDriftOptions = {

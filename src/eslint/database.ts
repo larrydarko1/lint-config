@@ -33,6 +33,8 @@ export const BACKEND_FAMILIES = ['api', 'fullstack'] as const satisfies readonly
 export const DATABASES = {
     /** MongoDB through the native driver. */
     mongo: { groups: ['shared', 'mongo'], families: BACKEND_FAMILIES },
+    /** PostgreSQL through Kysely over pg, with SQL migrations run by node-pg-migrate. */
+    postgres: { groups: ['shared', 'postgres'], families: BACKEND_FAMILIES },
 } as const satisfies Record<string, DatabaseEntry>;
 
 /** What a family some database is for stores its data in when larry.config.ts names none. */

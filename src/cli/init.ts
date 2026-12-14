@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { defaultDatabase, type Database } from '../eslint/database.ts';
 import { isAppFamily, type Frontend, type Styling } from '../eslint/frontend.ts';
 import { FULLSTACK_WORKSPACES, type BasePaths, type PresetName } from '../eslint/presets.ts';
 import { isRecord, readJson, stringAt } from '../gates/lib/json.ts';
@@ -73,6 +74,8 @@ export async function init(root: string, options: InitOptions): Promise<InitResu
     const nodeMajor = nodeMajorOf(family, stringAt(engines, 'node'));
     const lists = dependencyLister(root, family, manifest);
     const styling: Styling | null = isAppFamily(family) ? (lists('tailwindcss') ? 'tailwind' : 'scss') : null;
+    const fallback = defaultDatabase(family);
+    const database: Database | null = fallback !== null && (lists('kysely') || lists('pg')) ? 'postgres' : fallback;
     const files = scaffoldFiles({
         family,
         distribution,
@@ -83,6 +86,7 @@ export async function init(root: string, options: InitOptions): Promise<InitResu
         nodeMajor,
         frontend: isAppFamily(family) ? frontendOf(lists) : null,
         styling,
+        database,
         ...(family === 'base' && runtime !== null ? { basePaths: basePaths(root, sources, runtime) } : {}),
     });
 
@@ -121,7 +125,9 @@ export async function init(root: string, options: InitOptions): Promise<InitResu
         fs.writeFileSync(manifestPath, await prettify('package.json', JSON.stringify(inCanonicalOrder(updated))));
     }
 
-    result.next.push(...nextSteps(root, { family, versioning: scheme, nodeMajor, styling }, manifest, result));
+    result.next.push(
+        ...nextSteps(root, { family, versioning: scheme, nodeMajor, styling, database }, manifest, result),
+    );
     return result;
 }
 
@@ -140,12 +146,19 @@ export function readManifest(root: string): Manifest {
 }
 
 /**
- * Whether the project depends on a package. A full-stack app's frontend is a workspace with a
- * package.json of its own, so its dependencies count too.
+ * Whether the project depends on a package. A full-stack app's frontend, API and services are
+ * workspaces with a package.json of their own, so their dependencies count too.
  */
 function dependencyLister(root: string, family: PresetName, manifest: Manifest): (name: string) => boolean {
-    const workspace = path.join(root, FULLSTACK_WORKSPACES.frontend, 'package.json');
-    const manifests = family === 'fullstack' && fs.existsSync(workspace) ? [manifest, readJson(workspace)] : [manifest];
+    const { frontend, api, services } = FULLSTACK_WORKSPACES;
+    const workspaces = family === 'fullstack' ? [frontend, api, ...services] : [];
+    const manifests = [
+        manifest,
+        ...workspaces
+            .map((workspace) => path.join(root, workspace, 'package.json'))
+            .filter((file) => fs.existsSync(file))
+            .map((file) => readJson(file)),
+    ];
     return (name): boolean =>
         manifests.some((read) =>
             ['dependencies', 'devDependencies'].some((field) => {
@@ -208,11 +221,17 @@ function basePaths(root: string, sources: string[], runtime: Runtime): BasePaths
 
 function nextSteps(
     root: string,
-    project: { family: PresetName; versioning: Versioning; nodeMajor: number; styling: Styling | null },
+    project: {
+        family: PresetName;
+        versioning: Versioning;
+        nodeMajor: number;
+        styling: Styling | null;
+        database: Database | null;
+    },
     manifest: Manifest,
     result: InitResult,
 ): string[] {
-    const { family, versioning, nodeMajor, styling } = project;
+    const { family, versioning, nodeMajor, styling, database } = project;
     const next: string[] = [];
     if (manifest['type'] !== 'module') {
         next.push(
@@ -246,7 +265,7 @@ function nextSteps(
     if (ciCheck !== undefined && !RUNS_CHECK.test(ciCheck)) {
         next.push('package.json had a `ci:check` already: chain `npm run check` into it.');
     }
-    const skipped = unconfiguredGates(family, styling);
+    const skipped = unconfiguredGates(family, styling, database);
     if (result.written.includes('larry.config.ts') && skipped.length > 0) {
         next.push(
             `larry.config.ts skips ${skipped.length} gates that need paths only this project knows: ${skipped.map(([name]) => name).join(', ')}. Give each its options and remove its skip.`,

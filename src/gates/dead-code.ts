@@ -7,13 +7,16 @@
  * Also gated, though none of it is dead code: the other half of knip's graph — an
  * import the manifest does not declare, a binary nothing installs, an import that
  * resolves to nothing, and circular imports. Only pnpm `catalog` findings are not
- * gated (`--all` shows them).
+ * gated (`--all` shows them). An export in a file the database's tools write is not the
+ * project's to drop, so no pass reports one.
  * `budgets` is for clearing a backlog and should be zero; never raise one to land a change.
  */
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
 import { CONFIG_FILES } from '../config.ts';
+import { databaseRules } from '../eslint/api/database-rules.ts';
+import type { Database } from '../eslint/database.ts';
 import { packageBin } from './lib/bin.ts';
 import { isRecord, listAt, stringAt } from './lib/json.ts';
 import { findLocalOnlyTypes } from './lib/local-only-types.ts';
@@ -34,6 +37,8 @@ export type DeadCodeOptions = {
      * repository, so neither the test-only pass nor the local-only-types pass reports them.
      */
     publicApi?: string[];
+    /** The database the backend stores its data in, whose tools write files this gate leaves alone. */
+    database: Database | null;
 };
 
 type DeadCodeCategory = { label: string; fix: string };
@@ -182,12 +187,14 @@ export function collectHits(report: KnipReport, include: string[]): Record<strin
  * types minus whatever either pass named — an exported type nothing uses at all is
  * knip's `types` finding, and one dead type is reported once. With a `publicApi`, its
  * files' exports are the package's API: entry exports stay out of pass two, and its
- * types out of pass three.
+ * types out of pass three. An export in a `generated` file is dropped from every pass; the
+ * file itself unused is still reported.
  */
 export function inspectDeadCode(
     knip: (include: string[], extra?: string[]) => Record<string, DeadCodeHit[]>,
     localOnlyTypes: () => DeadCodeHit[] = (): DeadCodeHit[] => [],
     publicApi: string[] = [],
+    generated: string[] = [],
 ): Record<string, DeadCodeHit[]> {
     const found = knip(Object.keys(CATEGORIES));
     const isPublic = (hit: DeadCodeHit): boolean => publicApi.some((pattern) => path.matchesGlob(hit.file, pattern));
@@ -203,7 +210,11 @@ export function inspectDeadCode(
         (hit) => !alreadyReported.has(identity(hit)) && !isPublic(hit),
     );
 
-    return found;
+    const isGenerated = (hit: DeadCodeHit): boolean =>
+        hit.name !== hit.file && generated.some((pattern) => path.matchesGlob(hit.file, pattern));
+    return Object.fromEntries(
+        Object.entries(found).map(([category, hits]) => [category, hits.filter((hit) => !isGenerated(hit))]),
+    );
 }
 
 /**
@@ -266,13 +277,14 @@ export function deadCodeSummary(found: Record<string, DeadCodeHit[]>, budgets: R
  * @param [options.checksDir] Where this project keeps its gates, for the closing hint.
  * @param [options.notMachineChecked] The runtime-reachability examples this repo would recognise.
  */
-export function checkDeadCode(options: DeadCodeOptions = {}): void {
+export function checkDeadCode(options: DeadCodeOptions): void {
     const {
         root = REPO_ROOT,
         budgets = {},
         checksDir = 'scripts/checks',
         notMachineChecked = 'code reachable from an entry point but never reached at RUNTIME — a route nothing links to, a branch no config enables, a queue with no producer.',
         publicApi = [],
+        database,
     } = options;
 
     const report = createGateReport({ name: 'Dead code' });
@@ -300,6 +312,7 @@ export function checkDeadCode(options: DeadCodeOptions = {}): void {
             (include, extra) => runKnip({ root, bin, include, extra }),
             () => findLocalOnlyTypes(root),
             publicApi,
+            databaseRules(database).generated.map((file) => `**/${file}`),
         );
     } catch (error) {
         console.error(`✗ Dead code check failed — ${error instanceof Error ? error.message : String(error)}`);

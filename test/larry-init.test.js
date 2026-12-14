@@ -564,7 +564,49 @@ test('an app that depends on tailwindcss is styled with Tailwind: its config, it
     assert.match(read(fullstack, 'prettier.config.js'), /'\.\/frontend\/src\/styles\/index\.css'/);
 });
 
-test('every family, and a React, an Angular and a Tailwind app: the larry.config.ts init writes type-checks, with no required gate left out', (t) => {
+test("an api project names error-handling's paths itself: the defaults are the full-stack api/src/", (t) => {
+    const api = repo(t);
+    assert.equal(larry(api, 'init', 'api', '--distribution', 'closed').code, 0);
+    assert.match(read(api, 'larry.config.ts'), /'error-handling\/fullstack': \{\s+skip: '[^']*`apiDir`/);
+
+    const workspaces = { name: 'app', type: 'module', workspaces: ['frontend', 'api'] };
+    const fullstack = repo(t, { 'package.json': JSON.stringify(workspaces) });
+    assert.equal(larry(fullstack, 'init', 'fullstack', '--distribution', 'closed').code, 0);
+    assert.doesNotMatch(read(fullstack, 'larry.config.ts'), /'error-handling\/fullstack'/);
+});
+
+test('a backend that depends on kysely or pg stores its data in Postgres: its config says so, db-drift asks for its files, and Prettier skips the generated types', (t) => {
+    const api = repo(t, {
+        'package.json': JSON.stringify({
+            name: 'api',
+            type: 'module',
+            dependencies: { kysely: '^0.28.0', pg: '^8.16.0' },
+        }),
+    });
+    assert.equal(larry(api, 'init', 'api', '--distribution', 'closed').code, 0);
+    const config = read(api, 'larry.config.ts');
+    assert.match(config, /^ {4}database: 'postgres',$/m);
+    assert.match(config, /'db-drift': \{\s+skip: '[^']*`dbModules`/);
+    assert.doesNotMatch(config, /manifestSpecifier/);
+    assert.match(read(api, '.prettierignore'), /^db\/types\.generated\.ts$/m);
+
+    // A full-stack app's driver is in its api workspace.
+    const fullstack = repo(t, {
+        'package.json': JSON.stringify({ name: 'app', type: 'module', workspaces: ['frontend', 'api'] }),
+        'api/package.json': JSON.stringify({ name: 'api', dependencies: { pg: '^8.16.0' } }),
+    });
+    assert.equal(larry(fullstack, 'init', 'fullstack', '--distribution', 'closed').code, 0);
+    assert.match(read(fullstack, 'larry.config.ts'), /^ {4}database: 'postgres',$/m);
+
+    // MongoDB is the default, so a backend without a Postgres driver names no database.
+    const mongo = repo(t);
+    assert.equal(larry(mongo, 'init', 'api', '--distribution', 'closed').code, 0);
+    assert.doesNotMatch(read(mongo, 'larry.config.ts'), /database:/);
+    assert.match(read(mongo, 'larry.config.ts'), /'db-drift': \{\s+skip: '[^']*`manifestSpecifier`/);
+    assert.doesNotMatch(read(mongo, '.prettierignore'), /generated/);
+});
+
+test('every family, a React, an Angular and a Tailwind app, and a Postgres API: the larry.config.ts init writes type-checks, with no required gate left out', (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'larry-init-types-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     for (const family of FAMILIES) {
@@ -584,6 +626,10 @@ test('every family, and a React, an Angular and a Tailwind app: the larry.config
     const twSpa = repo(t, { 'package.json': JSON.stringify(tailwind) });
     assert.equal(larry(twSpa, 'init', 'spa', '--distribution', 'closed').code, 0);
     fs.copyFileSync(path.join(twSpa, 'larry.config.ts'), path.join(dir, 'spa-tailwind.ts'));
+    const postgres = { name: 'api', type: 'module', dependencies: { kysely: '^0.28.0' } };
+    const pgApi = repo(t, { 'package.json': JSON.stringify(postgres) });
+    assert.equal(larry(pgApi, 'init', 'api', '--distribution', 'closed').code, 0);
+    fs.copyFileSync(path.join(pgApi, 'larry.config.ts'), path.join(dir, 'api-postgres.ts'));
     fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ type: 'module' }));
     fs.writeFileSync(
         path.join(dir, 'tsconfig.json'),
@@ -596,7 +642,13 @@ test('every family, and a React, an Angular and a Tailwind app: the larry.config
                     '@larrydarko/lint-config/knip': [path.join(REPO, 'src/knip.ts')],
                 },
             },
-            include: [...FAMILIES.map((family) => `${family}.ts`), 'spa-react.ts', 'spa-angular.ts', 'spa-tailwind.ts'],
+            include: [
+                ...FAMILIES.map((family) => `${family}.ts`),
+                'spa-react.ts',
+                'spa-angular.ts',
+                'spa-tailwind.ts',
+                'api-postgres.ts',
+            ],
         }),
     );
     const tsc = spawnSync(process.execPath, [path.join(REPO, 'node_modules/typescript/bin/tsc'), '-p', dir], {

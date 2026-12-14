@@ -251,7 +251,7 @@ test('a backend stores its data in MongoDB unless it says none, and only a backe
     const problems = (config) => larry(repo(t, configFile(config)), 'check').err;
     assert.match(
         problems({ family: 'api', database: 'sqlite', gates: {} }),
-        /database is 'mongo' or 'none', not "sqlite"\./,
+        /database is 'mongo', 'postgres' or 'none', not "sqlite"\./,
     );
     assert.match(
         problems({ family: 'spa', database: 'mongo', gates: required('spa') }),
@@ -273,6 +273,29 @@ test("a backend with no database doesn't run db-drift, and configuring it says w
         result.err,
         /"db-drift" checks the project's database, and this one's database is none, so its options would never be read\./,
     );
+});
+
+test("an option only another database's rules read stops the run, though the gate takes it", (t) => {
+    const check = (database, gate, options) => {
+        const stored = database === 'none' ? null : database;
+        const gates = { ...required('api', null, stored), [gate]: options };
+        return larry(repo(t, configFile({ family: 'api', database, gates })), 'check');
+    };
+
+    const postgres = check('postgres', 'db-drift', { manifest: 'src/db/manifest.ts' });
+    assert.equal(postgres.code, 2);
+    assert.match(postgres.err, /"db-drift"\.manifest is not read with `database: 'postgres'`/);
+    assert.match(
+        check('mongo', 'db-drift', { dbModules: [] }).err,
+        /"db-drift"\.dbModules is not read with `database: 'mongo'`/,
+    );
+    assert.match(
+        check('none', 'security-drift', { regexDirs: [] }).err,
+        /"security-drift"\.regexDirs is not read with `database: 'none'`/,
+    );
+
+    // An option the project's database takes is the gate's to judge, not this check's.
+    assert.doesNotMatch(check('mongo', 'db-drift', { manifest: 'src/db/manifest.ts' }).err, /is not read with/);
 });
 
 test('an option the gate does not take stops the run, and names what it takes', (t) => {

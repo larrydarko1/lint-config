@@ -253,6 +253,10 @@ export function fnBody(source: string, header: string): string {
     return source.slice(start, next === -1 ? source.length : next);
 }
 
+/** Source with every `function name(` blanked, so a definition cannot answer for a call. */
+export const callsOnly = (source: string): string =>
+    source.replace(/\bfunction\s+(\w+)\s*\(/g, (m) => ' '.repeat(m.length));
+
 /** The body text of every `catch (…) { … }` block, brace-balanced, for fail-open checks. */
 export function catchBodies(source: string): string[] {
     const bodies: string[] = [];

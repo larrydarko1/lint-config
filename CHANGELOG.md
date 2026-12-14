@@ -74,6 +74,10 @@ Run each step, then `npm run ci:check` at the end.
 18. In an API whose `eslint.config.js` passes `apiStandards({ mongo: false })`, delete `mongo` there
     and add `database: 'none'` to `larry.config.ts`, then delete the `db-drift` entry from its
     `gates`. `npx eslint .` names the first, `npx larry check` the second.
+19. A script that calls `checkDeadCode` itself passes the database: `checkDeadCode({ database: null })`
+    in a project without one, `'mongo'` in a MongoDB API.
+20. A script that calls `checkSecurityDrift` itself passes the database the same way:
+    `checkSecurityDrift({ database: 'mongo', … })`, or `null` for a backend without one.
 
 ### Added
 
@@ -201,6 +205,27 @@ Run each step, then `npm run ci:check` at the end.
   run. A full-stack app can now leave out the Mongo rules as well, in its api and its services.
   Called directly rather than by `larry check`, `checkDbDrift()` takes the database as
   `checkChangelog()` takes `versioning`: `checkDbDrift({ database: 'mongo', … })`.
+- `database: 'postgres'`, for a backend that writes SQL through Kysely over one `pg` pool and runs
+  node-pg-migrate. ESLint bans an ORM, keeps the driver to the db module, and refuses
+  `selectAll()`, a query on `db` inside a transaction, and SQL, a column or a value the source
+  doesn't spell out (`sql.raw()`, `sql.ref()`, `sql.lit()`, `db.dynamic` and the like). `db-drift`
+  replays the migrations with Postgres's own parser into the schema they build, and holds it to the
+  architecture doc, the example rows and kysely-codegen's types; it also checks each migration's
+  name, lock timeout and column types, every foreign key's `ON DELETE` and index, each pool's
+  timeouts and the backup script. `larry init` names it for a backend that depends on `kysely` or
+  `pg`, in a full-stack app's api or services too, and lists the generated types in
+  `.prettierignore`. `dead-code` reports no export in the generated types, so knip needs no
+  `ignoreIssues` for them. The README's Database section lists every rule.
+- **Breaking:** `security-drift` runs the rules of the backend's database. Under
+  `database: 'postgres'` it holds rotation's atomic claim, the family revoked on reuse and the
+  hashed tokens as Kysely writes them, and refuses a value handed to a regex operator (`~`, `~*`,
+  `similar to`) unless it is a literal or goes through `escapeRegex(…)`. Under `'none'` it runs
+  the rules every backend shares, which include the request sanitizer (`auth.sanitizer`) refusing
+  prototype keys: they pollute the process whatever stores the data, so only the `$` and dotted
+  keys are MongoDB's own. Before, it read MongoDB's calls only, so a Postgres backend could only
+  skip it. A Mongo backend is checked
+  exactly as before. Called directly, `checkSecurityDrift()` takes the database, as
+  `checkDbDrift()` does.
 
 ### Changed
 
@@ -281,6 +306,10 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Fixed
 
+- `security-drift` fails a request sanitizer that refuses `__proto__` but not `constructor` and
+  `prototype`. A deep merge reaches `Object.prototype` through `{"constructor": {"prototype": …}}`
+  as it does through `__proto__`, and the security standard names all three; before, the gate
+  looked for `__proto__` alone.
 - `larry check` refuses a config that leaves out a gate needing options only the project can give,
   such as `contrast` or `licenses`, and names each one. The editor already refused it, but CI
   never typechecks `larry.config.ts`, so the gate ran with none of its options and crashed with a
@@ -324,6 +353,19 @@ Run each step, then `npm run ci:check` at the end.
   rules, and a `.test.tsx` file the test rules. It got only the shared TypeScript rules, so the
   HTML-sink, RegExp and return-type rules missed it. `lintStaged()` formats and lints staged `.tsx`
   files too.
+- The `db-drift` gate no longer reports a `backups` directory as committed when the directory is
+  not there yet, as on a fresh CI checkout. It happened only with `dir` written without its
+  trailing slash (`backups: { dir: 'backups' }`) and `backups/` in `.gitignore`: git could not tell
+  a missing path was a directory, so the pattern did not match. `dir: 'backups/'` was never
+  affected. The gate now asks about it as a directory, whichever way `dir` is written.
+- `error-handling/fullstack` reports an API folder, error handler or entry it cannot find, instead
+  of stopping with `ENOENT`. Its paths default to a full-stack app's `api/src/…`, so in an api
+  project, where they are under `src/`, it crashed; `larry init api` now skips it until the
+  project names them.
+- `larry check` refuses an option that only another database's rules read, such as `db-drift`'s
+  `manifest` with `database: 'postgres'`, or `security-drift`'s `regexDirs` with
+  `database: 'none'`. It accepted any option one of the gate's databases takes, so the gate ran
+  and never read the line.
 
 ## [0.4.1] - 2026-11-28
 

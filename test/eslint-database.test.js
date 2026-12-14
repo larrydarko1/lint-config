@@ -8,13 +8,14 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ESLint } from 'eslint';
+import { ESLint, Linter } from 'eslint';
 
 import { larry } from '../src/eslint/index.ts';
 import { DATABASES } from '../src/eslint/database.ts';
 import { apiStandards } from '../src/eslint/api/index.ts';
 import { fullstackStandards } from '../src/eslint/fullstack/index.ts';
 import { spaStandards } from '../src/eslint/spa/index.ts';
+import { postgresSelectors } from '../src/eslint/api/postgres.ts';
 
 const roots = [];
 after(() => roots.forEach((root) => rmSync(root, { recursive: true, force: true })));
@@ -27,15 +28,23 @@ const rootWith = (config) => {
     return root;
 };
 
-/** The selectors and banned import names ESLint resolves for `file`. */
+/** Whether a resolved rule entry is switched on. */
+const isOn = (entry) => Array.isArray(entry) && entry[0] !== 'off' && entry[0] !== 0;
+
+/**
+ * The selectors and banned import names ESLint resolves for `file`, from whichever import rule is on:
+ * the base one, or typescript-eslint's where a ban lets type imports through. `typeOnly` names those.
+ */
 const restrictionsOf = async (config, root, file) => {
     const eslint = new ESLint({ overrideConfigFile: true, baseConfig: config, cwd: root });
     const { rules } = await eslint.calculateConfigForFile(`${root}/${file}`);
     const syntax = rules['no-restricted-syntax'];
-    const imports = rules['no-restricted-imports'];
+    const imports = [rules['no-restricted-imports'], rules['@typescript-eslint/no-restricted-imports']].find(isOn);
+    const paths = imports === undefined ? [] : imports.slice(1).flatMap((entry) => entry.paths);
     return {
-        selectors: Array.isArray(syntax) ? syntax.slice(1).map((entry) => entry.selector) : [],
-        imports: Array.isArray(imports) ? imports.slice(1).flatMap((entry) => entry.paths.map((p) => p.name)) : [],
+        selectors: isOn(syntax) ? syntax.slice(1).map((entry) => entry.selector) : [],
+        imports: paths.map((p) => p.name),
+        typeOnly: paths.filter((p) => p.allowTypeImports === true).map((p) => p.name),
     };
 };
 
@@ -86,7 +95,7 @@ test('database is for a family with a backend, and one larry() knows', () => {
     const api = rootWith("export default { family: 'api', database: 'mysql' };\n");
     assert.throws(
         () => larry({ preset: 'api', rootDir: api, standards: apiStandards() }),
-        /database is 'mongo' or 'none', not "mysql"\./,
+        /database is 'mongo', 'postgres' or 'none', not "mysql"\./,
     );
 });
 
@@ -100,4 +109,96 @@ test('every database stacks the shared group first and its own last, each group 
         assert.equal(groups.at(-1), name, `${name} ends with its own group`);
         assert.equal(new Set(groups).size, groups.length, `${name} names each group once`);
     }
+});
+
+const SELECT_ALL = "CallExpression[callee.property.name='selectAll']";
+
+/** Each backend family's db modules, where the driver is created, and a file that only queries. */
+const POSTGRES_BACKENDS = [
+    ['api', apiStandards, ['src/lib/db.ts'], ['src/routes/users.ts'], 'db/migrations/20260101000000000_init.ts'],
+    [
+        'fullstack',
+        fullstackStandards,
+        ['api/src/lib/db.ts', 'worker/src/lib/db.ts'],
+        ['api/src/routes/users.ts', 'worker/src/jobs/sync.ts'],
+        'db/migrations/20260101000000000_init.ts',
+    ],
+];
+
+test("database: 'postgres' swaps the Mongo rules for its own in every backend area", async () => {
+    for (const [family, standards, dbModules, queries, migration] of POSTGRES_BACKENDS) {
+        const root = rootWith(`export default { family: '${family}', database: 'postgres' };\n`);
+        const config = larry({ preset: family, rootDir: root, standards: standards() });
+        for (const file of [...dbModules, ...queries]) {
+            const { selectors, imports } = await restrictionsOf(config, root, file);
+            assert.ok(selectors.includes(SELECT_ALL) && !selectors.includes(MONGO_CLIENT), `${family} ${file}`);
+            assert.ok(imports.includes('@prisma/client') && !imports.includes('mongoose'), `${family} ${file}`);
+            assert.ok(imports.includes('uuid') && imports.includes('bcrypt'), `${family} ${file} keeps the rest`);
+        }
+        assert.ok((await restrictionsOf(config, root, migration)).selectors.length > 0, `${family} migration`);
+    }
+});
+
+test('the Postgres driver is imported in the db module only, and as a type anywhere', async () => {
+    for (const [family, standards, dbModules, queries] of POSTGRES_BACKENDS) {
+        const root = rootWith(`export default { family: '${family}', database: 'postgres' };\n`);
+        const config = larry({ preset: family, rootDir: root, standards: standards() });
+        for (const file of dbModules) {
+            const { imports } = await restrictionsOf(config, root, file);
+            assert.ok(!imports.includes('pg') && !imports.includes('kysely'), `${family} ${file} creates the pool`);
+        }
+        for (const file of queries) {
+            const { typeOnly } = await restrictionsOf(config, root, file);
+            assert.deepEqual(typeOnly.sort(), ['kysely', 'pg'], `${family} ${file}`);
+        }
+    }
+});
+
+test("a Postgres project's generated types are not linted, and a Mongo project lints the same file", async () => {
+    const postgres = rootWith("export default { family: 'api', database: 'postgres' };\n");
+    const eslint = new ESLint({
+        overrideConfigFile: true,
+        baseConfig: larry({ preset: 'api', rootDir: postgres, standards: apiStandards() }),
+        cwd: postgres,
+    });
+    assert.equal(await eslint.isPathIgnored(`${postgres}/db/types.generated.ts`), true);
+    const mongo = rootWith("export default { family: 'api' };\n");
+    const mongoLint = new ESLint({
+        overrideConfigFile: true,
+        baseConfig: larry({ preset: 'api', rootDir: mongo, standards: apiStandards() }),
+        cwd: mongo,
+    });
+    assert.equal(await mongoLint.isPathIgnored(`${mongo}/db/types.generated.ts`), false);
+});
+
+test('a Postgres query takes values as parameters and names its columns and tables in the source', () => {
+    const linter = new Linter();
+    const rules = { 'no-restricted-syntax': ['error', ...postgresSelectors().application] };
+    const reported = (code) => linter.verify(`${code};`, { rules }).map((message) => message.message);
+    const refused = {
+        'sql.raw(sort)': 'sql.raw() and CompiledQuery.raw()',
+        'sql.raw(`order by ${sort}`)': 'sql.raw() and CompiledQuery.raw()',
+        'CompiledQuery.raw(text, [id])': 'sql.raw() and CompiledQuery.raw()',
+        'sql.ref(field)': 'sql.ref(), sql.id(), sql.table() and db.dynamic',
+        "sql.id('public', table)": 'sql.ref(), sql.id(), sql.table() and db.dynamic',
+        'sql.table(name)': 'sql.ref(), sql.id(), sql.table() and db.dynamic',
+        'db.dynamic.ref(sort)': 'sql.ref(), sql.id(), sql.table() and db.dynamic',
+        'trx.dynamic.table(name)': 'sql.ref(), sql.id(), sql.table() and db.dynamic',
+        'sql.lit(email)': 'sql.lit() writes the value into the SQL text',
+    };
+    for (const [code, start] of Object.entries(refused)) {
+        const messages = reported(code);
+        assert.ok(messages.length === 1 && messages[0].startsWith(start), `${code}: ${messages.join(' | ')}`);
+    }
+    const allowed = [
+        "sql.raw('now()')",
+        'CompiledQuery.raw(`select id from users where email = $1`, [email])',
+        "sql.ref('users.created_at')",
+        "sql.id('public', 'users')",
+        "db.dynamic.ref('created_at')",
+        'sql.lit(10)',
+        'sql`select id from users where email = ${email}`',
+        "db.selectFrom('users').select('id').orderBy({ newest: 'created_at', title: 'title' }[sort])",
+    ];
+    for (const code of allowed) assert.deepEqual(reported(code), [], code);
 });
