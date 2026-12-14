@@ -210,3 +210,23 @@ test('a Postgres query takes values as parameters and names its columns and tabl
     ];
     for (const code of allowed) assert.deepEqual(reported(code), [], code);
 });
+
+test("database: 'supabase' leaves the CLI's types to the CLI, and still lints the functions", async () => {
+    const ignored = async (config) => {
+        const root = rootWith(config);
+        const eslint = new ESLint({
+            overrideConfigFile: true,
+            baseConfig: larry({ preset: 'spa', rootDir: root, standards: spaStandards() }),
+            cwd: root,
+        });
+        return {
+            types: await eslint.isPathIgnored(`${root}/supabase/types/database.generated.ts`),
+            functions: await eslint.isPathIgnored(`${root}/supabase/functions/notes/index.ts`),
+        };
+    };
+    assert.deepEqual(await ignored("export default { family: 'spa', database: 'supabase' };\n"), {
+        types: true,
+        functions: false,
+    });
+    assert.deepEqual(await ignored("export default { family: 'spa' };\n"), { types: false, functions: false });
+});

@@ -16,7 +16,7 @@ import path from 'node:path';
 
 import { CONFIG_FILES } from '../config.ts';
 import { databaseRules } from '../eslint/api/database-rules.ts';
-import type { Database } from '../eslint/database.ts';
+import { databaseTools, type Database } from '../eslint/database.ts';
 import { packageBin } from './lib/bin.ts';
 import { isRecord, listAt, stringAt } from './lib/json.ts';
 import { findLocalOnlyTypes } from './lib/local-only-types.ts';
@@ -312,7 +312,7 @@ export function checkDeadCode(options: DeadCodeOptions): void {
             (include, extra) => runKnip({ root, bin, include, extra }),
             () => findLocalOnlyTypes(root),
             publicApi,
-            databaseRules(database).generated.map((file) => `**/${file}`),
+            [...databaseRules(database).generated.map((file) => `**/${file}`), ...databaseTools(database).written],
         );
     } catch (error) {
         console.error(`✗ Dead code check failed — ${error instanceof Error ? error.message : String(error)}`);

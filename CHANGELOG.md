@@ -238,6 +238,10 @@ Run each step, then `npm run ci:check` at the end.
   call it and an origin other than `*`. `ci:check` runs `supabase test db` and Deno's own tools.
   The CLI fixes every path, so the gate takes no options and need not be named in
   `larry.config.ts`. An `spa` that names no database has none, as before.
+- Under `database: 'supabase'`, ESLint leaves the generated types unlinted and `dead-code`
+  reports no export in them, and the `knip()` wrapper leaves `supabase/functions/` to Deno and
+  knows the `supabase` CLI, so knip needs no `ignore` or `ignoreBinaries` for them. The wrapper
+  reads the database from `larry.config.ts`, as ESLint does.
 
 ### Changed
 

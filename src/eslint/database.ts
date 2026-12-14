@@ -37,21 +37,42 @@ type DatabaseEntry = {
     groups: readonly string[];
     /** The families whose projects may store their data in it. */
     families: readonly PresetName[];
+    /**
+     * Files its CLI writes, from the repository root, which ESLint, Prettier and dead-code's
+     * export check leave alone. A backend's live in its own database folder instead (api/database-rules.ts).
+     */
+    written: readonly string[];
+    /** Folders another toolchain formats and resolves imports for, which Prettier and knip leave alone. ESLint still lints them. */
+    ownToolchain: readonly string[];
+    /** Commands its scripts run that no npm package provides, which knip then does not report. */
+    binaries: readonly string[];
 };
 
 export const BACKEND_FAMILIES = ['api', 'fullstack'] as const satisfies readonly PresetName[];
 
 export const DATABASES = {
     /** MongoDB through the native driver. */
-    mongo: { groups: ['shared', 'mongo'], families: BACKEND_FAMILIES },
+    mongo: { groups: ['shared', 'mongo'], families: BACKEND_FAMILIES, written: [], ownToolchain: [], binaries: [] },
     /** PostgreSQL through Kysely over pg, with SQL migrations run by node-pg-migrate. */
-    postgres: { groups: ['shared', 'postgres'], families: BACKEND_FAMILIES },
+    postgres: {
+        groups: ['shared', 'postgres'],
+        families: BACKEND_FAMILIES,
+        written: [],
+        ownToolchain: [],
+        binaries: [],
+    },
     /**
      * Supabase, which is the SPA's backend: Postgres behind row-level security, with Edge
      * Functions on Deno. Deno formats, lints and checks the functions, and the Supabase CLI
      * writes the types and runs the database's tests.
      */
-    supabase: { groups: ['supabase'], families: ['spa'] },
+    supabase: {
+        groups: ['supabase'],
+        families: ['spa'],
+        written: ['supabase/types/database.generated.ts'],
+        ownToolchain: ['supabase/functions'],
+        binaries: ['supabase'],
+    },
 } as const satisfies Record<string, DatabaseEntry>;
 
 /** What a backend stores its data in when larry.config.ts names none. Any other family has none unless it says. */
@@ -108,6 +129,12 @@ export function resolveDatabase(
 /** The database a project of `family` stores its data in when larry.config.ts names none. */
 export const defaultDatabase = (family: PresetName): Database | null =>
     BACKENDS.includes(family) ? BACKEND_DEFAULT : null;
+
+/** What `database`'s own tools write and check, and the commands they run: nothing for none. */
+export const databaseTools = (
+    database: Database | null,
+): Pick<DatabaseEntry, 'written' | 'ownToolchain' | 'binaries'> =>
+    database === null ? { written: [], ownToolchain: [], binaries: [] } : DATABASES[database];
 
 /** The databases a project of `family` may name. */
 const databasesFor = (family: PresetName): Database[] =>

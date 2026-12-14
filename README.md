@@ -1545,6 +1545,17 @@ to it. The CLI fixes every path, so the gate takes no options: it reads `supabas
 - **`ci:check`** runs `supabase test db`, and with functions, `deno fmt --check`, `deno lint`,
   `deno check` and `deno test`.
 
+The CLI writes the types, so ESLint leaves them unlinted and `dead-code` reports no export in them.
+Deno formats the functions and resolves their imports from `deno.json`, so knip leaves
+`supabase/functions/` alone, and doesn't report the `supabase` CLI, which no npm package provides.
+ESLint still lints the functions, beside `deno lint`. Prettier would fight both tools, so
+`.prettierignore` lists them:
+
+```
+supabase/types/database.generated.ts
+supabase/functions
+```
+
 ## Response schemas
 
 An API response should carry only the fields the frontend uses. The reliable way to get that is

@@ -12,6 +12,9 @@ import path from 'node:path';
 import type { KnipConfiguration } from 'knip';
 
 import { CONFIG_FILES } from './config.ts';
+import { databaseTools, resolveDatabase, type Database } from './eslint/database.ts';
+import { isFamily } from './eslint/presets.ts';
+import { readStatedConfig, readStatedFamily } from './eslint/stated-config.ts';
 import { I18NEXT_CONFIGS, TRANSLOCO_CONFIGS } from './gates/lib/i18n-key-checkers.ts';
 import { PROJECT_CLIS } from './toolchain.ts';
 
@@ -53,10 +56,14 @@ const KNIP_DEFAULT_ENTRY = [
  */
 export function knip(config: KnipConfiguration, root = process.cwd()): KnipConfiguration {
     const bins = Object.values(PROJECT_CLIS);
+    // Deno resolves the functions' imports from its own deno.json, which knip does not read.
+    const { ownToolchain, binaries } = databaseTools(statedDatabase(root));
+    const ignore = [...ownToolchain.map((dir) => `${dir}/**`), ...[config.ignore ?? []].flat()];
     return {
         ...(Object.fromEntries(bins.map((bin) => [bin, true])) as KnipConfiguration),
         ...withConfigEntries(config, root),
-        ignoreBinaries: [...bins, ...(config.ignoreBinaries ?? [])],
+        ...(ignore.length > 0 ? { ignore } : {}),
+        ignoreBinaries: [...bins, ...binaries, ...(config.ignoreBinaries ?? [])],
         ignoreDependencies: [...CONFIG_PLUGINS, ...(config.ignoreDependencies ?? [])],
     };
 }
@@ -89,6 +96,12 @@ export function packageEntries(options: PackageEntriesOptions = {}): string[] {
         return [`${rootDir}/${file.slice(outDir.length + 1, ext.index)}.${ext[1] ?? ''}ts`];
     });
     return [...new Set(sources)];
+}
+
+/** The database larry.config.ts names, or null where it names no family knip can hold it to. */
+function statedDatabase(root: string): Database | null {
+    const family = readStatedFamily(root);
+    return isFamily(family) ? resolveDatabase(family, readStatedConfig(root, family)) : null;
 }
 
 /**

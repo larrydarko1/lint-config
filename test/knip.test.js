@@ -185,3 +185,20 @@ test('packageEntries reads the sources back from every entry point the manifest 
     ]);
     assert.deepEqual(packageEntries({ root, outDir: 'lib', rootDir: 'source' }), []);
 });
+
+test("a Supabase project's functions are Deno's to resolve, and its CLI is no npm package's", (t) => {
+    const own = { ...OWN, project: ['src/**/*.ts', 'supabase/**/*.ts', '*.{js,ts}'] };
+    const project = (database) => ({
+        'larry.config.ts': LARRY_CONFIG['larry.config.ts'].replace("family: 'spa', ", `family: 'spa', ${database}`),
+        'package.json': JSON.stringify({ name: 'app', type: 'module', scripts: { 'db:test': 'supabase test db' } }),
+        'supabase/functions/notes/index.ts':
+            "import { withSupabase } from '@supabase/server';\n\nexport default withSupabase;\n",
+    });
+    const without = run(t, (root) => knip(own, root), project(''));
+    assert.ok(without.files.includes('supabase/functions/notes/index.ts'), without.files.join(', '));
+    assert.ok(without.binaries.includes('supabase'), without.binaries.join(', '));
+    assert.deepEqual(
+        run(t, (root) => knip(own, root), project("database: 'supabase', ")),
+        { files: [], binaries: [] },
+    );
+});
