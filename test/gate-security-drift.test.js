@@ -730,7 +730,20 @@ test('dropping the dotted-key test is reported', (t) => {
 
 test('dropping the prototype keys is reported', (t) => {
     const root = tree(t, good({ 'api/src/middleware/sanitizer.ts': SANITIZER.replace("'__proto__', ", '') }));
-    assert.deepEqual(whats(root), ['no longer strips keys by the prototype keys']);
+    assert.deepEqual(whats(root), ['never names the prototype key `__proto__`']);
+});
+
+test('a sanitizer refusing __proto__ alone is reported: constructor.prototype reaches the same object', (t) => {
+    const root = tree(
+        t,
+        good({
+            'api/src/middleware/sanitizer.ts': SANITIZER.replace(
+                "new Set(['__proto__', 'constructor', 'prototype'])",
+                "new Set(['__proto__'])",
+            ),
+        }),
+    );
+    assert.deepEqual(whats(root), ['never names the prototype keys `constructor`, `prototype`']);
 });
 
 test('a comment naming __proto__ does not satisfy the prototype rule', (t) => {
@@ -740,7 +753,7 @@ test('a comment naming __proto__ does not satisfy the prototype rule', (t) => {
             'api/src/middleware/sanitizer.ts': SANITIZER.replace("'__proto__', ", '/* __proto__ is handled below */ '),
         }),
     );
-    assert.deepEqual(whats(root), ['no longer strips keys by the prototype keys']);
+    assert.deepEqual(whats(root), ['never names the prototype key `__proto__`']);
 });
 
 test('a sanitizer that strips but never refuses is reported', (t) => {
@@ -1439,7 +1452,7 @@ test('every backend refuses prototype keys, whatever its database', (t) => {
         const [proto, refusal, query] = Object.values(unsafe).map((sanitizer) =>
             pgWhats(tree(t, pgFiles({ 'api/src/middleware/sanitizer.ts': sanitizer })), { database }),
         );
-        assert.deepEqual(proto, ['no longer strips keys by the prototype keys'], String(database));
+        assert.deepEqual(proto, ['never names the prototype key `__proto__`'], String(database));
         assert.deepEqual(refusal, ['sanitizeRequest() never refuses a request that carried one of those keys']);
         assert.deepEqual(query, ['sanitizeRequest() never passes req.query to a strip function']);
     }

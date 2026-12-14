@@ -1430,8 +1430,8 @@ export in a file the database's tools write, such as Postgres's `types.generated
 file itself unused still fails.
 
 `security-drift`'s shared group holds what every backend has, whatever it stores: helmet, CORS,
-trust proxy and the timeouts, the request sanitizer (`auth.sanitizer`) refusing prototype keys in
-`req.body` and `req.query`, Argon2 and the dummy hash, the password schema, the refresh cookie, the
+trust proxy and the timeouts, the request sanitizer (`auth.sanitizer`) refusing the prototype keys
+(`__proto__`, `constructor`, `prototype`) in `req.body` and `req.query`, Argon2 and the dummy hash, the password schema, the refresh cookie, the
 login throttle, a timing-uniform login, the session ceiling carried through rotation, the reset
 token's lifetime, and the edge (nginx, Traefik, the open mounts, the file routes). A backend with
 `'none'` runs it alone. MongoDB's group adds the sanitizer's `$` and dotted keys, the token

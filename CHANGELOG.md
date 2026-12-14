@@ -305,6 +305,10 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Fixed
 
+- `security-drift` fails a request sanitizer that refuses `__proto__` but not `constructor` and
+  `prototype`. A deep merge reaches `Object.prototype` through `{"constructor": {"prototype": …}}`
+  as it does through `__proto__`, and the security standard names all three; before, the gate
+  looked for `__proto__` alone.
 - `larry check` refuses a config that leaves out a gate needing options only the project can give,
   such as `contrast` or `licenses`, and names each one. The editor already refused it, but CI
   never typechecks `larry.config.ts`, so the gate ran with none of its options and crashed with a

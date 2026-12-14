@@ -7,6 +7,9 @@ import { fnBody } from '../../source.ts';
 import type { SecurityContext } from '../group.ts';
 import type { SharedSecurityOptions } from './options.ts';
 
+/** The keys that reach `Object.prototype` from a parsed body. */
+const PROTOTYPE_KEYS = ['__proto__', 'constructor', 'prototype'];
+
 /** Rule 12. */
 export function checkSanitizer({ auth: { sanitizer } }: SharedSecurityOptions, { code, fail }: SecurityContext): void {
     // ── 12. The request sanitizer ────────────────────────────────────────────
@@ -25,11 +28,12 @@ export function checkSanitizer({ auth: { sanitizer } }: SharedSecurityOptions, {
         );
     }
 
-    if (!source.includes('__proto__')) {
+    const unnamed = PROTOTYPE_KEYS.filter((key) => !source.includes(`'${key}'`) && !source.includes(`"${key}"`));
+    if (unnamed.length > 0) {
         fail(
             sanitizer.file,
-            'no longer strips keys by the prototype keys',
-            '`__proto__` in a parsed body is prototype pollution — one request changing the default value of a property on every object in the process.',
+            `never names the prototype ${unnamed.length === 1 ? 'key' : 'keys'} ${unnamed.map((key) => `\`${key}\``).join(', ')}`,
+            '`__proto__` in a parsed body is prototype pollution — one request changing the default value of a property on every object in the process — and a deep merge reaches the same object through `{"constructor": {"prototype": …}}`, so refusing one name leaves the others open.',
         );
     }
 
