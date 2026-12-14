@@ -1545,6 +1545,11 @@ to it. The CLI fixes every path, so the gate takes no options: it reads `supabas
   refuses anything that isn't a JWT.
 - **`ci:check`** runs `supabase test db`, and with functions, `deno fmt --check`, `deno lint`,
   `deno check` and `deno test`.
+- **Auth** hands out access tokens that live at most 15 minutes (`auth.jwt_expiry` ≤ 900) and
+  rotates refresh tokens. supabase-js keeps the session in localStorage, where any script on the
+  page can read it, so the token's lifetime is what bounds a theft. Passwords are held to the
+  baseline: `minimum_password_length` at least 8 and `password_requirements` naming all four
+  character classes, since Auth, not the app's form, is what refuses one.
 
 The CLI writes the types, so ESLint leaves them unlinted and `dead-code` reports no export in them.
 Deno formats the functions and resolves their imports from `deno.json`, so knip leaves

@@ -246,6 +246,9 @@ Run each step, then `npm run ci:check` at the end.
   The one every local stack gets from `supabase start` passes: it opens nothing but that stack.
 - `larry init` writes `database: 'supabase'` for an spa that depends on `@supabase/supabase-js`,
   and lists the generated types and `supabase/functions` in `.prettierignore`.
+- Under `database: 'supabase'`, `db-drift` holds Auth's settings in `config.jsonc` to the
+  security baseline: access tokens live at most 15 minutes, refresh tokens rotate, and passwords
+  are at least 8 characters with all four character classes.
 
 ### Changed
 

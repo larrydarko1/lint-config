@@ -61,9 +61,17 @@ const TYPES = `export type Database = {
 };
 `;
 
-const CONFIG = (functions = {}, api = {}) =>
+const AUTH = {
+    jwt_expiry: 900,
+    enable_refresh_token_rotation: true,
+    minimum_password_length: 8,
+    password_requirements: 'lower_upper_letters_digits_symbols',
+};
+
+const CONFIG = (functions = {}, api = {}, auth = {}) =>
     JSON.stringify({
         api: { schemas: ['public', 'graphql_public'], ...api },
+        auth: { ...AUTH, ...auth },
         functions: {
             classify: { verify_jwt: true, entrypoint: './functions/classify/index.ts' },
             ...functions,
@@ -141,6 +149,7 @@ test('a project that keeps every rule passes, and says what it checked', async (
     assert.match(result.summary, /1 exposed table/);
     assert.match(result.summary, /2 policies/);
     assert.match(result.summary, /1 Edge Function\b/);
+    assert.match(result.summary, /Auth’s tokens short-lived and rotated/);
 });
 
 test('a moved folder stops the gate rather than passing on nothing', async (t) => {
@@ -348,7 +357,7 @@ test('deno.json repeats the base checking flags, and the lock is committed', asy
 test('the config says what the gateway checks for each function', async (t) => {
     await failsOnly(
         t,
-        good({ 'supabase/config.jsonc': JSON.stringify({ functions: { classify: {} } }) }),
+        good({ 'supabase/config.jsonc': CONFIG({ classify: {} }) }),
         /does not set functions\.classify\.verify_jwt/,
     );
 });
@@ -394,4 +403,25 @@ test('each deployable function has its entry, and shared folders are not functio
         good({ 'supabase/functions/classify/index.ts': null, 'supabase/functions/classify/x.ts': '' }),
         /is missing/,
     );
+});
+
+test('Auth hands out short-lived, rotated tokens', async (t) => {
+    const config = (auth) => ({ 'supabase/config.jsonc': CONFIG({}, {}, auth) });
+    await failsOnly(t, good(config({ jwt_expiry: 3600 })), /sets auth\.jwt_expiry to 3600, not at most 900/);
+    await failsOnly(t, good(config({ jwt_expiry: undefined })), /to nothing \(Auth then uses 3600\)/);
+    await failsOnly(t, good(config({ jwt_expiry: '900' })), /to "900"/);
+    await failsOnly(t, good(config({ enable_refresh_token_rotation: false })), /enable_refresh_token_rotation to true/);
+    assert.deepEqual(whats(await run(t, good(config({ jwt_expiry: 300 })))), []);
+});
+
+test("Auth refuses a password the baseline would, whatever the app's form checks", async (t) => {
+    const config = (auth) => ({ 'supabase/config.jsonc': CONFIG({}, {}, auth) });
+    await failsOnly(t, good(config({ minimum_password_length: 6 })), /minimum_password_length to 6, not at least 8/);
+    await failsOnly(t, good(config({ minimum_password_length: undefined })), /to nothing \(Auth then takes 6\)/);
+    await failsOnly(
+        t,
+        good(config({ password_requirements: 'lower_upper_letters_digits' })),
+        /password_requirements to "lower_upper_letters_digits_symbols"/,
+    );
+    assert.deepEqual(whats(await run(t, good(config({ minimum_password_length: 12 })))), []);
 });

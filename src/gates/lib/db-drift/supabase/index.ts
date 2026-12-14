@@ -2,8 +2,8 @@
  * Supabase's drift checks. The browser talks to the database directly, so row-level security
  * is the whole of the access control: the migrations are held to it (migrations.ts), each
  * exposed table to a pgTAP test that runs as the API's roles and to the generated types, and
- * each Edge Function to saying who may call it (functions.ts). Then `ci:check` runs the tools
- * that prove the rest.
+ * each Edge Function to saying who may call it (functions.ts), and Auth's config to the security
+ * baseline (auth.ts). Then `ci:check` runs the tools that prove the rest.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,6 +14,7 @@ import { runsCommand } from '../../gate-wiring.ts';
 import { readJson, recordAt } from '../../json.ts';
 import { plural } from '../../report.ts';
 import type { DriftContext, DriftGroup, DriftResult } from '../group.ts';
+import { checkAuth } from './auth.ts';
 import { checkFunctions } from './functions.ts';
 import { checkMigrations, type ExposedTable } from './migrations.ts';
 import { CONFIG, exposedSchemas, MIGRATIONS, readConfig, TESTS, TYPES, type SupabaseState } from './state.ts';
@@ -88,6 +89,7 @@ export const supabaseDrift: DriftGroup<unknown> = {
         checkTypes(tables, context);
         const functions = checkFunctions(state, context);
         checkTools(functions > 0, context);
+        checkAuth(state, context);
 
         return {
             halted: false,
@@ -95,7 +97,8 @@ export const supabaseDrift: DriftGroup<unknown> = {
                 `${plural(tables.length, 'exposed table')} each behind row level security, tested as the API's roles and typed; ` +
                 `${plural(policies, 'policy', 'policies')} each naming its role; ` +
                 `${plural(functions, 'Edge Function')} each naming its callers and its origin; ` +
-                `${plural(state.migrationFiles.length, 'migration')} each parsed.`,
+                `${plural(state.migrationFiles.length, 'migration')} each parsed; ` +
+                'Auth’s tokens short-lived and rotated, its passwords held to the baseline.',
         };
     },
 };
