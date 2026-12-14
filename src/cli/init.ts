@@ -167,7 +167,6 @@ function dependencyLister(root: string, family: PresetName, manifest: Manifest):
         );
 }
 
-/** The framework an app depends on: Angular when it lists `@angular/core`, React when it lists `react`, Vue otherwise. */
 /** The database the client in the manifest talks to, where the family may store data there; else the family's default. */
 function detectDatabase(family: PresetName, lists: (name: string) => boolean): Database | null {
     const fallback = defaultDatabase(family);
@@ -176,6 +175,7 @@ function detectDatabase(family: PresetName, lists: (name: string) => boolean): D
     return supabase.includes(family) && lists('@supabase/supabase-js') ? 'supabase' : fallback;
 }
 
+/** The framework an app depends on: Angular when it lists `@angular/core`, React when it lists `react`, Vue otherwise. */
 function frontendOf(lists: (name: string) => boolean): Frontend {
     if (lists('@angular/core')) return 'angular';
     return lists('react') ? 'react' : 'vue';
