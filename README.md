@@ -1414,7 +1414,8 @@ The families with an Express backend take `'mongo'`, `'postgres'` or `'none'`: `
 `fullstack`. An `spa` takes `'supabase'`, a browser app whose database is reached through
 Supabase's API, and has none when the line is left out. On any other family it is a type error in
 the editor, and `larry check` refuses it, as it refuses a database the family doesn't take. `larry init` writes `database: 'postgres'` for a backend that
-depends on `kysely` or `pg`. It decides whether `db-drift` runs: under `'none'` the gate is a type error
+depends on `kysely` or `pg`, and `database: 'supabase'` for an spa that depends on
+`@supabase/supabase-js`. It decides whether `db-drift` runs: under `'none'` the gate is a type error
 under `gates`, and `larry check` refuses it with the reason. ESLint drops the Mongo rules (the ODM
 ban, typed collections, one client in `src/lib/db.ts`, indexes in the manifest, forward-only
 migrations) from the api, its services and `db/migrations/`, and no longer needs the api's
@@ -1549,7 +1550,7 @@ The CLI writes the types, so ESLint leaves them unlinted and `dead-code` reports
 Deno formats the functions and resolves their imports from `deno.json`, so knip leaves
 `supabase/functions/` alone, and doesn't report the `supabase` CLI, which no npm package provides.
 ESLint still lints the functions, beside `deno lint`. Prettier would fight both tools, so
-`.prettierignore` lists them:
+`larry init` lists them in `.prettierignore`; add the lines to a project set up before:
 
 ```
 supabase/types/database.generated.ts

@@ -4,7 +4,7 @@
  * whose options name the project's own files skipped with what it needs.
  */
 import { databaseRules } from '../eslint/api/database-rules.ts';
-import { defaultDatabase, type Database } from '../eslint/database.ts';
+import { databaseTools, defaultDatabase, type Database } from '../eslint/database.ts';
 import { standardsName } from '../eslint/family.ts';
 import { isAppFamily, type Frontend, type Styling } from '../eslint/frontend.ts';
 import { FULLSTACK_WORKSPACES, resolveLayout, type BasePaths, type PresetName } from '../eslint/presets.ts';
@@ -88,10 +88,13 @@ export function scaffoldFiles(scaffold: Scaffold): Record<string, string> {
     const extension = family === 'vs-extension';
     /** Where the build writes: an extension's bundle goes to `out/`, as the editor's own templates have it. */
     const build = extension ? 'out' : 'dist';
-    // A tool writes these as it likes, so Prettier leaves them alone, as ESLint does.
-    const generated = databaseRules(scaffold.database).generated.map(
-        (file) => `${resolveLayout('api').database}/${file}`,
-    );
+    // A tool writes these as it likes, or formats them itself (Deno), so Prettier leaves them alone.
+    const { written, ownToolchain } = databaseTools(scaffold.database);
+    const generated = [
+        ...databaseRules(scaffold.database).generated.map((file) => `${resolveLayout('api').database}/${file}`),
+        ...written,
+        ...ownToolchain,
+    ];
     return {
         'larry.config.ts': larryConfig(scaffold),
         'eslint.config.js': lines(

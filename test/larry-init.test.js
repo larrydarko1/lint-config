@@ -606,7 +606,30 @@ test('a backend that depends on kysely or pg stores its data in Postgres: its co
     assert.doesNotMatch(read(mongo, '.prettierignore'), /generated/);
 });
 
-test('every family, a React, an Angular and a Tailwind app, and a Postgres API: the larry.config.ts init writes type-checks, with no required gate left out', (t) => {
+test('an SPA that depends on supabase-js stores its data in Supabase: its config says so, db-drift needs nothing named, and Prettier skips what the CLI writes and Deno formats', (t) => {
+    const client = { name: 'app', type: 'module', dependencies: { '@supabase/supabase-js': '^2.80.0' } };
+    const spa = repo(t, { 'package.json': JSON.stringify(client) });
+    assert.equal(larry(spa, 'init', 'spa', '--distribution', 'closed').code, 0);
+    const config = read(spa, 'larry.config.ts');
+    assert.match(config, /^ {4}database: 'supabase',$/m);
+    assert.doesNotMatch(config, /'db-drift'/);
+    const prettierignore = read(spa, '.prettierignore');
+    assert.match(prettierignore, /^supabase\/types\/database\.generated\.ts$/m);
+    assert.match(prettierignore, /^supabase\/functions$/m);
+
+    // Supabase is an SPA's database alone: an API with the client in it is still on the default.
+    const api = repo(t, { 'package.json': JSON.stringify(client) });
+    assert.equal(larry(api, 'init', 'api', '--distribution', 'closed').code, 0);
+    assert.doesNotMatch(read(api, 'larry.config.ts'), /database:/);
+    assert.doesNotMatch(read(api, '.prettierignore'), /supabase/);
+
+    // An SPA without the client stores nothing.
+    const plain = repo(t);
+    assert.equal(larry(plain, 'init', 'spa', '--distribution', 'closed').code, 0);
+    assert.doesNotMatch(read(plain, 'larry.config.ts'), /database:/);
+});
+
+test('every family, a React, an Angular and a Tailwind app, a Postgres API and a Supabase SPA: the larry.config.ts init writes type-checks, with no required gate left out', (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'larry-init-types-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     for (const family of FAMILIES) {
@@ -630,6 +653,10 @@ test('every family, a React, an Angular and a Tailwind app, and a Postgres API: 
     const pgApi = repo(t, { 'package.json': JSON.stringify(postgres) });
     assert.equal(larry(pgApi, 'init', 'api', '--distribution', 'closed').code, 0);
     fs.copyFileSync(path.join(pgApi, 'larry.config.ts'), path.join(dir, 'api-postgres.ts'));
+    const supabase = { name: 'app', type: 'module', dependencies: { '@supabase/supabase-js': '^2.80.0' } };
+    const sbSpa = repo(t, { 'package.json': JSON.stringify(supabase) });
+    assert.equal(larry(sbSpa, 'init', 'spa', '--distribution', 'closed').code, 0);
+    fs.copyFileSync(path.join(sbSpa, 'larry.config.ts'), path.join(dir, 'spa-supabase.ts'));
     fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ type: 'module' }));
     fs.writeFileSync(
         path.join(dir, 'tsconfig.json'),
@@ -648,6 +675,7 @@ test('every family, a React, an Angular and a Tailwind app, and a Postgres API: 
                 'spa-angular.ts',
                 'spa-tailwind.ts',
                 'api-postgres.ts',
+                'spa-supabase.ts',
             ],
         }),
     );

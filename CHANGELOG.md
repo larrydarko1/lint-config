@@ -244,6 +244,8 @@ Run each step, then `npm run ci:check` at the end.
   reads the database from `larry.config.ts`, as ESLint does.
 - `secrets` fails on a Supabase secret key (`sb_secret_…`), which bypasses row level security.
   The one every local stack gets from `supabase start` passes: it opens nothing but that stack.
+- `larry init` writes `database: 'supabase'` for an spa that depends on `@supabase/supabase-js`,
+  and lists the generated types and `supabase/functions` in `.prettierignore`.
 
 ### Changed
 
