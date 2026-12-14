@@ -12,12 +12,14 @@ const NO_ORM =
 const DOWN_MESSAGE =
     'Migrations are forward-only: no down(). A reversal that loses data is not a rollback. To undo a migration, write a new forward migration.';
 
-const noRawSql: SyntaxBan = {
-    selector: "CallExpression[callee.object.name='sql'][callee.property.name='raw']:not([arguments.0.type='Literal'])",
-    message:
-        // eslint-disable-next-line no-template-curly-in-string -- the message quotes the template a project writes.
-        'sql.raw() puts its argument into the query unescaped, so anything but a string literal is an injection. Pass a value as a parameter (sql`… ${value}`), and map an identifier chosen by a request through an allowlist: `{ newest: "created_at" }[sort]`.',
-};
+/** Text written in the source: a literal, or a template with nothing interpolated. */
+const FIXED = 'Literal, TemplateLiteral[expressions.length=0]';
+
+// eslint-disable-next-line no-template-curly-in-string -- the message quotes the template a project writes.
+const AS_PARAMETER = 'Pass a value as a parameter: sql`… ${value}`.';
+
+const ALLOWLIST =
+    "For a column a request chooses (a sort), validate the choice with z.enum and map it to a column the query builder knows: `.orderBy({ newest: 'created_at', title: 'title' }[sort])`. The builder refuses a plain string when it compiles.";
 
 const noSelectAll: SyntaxBan = {
     selector: "CallExpression[callee.property.name='selectAll']",
@@ -63,7 +65,22 @@ export const postgresBannedImports: ImportPath[] = [
     },
 ];
 
-const queries = [noRawSql, noSelectAll, noDbInTransaction];
+const noRawSql: SyntaxBan = {
+    selector: `CallExpression[callee.object.name=/^(sql|CompiledQuery)$/][callee.property.name='raw'] > :not(${FIXED}).arguments:first-child`,
+    message: `sql.raw() and CompiledQuery.raw() put their text into the query as it is, so text built from a value is an injection. ${AS_PARAMETER} ${ALLOWLIST}`,
+};
+
+const noDynamicIdentifier: SyntaxBan = {
+    selector: `CallExpression[callee.object.name='sql'][callee.property.name=/^(ref|id|table)$/] > :not(${FIXED}).arguments, CallExpression[callee.object.property.name='dynamic'][callee.property.name=/^(ref|table)$/] > :not(${FIXED}).arguments`,
+    message: `sql.ref(), sql.id(), sql.table() and db.dynamic quote the name they're given, so it can't break the query, but it can be any column or table: a field chosen by a request selects password_hash. ${ALLOWLIST}`,
+};
+
+const noInlinedValue: SyntaxBan = {
+    selector: `CallExpression[callee.object.name='sql'][callee.property.name='lit'] > :not(${FIXED}).arguments`,
+    message: `sql.lit() writes the value into the SQL text instead of sending it beside the query. ${AS_PARAMETER}`,
+};
+
+const queries = [noRawSql, noDynamicIdentifier, noInlinedValue, noSelectAll, noDbInTransaction];
 
 /** Each area's selectors. */
 export const postgresSelectors = (): Record<DbArea, SyntaxBan[]> => ({

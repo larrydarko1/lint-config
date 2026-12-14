@@ -8,13 +8,14 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ESLint } from 'eslint';
+import { ESLint, Linter } from 'eslint';
 
 import { larry } from '../src/eslint/index.ts';
 import { DATABASES } from '../src/eslint/database.ts';
 import { apiStandards } from '../src/eslint/api/index.ts';
 import { fullstackStandards } from '../src/eslint/fullstack/index.ts';
 import { spaStandards } from '../src/eslint/spa/index.ts';
+import { postgresSelectors } from '../src/eslint/api/postgres.ts';
 
 const roots = [];
 after(() => roots.forEach((root) => rmSync(root, { recursive: true, force: true })));
@@ -168,4 +169,36 @@ test("a Postgres project's generated types are not linted, and a Mongo project l
         cwd: mongo,
     });
     assert.equal(await mongoLint.isPathIgnored(`${mongo}/db/types.generated.ts`), false);
+});
+
+test('a Postgres query takes values as parameters and names its columns and tables in the source', () => {
+    const linter = new Linter();
+    const rules = { 'no-restricted-syntax': ['error', ...postgresSelectors().application] };
+    const reported = (code) => linter.verify(`${code};`, { rules }).map((message) => message.message);
+    const refused = {
+        'sql.raw(sort)': 'sql.raw() and CompiledQuery.raw()',
+        'sql.raw(`order by ${sort}`)': 'sql.raw() and CompiledQuery.raw()',
+        'CompiledQuery.raw(text, [id])': 'sql.raw() and CompiledQuery.raw()',
+        'sql.ref(field)': 'sql.ref(), sql.id(), sql.table() and db.dynamic',
+        "sql.id('public', table)": 'sql.ref(), sql.id(), sql.table() and db.dynamic',
+        'sql.table(name)': 'sql.ref(), sql.id(), sql.table() and db.dynamic',
+        'db.dynamic.ref(sort)': 'sql.ref(), sql.id(), sql.table() and db.dynamic',
+        'trx.dynamic.table(name)': 'sql.ref(), sql.id(), sql.table() and db.dynamic',
+        'sql.lit(email)': 'sql.lit() writes the value into the SQL text',
+    };
+    for (const [code, start] of Object.entries(refused)) {
+        const messages = reported(code);
+        assert.ok(messages.length === 1 && messages[0].startsWith(start), `${code}: ${messages.join(' | ')}`);
+    }
+    const allowed = [
+        "sql.raw('now()')",
+        'CompiledQuery.raw(`select id from users where email = $1`, [email])',
+        "sql.ref('users.created_at')",
+        "sql.id('public', 'users')",
+        "db.dynamic.ref('created_at')",
+        'sql.lit(10)',
+        'sql`select id from users where email = ${email}`',
+        "db.selectFrom('users').select('id').orderBy({ newest: 'created_at', title: 'title' }[sort])",
+    ];
+    for (const code of allowed) assert.deepEqual(reported(code), [], code);
 });

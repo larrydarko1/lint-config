@@ -1448,8 +1448,12 @@ node-pg-migrate running the migrations. ESLint, in the api and its services:
   `postgres` driver;
 - allows `pg`, and `Kysely` and `PostgresDialect` from `kysely`, in the db module only
   (`src/lib/db.ts`), which creates the pool and closes it. Anywhere else they are type imports;
-- refuses `selectAll()`, `sql.raw()` of anything but a string literal, and a query on `db` inside a
-  function whose first parameter is `trx`;
+- refuses `selectAll()`, and a query on `db` inside a function whose first parameter is `trx`;
+- refuses SQL, a name or a value the source doesn't spell out: `sql.raw()` and `CompiledQuery.raw()`
+  of anything but fixed text (a literal, or a template with nothing in it), a column or table in
+  `sql.ref()`, `sql.id()`, `sql.table()` or `db.dynamic` that isn't, and a value in `sql.lit()`.
+  Values go in as parameters (`` sql`… ${value}` ``), and a column a request chooses is mapped to one
+  the query builder knows, which refuses a plain string when it compiles;
 - refuses a `down` export in `db/migrations/`, and leaves `db/types.generated.ts` unlinted.
 
 `db-drift` parses every migration with Postgres's own parser (libpg-query) and replays them into
