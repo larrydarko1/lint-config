@@ -564,6 +564,17 @@ test('an app that depends on tailwindcss is styled with Tailwind: its config, it
     assert.match(read(fullstack, 'prettier.config.js'), /'\.\/frontend\/src\/styles\/index\.css'/);
 });
 
+test("an api project names error-handling's paths itself: the defaults are the full-stack api/src/", (t) => {
+    const api = repo(t);
+    assert.equal(larry(api, 'init', 'api', '--distribution', 'closed').code, 0);
+    assert.match(read(api, 'larry.config.ts'), /'error-handling\/fullstack': \{\s+skip: '[^']*`apiDir`/);
+
+    const workspaces = { name: 'app', type: 'module', workspaces: ['frontend', 'api'] };
+    const fullstack = repo(t, { 'package.json': JSON.stringify(workspaces) });
+    assert.equal(larry(fullstack, 'init', 'fullstack', '--distribution', 'closed').code, 0);
+    assert.doesNotMatch(read(fullstack, 'larry.config.ts'), /'error-handling\/fullstack'/);
+});
+
 test('a backend that depends on kysely or pg stores its data in Postgres: its config says so, db-drift asks for its files, and Prettier skips the generated types', (t) => {
     const api = repo(t, {
         'package.json': JSON.stringify({

@@ -354,6 +354,10 @@ Run each step, then `npm run ci:check` at the end.
   trailing slash (`backups: { dir: 'backups' }`) and `backups/` in `.gitignore`: git could not tell
   a missing path was a directory, so the pattern did not match. `dir: 'backups/'` was never
   affected. The gate now asks about it as a directory, whichever way `dir` is written.
+- `error-handling/fullstack` reports an API folder, error handler or entry it cannot find, instead
+  of stopping with `ENOENT`. Its paths default to a full-stack app's `api/src/…`, so in an api
+  project, where they are under `src/`, it crashed; `larry init api` now skips it until the
+  project names them.
 
 ## [0.4.1] - 2026-11-28
 

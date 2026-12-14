@@ -90,6 +90,11 @@ const SECURITY_EVENT_PATTERNS = [
 
 const DEFAULT_ALLOWED_STATUS = [400, 401, 403, 404, 409, 413, 422, 429, 500];
 
+const NO_COUNTS = { throws: 0, codes: 0, byStatus: [], securityEventCodes: 0, queueWorkers: 0, swallows: 0 };
+
+const UNFOUND =
+    'Every rule here reads it, so they would all pass without testing anything. The defaults are the full-stack layout (`api/src/…`): name the real paths with `apiDir`, `handler` and `entry`.';
+
 /** Every problem found, without printing; `checkFullstackErrorHandling` prints. */
 export function inspectFullstackErrorHandling(input: FullstackErrorHandlingOptions): FullstackErrorHandlingInspection {
     const {
@@ -117,6 +122,11 @@ export function inspectFullstackErrorHandling(input: FullstackErrorHandlingOptio
     const { read, exists } = repoReader(root);
     const code = (rel: string): string => stripComments(read(rel));
     const lineOf = (src: string, index: number): number => src.slice(0, index).split('\n').length;
+
+    // A missing landmark is a hard stop, so no rule passes on nothing.
+    const unfound = [apiDir, handler, entry].filter((rel) => !exists(rel));
+    for (const rel of unfound) fail(rel, 'not found (moved or renamed?)', UNFOUND);
+    if (unfound.length > 0) return { problems, counts: NO_COUNTS };
 
     const apiFiles = walkFiles(root, apiDir, { match: /\.ts$/, exclude: /__tests__/ });
     const statusTable = new Set(allowedStatus);

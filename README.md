@@ -383,7 +383,9 @@ that translates codes, through vue-i18n, i18next or Transloco, and `ws-standards
 client and its listeners' teardown (`onScopeDispose` in Vue, the cleanup a `useEffect` returns in
 React, `DestroyRef.onDestroy` or `ngOnDestroy` in Angular). An
 api project skips both halves, since its clients live in their own repositories, and names no
-`client` for `ws-standards`.
+`client` for `ws-standards`. `error-handling/fullstack`'s paths default to the full-stack folders
+(`api/src/…`), so `larry init api` skips it until the project names `apiDir`, `appError`,
+`handler`, `entry` and `codes`; a path that is not there is reported, never read.
 
 **The Tauri family is an SPA in a webview, plus one boundary.** ESLint sees only the webview. It
 never walks `src-tauri/`, where the Rust side is linted by Clippy. So `tauriStandards()` applies the

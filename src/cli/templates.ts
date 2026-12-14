@@ -59,6 +59,11 @@ const NEEDS: Partial<Record<string, string>> = {
     'ws-standards': '`gateway`, `gatewayDir`, `serverDirs` and `rooms`',
 };
 
+/** Gates whose defaults are the full-stack layout's `api/src/…`, which an api project names itself. */
+const API_NEEDS: Partial<Record<string, string>> = {
+    'error-handling/fullstack': '`apiDir`, `appError`, `handler`, `entry` and `codes`',
+};
+
 /** What db-drift needs, by the database: each one's schema lives in different files. */
 const DRIFT_NEEDS: Record<Database, string> = {
     mongo: '`manifest`, `manifestSpecifier`, `typesFile`, `collectionTypes`, `bootstrap`, `architecture`, `examplesDir`, `migrationsDir`, `testsDir` and `checksums`',
@@ -167,7 +172,10 @@ export function unconfiguredGates(
     database: Database | null,
 ): [string, string][] {
     return gatesFor(family, styling, database).flatMap((name) => {
-        const needs = name === 'db-drift' && database !== null ? DRIFT_NEEDS[database] : NEEDS[name];
+        const needs =
+            name === 'db-drift' && database !== null
+                ? DRIFT_NEEDS[database]
+                : ((family === 'api' ? API_NEEDS[name] : undefined) ?? NEEDS[name]);
         return needs === undefined ? [] : [[name, needs] as [string, string]];
     });
 }
