@@ -1,7 +1,7 @@
 /**
  * PostgreSQL's security rules, as Kysely writes the queries: the token writes, and no regex
- * operator fed a request. A body cannot turn into an operator here (Kysely parameterises every
- * value), so there is no sanitizer to hold.
+ * operator fed a request. A key in a body cannot turn into an operator here (Kysely parameterises
+ * every value), so the sanitizer holds only the prototype keys every backend refuses.
  */
 import type { SecurityAnchor, SecurityContext, SecurityGroup } from './group.ts';
 import type { SharedSecurityOptions } from './shared/options.ts';

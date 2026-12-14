@@ -1,6 +1,7 @@
 /**
  * The security rules every backend shares, whatever it stores data in: the Express entry, the
- * credentials, login and the edge. A backend with no database runs these alone.
+ * request sanitizer, the credentials, login and the edge. A backend with no database runs these
+ * alone.
  */
 import { plural } from '../../report.ts';
 import type { SecurityAnchor, SecurityGroup } from '../group.ts';
@@ -9,6 +10,7 @@ import { checkEdge, checkEscapeHtml } from './edge.ts';
 import { checkEntry } from './entry.ts';
 import { checkLogin, checkResetLifetime } from './login.ts';
 import { THROTTLE_FNS, type SharedSecurityOptions } from './options.ts';
+import { checkSanitizer } from './sanitizer.ts';
 
 export const sharedSecurity: SecurityGroup<SharedSecurityOptions> = {
     anchors: ({ entry, config, envModule, auth, nginx, traefik, fileRoutes = [] }): SecurityAnchor[] => [
@@ -19,6 +21,7 @@ export const sharedSecurity: SecurityGroup<SharedSecurityOptions> = {
         { file: auth.tokensFile, contains: ['DUMMY_HASH', `export async function ${auth.loginFn ?? 'loginUser'}`] },
         { file: auth.throttleFile, contains: [`export async function ${THROTTLE_FNS[0]}`] },
         { file: auth.schemasFile, contains: [auth.passwordSchema ?? 'passwordSchema'] },
+        { file: auth.sanitizer.file, contains: [`export function ${auth.sanitizer.fn}`] },
         ...(auth.escapeHtmlFile === undefined
             ? []
             : [{ file: auth.escapeHtmlFile, contains: ['function escapeHtml'] }]),
@@ -45,6 +48,7 @@ export const sharedSecurity: SecurityGroup<SharedSecurityOptions> = {
 
         checkJwtCalls(backend, context);
         checkEntry(options, context);
+        checkSanitizer(options, context);
         checkCredentials(options, context);
         checkPlaceholders(options, context);
         checkLogin(options, backend, context);
@@ -55,6 +59,7 @@ export const sharedSecurity: SecurityGroup<SharedSecurityOptions> = {
     checked: (counts): string[] => [
         'headers and CSP locked',
         'the proxy trusted by hop count',
+        'the sanitizer refusing prototype keys',
         'Argon2 at the OWASP floor and matching its dummy hash',
         `the throttle failing open on ${plural(counts.throttleCalls, 'derived key', 'derived keys')}`,
         'rotation ceilinged',

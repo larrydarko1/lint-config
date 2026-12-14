@@ -72,8 +72,7 @@ const GROUP_SECURITY: Record<DatabaseGroup, SecurityGroup<GroupOptions>> = {
 
 /** Every problem found, without printing; `checkSecurityDrift` prints. */
 export function inspectSecurityDrift({ root, database, ...given }: SecurityDriftInput): SecurityDriftInspection {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- sound: a database stacks only the groups whose options DatabaseOptions gives it, and destructuring `database` loses that link.
-    const options = given as GroupOptions;
+    const options: GroupOptions = given;
     const { problems, fail } = collectFailures();
     const { abs, exists, read } = repoReader(root);
 

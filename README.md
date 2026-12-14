@@ -1430,10 +1430,11 @@ export in a file the database's tools write, such as Postgres's `types.generated
 file itself unused still fails.
 
 `security-drift`'s shared group holds what every backend has, whatever it stores: helmet, CORS,
-trust proxy and the timeouts, Argon2 and the dummy hash, the password schema, the refresh cookie,
-the login throttle, a timing-uniform login, the session ceiling carried through rotation, the reset
+trust proxy and the timeouts, the request sanitizer (`auth.sanitizer`) refusing prototype keys in
+`req.body` and `req.query`, Argon2 and the dummy hash, the password schema, the refresh cookie, the
+login throttle, a timing-uniform login, the session ceiling carried through rotation, the reset
 token's lifetime, and the edge (nginx, Traefik, the open mounts, the file routes). A backend with
-`'none'` runs it alone. MongoDB's group adds the request sanitizer (`auth.sanitizer`), the token
+`'none'` runs it alone. MongoDB's group adds the sanitizer's `$` and dotted keys, the token
 writes as the driver makes them (a `findOneAndUpdate` claim, `deleteMany` of the family on reuse,
 hashed `insertOne`s, `deleteOne` of a used reset token) and no `$regex` built from input. Called
 directly, `checkSecurityDrift()` takes the database: `checkSecurityDrift({ database: 'mongo', … })`.
@@ -1495,8 +1496,8 @@ tokens are inserted hashed, and completing a reset deletes its row. A value hand
 operator (`~`, `~*`, `!~`, `!~*`, `similar to`) is a literal or goes through `escapeRegex(…)`, inline
 or where it is bound. `RegExp.escape(…)` doesn't count: it writes `,` as `\x2c`, and a Postgres
 pattern reads that together with any hex digits after it, so `a,b` escaped matches something else.
-There is no `auth.sanitizer`: Kysely passes every value as a parameter, so a key in a body never
-becomes part of the query.
+The sanitizer refuses the prototype keys every backend refuses, and isn't asked for `$` or dotted
+keys: Kysely passes every value as a parameter, so a key in a body never becomes part of the query.
 
 kysely-codegen formats the generated types its own way, so `larry init` lists
 `db/types.generated.ts` in `.prettierignore`; add the line to a project set up before. They declare

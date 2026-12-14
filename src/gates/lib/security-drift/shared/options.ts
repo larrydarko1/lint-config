@@ -22,6 +22,11 @@ export type AuthSurface = {
     schemasFile: string;
     /** The schema's name. Defaults to `passwordSchema`. */
     passwordSchema?: string;
+    /**
+     * The request sanitizer, and the prefix of its strip helpers (`stripUnsafeKeys` → `strip`).
+     * It strips what it finds and refuses the request when it found anything.
+     */
+    sanitizer: { file: string; fn: string; strip?: string };
     /** The auth middleware's name, for the unauthenticated-mount rule. Defaults to `requireAuth`. */
     requireAuth?: string;
     /** Where `escapeHtml` lives. Omit where the server renders no HTML. */

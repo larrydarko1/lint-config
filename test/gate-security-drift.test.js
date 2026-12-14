@@ -1398,22 +1398,22 @@ export async function resetPassword(token: string, password: string): Promise<vo
 }
 `;
 
-const pgFiles = (overrides = {}) => {
-    const files = good({
+/** A sanitizer for a backend no key can steer the queries of: it refuses the prototype keys only. */
+const PG_SANITIZER = SANITIZER.replace("key.startsWith('$') || key.includes('.') || ", '');
+
+const pgFiles = (overrides = {}) =>
+    good({
         'api/src/services/auth/auth-tokens.ts': PG_TOKENS,
         'api/src/services/auth/auth-verification.ts': PG_RESET,
+        'api/src/middleware/sanitizer.ts': PG_SANITIZER,
         ...overrides,
     });
-    delete files['api/src/middleware/sanitizer.ts'];
-    return files;
-};
 
-const { sanitizer: _sanitizer, ...PG_AUTH } = OPTIONS.auth;
-const PG_OPTIONS = { ...OPTIONS, database: 'postgres', auth: PG_AUTH };
+const PG_OPTIONS = { ...OPTIONS, database: 'postgres' };
 const pgWhats = (root, overrides = {}) =>
     inspectSecurityDrift({ root, ...PG_OPTIONS, ...overrides }).problems.map((p) => p.what);
 
-test('a Postgres backend that satisfies every rule reports nothing, with no sanitizer to name', (t) => {
+test('a Postgres backend that satisfies every rule reports nothing, its sanitizer refusing prototype keys only', (t) => {
     const root = tree(t, pgFiles());
     assert.deepEqual(pgWhats(root), []);
 });
@@ -1422,7 +1422,27 @@ test('a Postgres backend says what its own rules checked', (t) => {
     const root = tree(t, pgFiles());
     const { checked } = inspectSecurityDrift({ root, ...PG_OPTIONS });
     assert.ok(checked.includes('no regex operator fed user input'));
-    assert.ok(!checked.some((clause) => clause.includes('sanitizer')));
+    assert.ok(checked.includes('the sanitizer refusing prototype keys'));
+    assert.ok(!checked.includes('the sanitizer refusing operator and path keys'));
+});
+
+test('every backend refuses prototype keys, whatever its database', (t) => {
+    const unsafe = {
+        'no __proto__': PG_SANITIZER.replace("'__proto__', ", ''),
+        'no refusal': PG_SANITIZER.replace(
+            "next(new AppError(422, 'VALIDATION_FAILED', 'Request carried an operator key', { securityEvent: true }));",
+            'next();',
+        ),
+        'no req.query': PG_SANITIZER.replace('stripUnsafeKeysInPlace(req.query);', ''),
+    };
+    for (const database of ['postgres', null]) {
+        const [proto, refusal, query] = Object.values(unsafe).map((sanitizer) =>
+            pgWhats(tree(t, pgFiles({ 'api/src/middleware/sanitizer.ts': sanitizer })), { database }),
+        );
+        assert.deepEqual(proto, ['no longer strips keys by the prototype keys'], String(database));
+        assert.deepEqual(refusal, ['sanitizeRequest() never refuses a request that carried one of those keys']);
+        assert.deepEqual(query, ['sanitizeRequest() never passes req.query to a strip function']);
+    }
 });
 
 test("MongoDB's token calls do not satisfy a Postgres backend", (t) => {
@@ -1512,11 +1532,13 @@ test('an ordinary comparison is not read as a regex operator', (t) => {
     assert.deepEqual(pgWhats(root), []);
 });
 
-test('a MongoDB backend still needs its sanitizer: a missing one stops the gate', (t) => {
+test('every backend needs its sanitizer: a missing one stops the gate', (t) => {
     const files = good();
     delete files['api/src/middleware/sanitizer.ts'];
     const root = tree(t, files);
-    assert.deepEqual(whats(root), ['not found (moved or renamed?)']);
+    for (const database of ['mongo', 'postgres', null]) {
+        assert.deepEqual(whats(root, { database }), ['not found (moved or renamed?)'], String(database));
+    }
 });
 
 test('a backend with no database runs the shared rules alone', (t) => {

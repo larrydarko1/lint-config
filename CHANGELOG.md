@@ -78,9 +78,6 @@ Run each step, then `npm run ci:check` at the end.
     in a project without one, `'mongo'` in a MongoDB API.
 20. A script that calls `checkSecurityDrift` itself passes the database the same way:
     `checkSecurityDrift({ database: 'mongo', … })`, or `null` for a backend without one.
-21. In a backend with `database: 'none'`, delete `auth.sanitizer` from `security-drift` in
-    `larry.config.ts`: the gate checks a sanitizer only where MongoDB would run what it strips, and
-    the editor marks the line.
 
 ### Added
 
@@ -221,9 +218,11 @@ Run each step, then `npm run ci:check` at the end.
 - **Breaking:** `security-drift` runs the rules of the backend's database. Under
   `database: 'postgres'` it holds rotation's atomic claim, the family revoked on reuse and the
   hashed tokens as Kysely writes them, and refuses a value handed to a regex operator (`~`, `~*`,
-  `similar to`) unless it is a literal or goes through `escapeRegex(…)`; it takes no
-  `auth.sanitizer`. Under `'none'` it runs the rules every backend shares. Before, it read
-  MongoDB's calls only, so a Postgres backend could only skip it. A Mongo backend is checked
+  `similar to`) unless it is a literal or goes through `escapeRegex(…)`. Under `'none'` it runs
+  the rules every backend shares, which include the request sanitizer (`auth.sanitizer`) refusing
+  prototype keys: they pollute the process whatever stores the data, so only the `$` and dotted
+  keys are MongoDB's own. Before, it read MongoDB's calls only, so a Postgres backend could only
+  skip it. A Mongo backend is checked
   exactly as before. Called directly, `checkSecurityDrift()` takes the database, as
   `checkDbDrift()` does.
 
