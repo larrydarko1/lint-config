@@ -1311,8 +1311,10 @@ An Angular app's is [Transloco](https://jsverse.gitbook.io/transloco), with a tr
 app's own on [intl-messageformat](https://formatjs.github.io/docs/intl-messageformat) for plurals
 (`larry/angular-imports` refuses `@jsverse/transloco-messageformat`: its `new Function` fails under the
 CSP). The gate holds what it holds for Vue, with ICU
-messages in place of `|` segments: each message parses, has an `other`, and uses only the plural
-forms its language has; each translation uses the same `{{name}}` placeholders and ICU arguments as
+messages in place of `|` segments, read as that transpiler reads them: each `{{name}}` becomes the
+ICU argument `{name}`, and intl-messageformat's own parser reads the rest. Each message parses, has
+an `other`, uses only the plural forms its language has, and keeps no placeholder between ICU quotes
+(`'{{name}}'` shows as written); each translation uses the same `{{name}}` placeholders and ICU arguments as
 the first locale's. It holds `provideTransloco`'s options too: `availableLangs`, `fallbackLang`,
 `missingHandler: { useFallbackTranslation: true }` (without it a single missing key shows the key,
 not the fallback language's text) and `reRenderOnLangChange: true`. Its keys are checked by

@@ -156,8 +156,9 @@ Run each step, then `npm run ci:check` at the end.
   component stylesheet to load the tokens and nothing else. `testing` takes `config: 'angular.json'`
   and reads the `@angular/build:unit-test` target's coverage thresholds, excludes, reporters and
   DOM.
-- The `i18n` gate reads an Angular app's Transloco setup: each ICU message parses, has an `other`
-  and only its language's plural forms; each translation keeps the first locale's `{{name}}`
+- The `i18n` gate reads an Angular app's Transloco setup: each ICU message parses with
+  intl-messageformat's parser, each `{{name}}` read as the argument `{name}`, has an `other` and
+  only its language's plural forms, and keeps no placeholder between ICU quotes; each translation keeps the first locale's `{{name}}`
   placeholders; `provideTransloco` sets `availableLangs`, `fallbackLang`,
   `missingHandler: { useFallbackTranslation: true }` and `reRenderOnLangChange: true`; and
   `ci:check` runs `transloco-keys-manager find --emit-error-on-extra-keys`. The README's

@@ -461,13 +461,38 @@ test('NEGATIVE: an ICU message that does not parse is reported, in the reference
 test('NEGATIVE: a plural form the language does not have is reported', () => {
     // English has no `few`.
     const res = runAngular({ en: { items: '{count, plural, one {#} few {#} other {#}}' } });
-    assert.match(res.errors.join('\n'), /^\[en\] items: not a valid ICU message/);
+    assert.deepEqual(res.errors, [
+        '[en] items: `{count, plural, …}` has `few`, a plural form en does not have, so it never shows.',
+    ]);
+});
+
+test('an exact-number case is not a plural form, and an ordinal is held to the ordinal forms', () => {
+    const res = runAngular({
+        en: {
+            items: '{count, plural, =0 {none} one {#} other {#}}',
+            place: '{n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}',
+        },
+    });
+    assert.deepEqual(res.errors, []);
+});
+
+test('NEGATIVE: a placeholder intl-messageformat cannot read is reported, though Transloco alone would fill it', () => {
+    // The transpiler hands `{{user.name}}` over as `{user.name}`, and an ICU argument name has no dot.
+    const res = runAngular({ en: { hi: 'Hi {{ user.name }}' } });
+    assert.match(res.errors.join('\n'), /^\[en\] hi: not a valid ICU message, so it throws when it renders — /m);
+});
+
+test('NEGATIVE: a placeholder between ICU quotes is reported', () => {
+    const res = runAngular({ en: { hi: "Say '{{name}}' twice" } });
+    assert.deepEqual(res.errors, [
+        "[en] hi: `{{name}}` sits between ICU quotes ('…'), so it shows as written and its value never does.",
+    ]);
 });
 
 test('NEGATIVE: a choice without `other` is reported', () => {
     const res = runAngular({ en: { role: '{role, select, admin {Admin} user {User}}' } });
     assert.deepEqual(res.errors, [
-        '[en] role: `{role, select, …}` has no `other` — a value no other case matches throws when it renders.',
+        '[en] role: `{role, select, …}` has no `other` — intl-messageformat throws when it renders.',
     ]);
 });
 
