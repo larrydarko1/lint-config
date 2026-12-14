@@ -140,7 +140,8 @@ Run each step, then `npm run ci:check` at the end.
   `translate`, `app.html` renders `<app-notification-center>` once outside every `@if`, `@for`,
   `@switch`, `@defer` and `<ng-template>`, `larry/catch-reports` counts `set` or `update` on a
   signal and follows `this.method()` calls, and icons live in `shared/icons/` as components whose
-  host is the `<svg>`, where `duplication` finds two that draw one picture. An Angular SPA has been linted with it; no real project uses Angular yet.
+  host is the `<svg>`, where `duplication` finds two that draw one picture. ESLint skips the CLI's
+  `.angular/` cache, where `ng serve` keeps the dependencies it bundled. An Angular SPA has been linted with it; no real project uses Angular yet.
 - Three rules for Angular: `larry/no-raw-text` (a template writes no copy, in text or in an
   attribute a person reads), `larry/no-html-binding` (no `[innerHTML]` or `[outerHTML]`, unless
   `security.vHtmlAllowed` names the template) and `larry/angular-imports` (no `@Injectable`,
