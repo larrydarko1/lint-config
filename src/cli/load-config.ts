@@ -16,7 +16,7 @@ import { isRecord } from '../gates/lib/json.ts';
 import { FAMILY_NODE_MAJOR, NEWEST_LTS, NODE_MAJORS, PREVIOUS_LTS, isNodeMajor } from '../gates/lib/node-major.ts';
 import { FAMILY_VERSIONING, VERSIONINGS, isVersioning } from '../gates/lib/versioning.ts';
 import { GATES, gatesFor, type GateName, type ProjectFacts } from '../gates/registry.ts';
-import { isRequired, unknownOptionProblems } from './options.ts';
+import { databaseOptionProblems, isRequired, unknownOptionProblems } from './options.ts';
 import { renamedOptionProblems } from './renames.ts';
 
 /** A config that loaded, reduced to what the runner needs. */
@@ -118,6 +118,7 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
             // Only a reason skips the gate: any other `skip` is an option, named wrong or renamed.
             options.set(name, value);
             problems.push(...renamedOptionProblems(name, value), ...unknownOptionProblems(name, value));
+            if (!('problem' in stored)) problems.push(...databaseOptionProblems(name, value, stored.database));
         } else if (value['skip'].trim() === '') {
             problems.push(`"${name}" is skipped without a reason. Say why this project does not run it.`);
         } else if (Object.keys(value).length > 1) {

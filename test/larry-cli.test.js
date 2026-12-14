@@ -275,6 +275,29 @@ test("a backend with no database doesn't run db-drift, and configuring it says w
     );
 });
 
+test("an option only another database's rules read stops the run, though the gate takes it", (t) => {
+    const check = (database, gate, options) => {
+        const stored = database === 'none' ? null : database;
+        const gates = { ...required('api', null, stored), [gate]: options };
+        return larry(repo(t, configFile({ family: 'api', database, gates })), 'check');
+    };
+
+    const postgres = check('postgres', 'db-drift', { manifest: 'src/db/manifest.ts' });
+    assert.equal(postgres.code, 2);
+    assert.match(postgres.err, /"db-drift"\.manifest is not read with `database: 'postgres'`/);
+    assert.match(
+        check('mongo', 'db-drift', { dbModules: [] }).err,
+        /"db-drift"\.dbModules is not read with `database: 'mongo'`/,
+    );
+    assert.match(
+        check('none', 'security-drift', { regexDirs: [] }).err,
+        /"security-drift"\.regexDirs is not read with `database: 'none'`/,
+    );
+
+    // An option the project's database takes is the gate's to judge, not this check's.
+    assert.doesNotMatch(check('mongo', 'db-drift', { manifest: 'src/db/manifest.ts' }).err, /is not read with/);
+});
+
 test('an option the gate does not take stops the run, and names what it takes', (t) => {
     const stale = { ...LIBRARY, gates: { ...LIBRARY.gates, secrets: { allowlist: [], scanDirs: ['src'] } } };
     const result = larry(repo(t, configFile(stale)), 'check');

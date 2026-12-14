@@ -358,6 +358,10 @@ Run each step, then `npm run ci:check` at the end.
   of stopping with `ENOENT`. Its paths default to a full-stack app's `api/src/…`, so in an api
   project, where they are under `src/`, it crashed; `larry init api` now skips it until the
   project names them.
+- `larry check` refuses an option that only another database's rules read, such as `db-drift`'s
+  `manifest` with `database: 'postgres'`, or `security-drift`'s `regexDirs` with
+  `database: 'none'`. It accepted any option one of the gate's databases takes, so the gate ran
+  and never read the line.
 
 ## [0.4.1] - 2026-11-28
 
