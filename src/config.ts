@@ -4,7 +4,7 @@
  * the editor offers each gate's own options, a gate the family does not run is an
  * error, and a gate with a required option cannot be left out.
  */
-import type { Database, DatabaseFamily } from './eslint/database.ts';
+import type { BACKEND_FAMILIES, DATABASES, Database, DatabaseFamily } from './eslint/database.ts';
 import type { AppFamily, Frontend, Styling } from './eslint/frontend.ts';
 import type { PresetName } from './eslint/presets.ts';
 import type { NodeMajor } from './gates/lib/node-major.ts';
@@ -37,13 +37,18 @@ type ForDatabase<TOptions, TDatabase> = TOptions extends { database: infer TStor
 type Optional<TName extends GateName, TDatabase = Database | null> =
     Partial<ConfiguredOptions<TName, TDatabase>> extends ConfiguredOptions<TName, TDatabase> ? TName : never;
 
-/** The gates with an option only the project can give, which larry.config.ts must therefore name, if only to skip them. */
-export type RequiredGate = {
-    [TName in GateName]: TName extends Optional<TName> ? never : TName;
-}[GateName];
-
-/** What larry.config.ts writes for the database: one by name, or `'none'` for a backend without one. */
+/** What larry.config.ts writes for the database: one by name, or `'none'` for a project without one. */
 export type StatedDatabase = Database | 'none';
+
+/** The databases under which `TName` has an option only the project can give. */
+export type RequiredUnder<TName extends GateName> = {
+    [TDatabase in StatedDatabase]: TName extends Optional<TName, Stored<TDatabase>> ? never : TDatabase;
+}[StatedDatabase];
+
+/** The gates with an option only the project can give, under some database, which larry.config.ts must therefore name, if only to skip them. */
+export type RequiredGate = {
+    [TName in GateName]: [RequiredUnder<TName>] extends [never] ? never : TName;
+}[GateName];
 
 /** The gates a project runs, from how it is styled and what it stores data in. */
 type Runs<TFamily extends PresetName, TStyling extends Styling, TDatabase extends StatedDatabase> = FamilyGate<
@@ -55,7 +60,7 @@ type Runs<TFamily extends PresetName, TStyling extends Styling, TDatabase extend
 export type GatesConfig<
     TFamily extends PresetName,
     TStyling extends Styling = 'scss',
-    TDatabase extends StatedDatabase = 'mongo',
+    TDatabase extends StatedDatabase = DefaultDatabase<TFamily>,
 > = {
     [TName in Runs<TFamily, TStyling, TDatabase> as TName extends Optional<TName, Stored<TDatabase>> ? never : TName]:
         ConfiguredOptions<TName, Stored<TDatabase>> | SkippedGate;
@@ -66,6 +71,18 @@ export type GatesConfig<
 
 /** The database a gate is given for what larry.config.ts states. */
 type Stored<TDatabase extends StatedDatabase> = TDatabase extends 'none' ? null : TDatabase;
+
+/** What a project of `TFamily` stores its data in when larry.config.ts names none: MongoDB for a backend. */
+type DefaultDatabase<TFamily extends PresetName> = TFamily extends (typeof BACKEND_FAMILIES)[number] ? 'mongo' : 'none';
+
+/** The databases a project of `TFamily` may name, `'none'` among them. */
+type DatabaseFor<TFamily extends PresetName> =
+    | {
+          [TDatabase in Database]: TFamily extends (typeof DATABASES)[TDatabase]['families'][number]
+              ? TDatabase
+              : never;
+      }[Database]
+    | 'none';
 
 /** What a project ships fixes how its releases are numbered and which Node it is written for, so only base names them. */
 type BaseChoices<TFamily extends PresetName> = TFamily extends 'base'
@@ -107,18 +124,18 @@ type AppChoices<TFamily extends PresetName, TStyling extends Styling> = TFamily 
 /** Only a family some database is for has one to name. */
 type DatabaseChoices<TFamily extends PresetName, TDatabase extends StatedDatabase> = TFamily extends DatabaseFamily
     ? {
-          /** What the backend stores its data in, `mongo` when left out; `'none'` for one with no database. It decides which database gates run, and ESLint's `larry()` reads it too, so write it as a string. */
-          database?: TDatabase;
+          /** What the project stores its data in: `mongo` when a backend leaves it out, none when an SPA does; `'none'` for one with no database. It decides which database gates run, and ESLint's `larry()` reads it too, so write it as a string. */
+          database?: TDatabase & DatabaseFor<TFamily>;
       }
     : {
-          /** The family has no backend. */
+          /** No database is for the family. */
           database?: never;
       };
 
 export type LarryConfig<
     TFamily extends PresetName = PresetName,
     TStyling extends Styling = 'scss',
-    TDatabase extends StatedDatabase = 'mongo',
+    TDatabase extends StatedDatabase = DefaultDatabase<TFamily>,
 > = {
     /** Which family's gates `larry check` runs: the same name as the ESLint preset. */
     family: TFamily;
@@ -138,7 +155,7 @@ export const CONFIG_FILES = ['larry.config.ts', 'larry.config.js'];
 export function defineConfig<
     TFamily extends PresetName,
     TStyling extends Styling = 'scss',
-    TDatabase extends StatedDatabase = 'mongo',
+    TDatabase extends StatedDatabase = DefaultDatabase<TFamily>,
 >(
     config: { family: TFamily; styling?: TStyling; database?: TDatabase } & LarryConfig<
         NoInfer<TFamily>,

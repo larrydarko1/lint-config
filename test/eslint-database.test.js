@@ -11,7 +11,7 @@ import path from 'node:path';
 import { ESLint, Linter } from 'eslint';
 
 import { larry } from '../src/eslint/index.ts';
-import { DATABASES } from '../src/eslint/database.ts';
+import { BACKEND_FAMILIES, DATABASES } from '../src/eslint/database.ts';
 import { apiStandards } from '../src/eslint/api/index.ts';
 import { fullstackStandards } from '../src/eslint/fullstack/index.ts';
 import { spaStandards } from '../src/eslint/spa/index.ts';
@@ -86,11 +86,18 @@ test("database: 'none' drops the Mongo rules from every backend area, and nothin
     }
 });
 
-test('database is for a family with a backend, and one larry() knows', () => {
+test('database names one the family stores its data in, and one larry() knows', () => {
     const spa = rootWith("export default { family: 'spa', database: 'mongo' };\n");
     assert.throws(
         () => larry({ preset: 'spa', rootDir: spa, standards: spaStandards() }),
-        /database is for a family with a backend: api, fullstack\. A spa project has none: remove the line\./,
+        /in spa projects, database is 'supabase' or 'none', not "mongo"\./,
+    );
+    const supabase = rootWith("export default { family: 'spa', database: 'supabase' };\n");
+    assert.doesNotThrow(() => larry({ preset: 'spa', rootDir: supabase, standards: spaStandards() }));
+    const onApi = rootWith("export default { family: 'api', database: 'supabase' };\n");
+    assert.throws(
+        () => larry({ preset: 'api', rootDir: onApi, standards: apiStandards() }),
+        /in api projects, database is 'mongo', 'postgres' or 'none', not "supabase"\./,
     );
     const api = rootWith("export default { family: 'api', database: 'mysql' };\n");
     assert.throws(
@@ -103,9 +110,10 @@ test('apiStandards({ mongo }) points at larry.config.ts, where the database is n
     assert.throws(() => apiStandards({ mongo: false }), /moved to larry\.config\.ts.*database: 'none'/);
 });
 
-test('every database stacks the shared group first and its own last, each group once', () => {
-    for (const [name, { groups }] of Object.entries(DATABASES)) {
-        assert.equal(groups[0], 'shared', `${name} starts with the shared group`);
+test("a backend's database stacks the shared group first, and every database its own last, each group once", () => {
+    for (const [name, { groups, families }] of Object.entries(DATABASES)) {
+        const backend = families.some((family) => BACKEND_FAMILIES.includes(family));
+        assert.equal(groups[0] === 'shared', backend, `${name} starts with the shared group only on a backend`);
         assert.equal(groups.at(-1), name, `${name} ends with its own group`);
         assert.equal(new Set(groups).size, groups.length, `${name} names each group once`);
     }

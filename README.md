@@ -892,7 +892,7 @@ its source roots, its services, and exceptions it has approved, each with a stat
 | `extension-manifest`       | vs-extension             | commands, views and settings agree with the source; activation, trust, package     |
 | `publish`                  | library                  | the packed tarball installs: no TS source, every entry point loads and type-checks |
 | `api-standards`            | api, fullstack           | route map, middleware order, rate limits, response schemas, the contract           |
-| `db-drift`                 | api, fullstack           | schema against its docs and types, indexes, migrations, drain order, ops scripts   |
+| `db-drift`                 | api, fullstack, spa      | schema against its docs and types, indexes, migrations, drain order, ops scripts   |
 | `docker`                   | api, fullstack           | image rules that need no Docker daemon, including no secrets in layers             |
 | `env-drift`                | api, fullstack           | the env schema and `.env.example` files agree; secrets have no default             |
 | `error-handling/fullstack` | api, fullstack           | the status policy, error codes and their translations                              |
@@ -1398,9 +1398,9 @@ token or to Tailwind's own default theme, minus what the project reset. Prettier
 
 ### Database
 
-**A backend names what it stores its data in**, here and nowhere else: ESLint's `larry()` reads it
-from this file too, so write it as a string. MongoDB is the default, so a Mongo backend leaves the
-line out, and one with no database says `'none'`:
+**A project names what it stores its data in**, here and nowhere else: ESLint's `larry()` reads it
+from this file too, so write it as a string. MongoDB is a backend's default, so a Mongo backend
+leaves the line out, and one with no database says `'none'`:
 
 ```ts
 export default defineConfig({
@@ -1410,16 +1410,18 @@ export default defineConfig({
 });
 ```
 
-The families with an Express backend take it: `api` and `fullstack`. On any other family it is a
-type error in the editor, and `larry check` refuses it, as it refuses a database other than
-`'mongo'`, `'postgres'` or `'none'`. `larry init` writes `database: 'postgres'` for a backend that
+The families with an Express backend take `'mongo'`, `'postgres'` or `'none'`: `api` and
+`fullstack`. An `spa` takes `'supabase'`, a browser app whose database is reached through
+Supabase's API, and has none when the line is left out. On any other family it is a type error in
+the editor, and `larry check` refuses it, as it refuses a database the family doesn't take. `larry init` writes `database: 'postgres'` for a backend that
 depends on `kysely` or `pg`. It decides whether `db-drift` runs: under `'none'` the gate is a type error
 under `gates`, and `larry check` refuses it with the reason. ESLint drops the Mongo rules (the ODM
 ban, typed collections, one client in `src/lib/db.ts`, indexes in the manifest, forward-only
 migrations) from the api, its services and `db/migrations/`, and no longer needs the api's
 `dbModule` to exist.
 
-Each database's rules are a stack of groups: the ones every database shares, then its own. ESLint,
+Each database's rules are a stack of groups: on a backend, the ones every backend database
+shares, then its own. ESLint,
 `db-drift` and `security-drift` run the groups of the database named here. The shared group holds the checks
 that name no database: every process drains on SIGTERM and SIGINT, a worker in dependency order, no
 migrate-down script, the ops scripts' safety, a test and a recorded checksum per migration, and the
@@ -1511,6 +1513,37 @@ only the client tools the backup and restore scripts run:
 ```js
 export default knip({ ignoreBinaries: ['pg_dump', 'pg_restore'] });
 ```
+
+#### Supabase
+
+`database: 'supabase'` is an `spa` that reads and writes its data through Supabase's API, with
+Edge Functions (Deno) for what the browser must not do itself. The browser holds the publishable
+key, so row level security is the whole of the access control, and `db-drift` holds the migrations
+to it. The CLI fixes every path, so the gate takes no options: it reads `supabase/config.jsonc`,
+`supabase/migrations/`, `supabase/tests/`, `supabase/functions/` and the generated types in
+`supabase/types/database.generated.ts`.
+
+- **Migrations** are named `<14-digit UTC time>_<snake_name>.sql`, as `supabase migration new`
+  writes them, and each starts with `SET lock_timeout`. A table in a schema the API serves
+  (`api.schemas`, `public` and `graphql_public` by default) enables row level security in the
+  migration that creates it, and no later migration disables it.
+- **Policies** name their role (`to authenticated`), call `auth.uid()`, `auth.jwt()` and
+  `auth.role()` inside a subquery (`(select auth.uid())`), so Postgres runs them once per query,
+  and never read `user_metadata`, which every user can write about themselves.
+- **Views** in a served schema are `with (security_invoker = true)`, and a materialized view stays
+  out of one: neither has row level security of its own. A `security definer` function sets
+  `search_path = ''` and its migration revokes `execute` from `public` and `anon`.
+- **Each served table** has `supabase/tests/<table>.test.sql`, a pgTAP test that sets a role
+  (`set local role authenticated;`): the tests run as `postgres`, which row level security never
+  stops. The generated types declare the table.
+- **The functions** share one `supabase/functions/deno.json` that pins every import to an exact
+  `jsr:` or `npm:` version and repeats the base checking flags, beside a committed `deno.lock`.
+  `config.jsonc` sets `verify_jwt` for each function, and each one's entry passes `withSupabase()`
+  (`@supabase/server`) an object that names its `auth` mode and a CORS origin other than `*` (or
+  `cors: 'disabled'`). A function that takes an API key sets `verify_jwt` to false: the gateway
+  refuses anything that isn't a JWT.
+- **`ci:check`** runs `supabase test db`, and with functions, `deno fmt --check`, `deno lint`,
+  `deno check` and `deno test`.
 
 ## Response schemas
 

@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 
-import { DATABASES, type Database, type DatabaseGroup } from '../eslint/database.ts';
+import { DATABASES, type BackendDatabase, type BackendGroup } from '../eslint/database.ts';
 import { repoReader } from './lib/files.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, plural, type GateFailure } from './lib/report.ts';
@@ -39,12 +39,12 @@ type GroupOptions = SharedSecurityOptions & MongoSecurityOptions & PostgresSecur
 /** One database's options, by the database, so larry.config.ts is offered its own. */
 type SecurityDriftShape<TRoot> =
     | {
-          [TDatabase in Database]: DatabaseOptions[TDatabase] &
+          [TDatabase in BackendDatabase]: DatabaseOptions[TDatabase] &
               TRoot & {
                   /** The database the project stores its data in, from larry.config.ts. */
                   database: TDatabase;
               };
-      }[Database]
+      }[BackendDatabase]
     | (SharedSecurityOptions &
           TRoot & {
               /** A backend with no database runs the shared rules alone. */
@@ -64,7 +64,7 @@ type SecurityDriftInspection = {
 };
 
 /** A record over every group, so a group cannot be added without its rules. */
-const GROUP_SECURITY: Record<DatabaseGroup, SecurityGroup<GroupOptions>> = {
+const GROUP_SECURITY: Record<BackendGroup, SecurityGroup<GroupOptions>> = {
     shared: sharedSecurity,
     mongo: mongoSecurity,
     postgres: postgresSecurity,
@@ -140,5 +140,5 @@ export function checkSecurityDrift({ root = REPO_ROOT, ...rest }: SecurityDriftO
 }
 
 /** The groups `database` stacks, `shared` first. */
-const groupsOf = (database: Database | null): SecurityGroup<GroupOptions>[] =>
+const groupsOf = (database: BackendDatabase | null): SecurityGroup<GroupOptions>[] =>
     database === null ? [sharedSecurity] : DATABASES[database].groups.map((group) => GROUP_SECURITY[group]);

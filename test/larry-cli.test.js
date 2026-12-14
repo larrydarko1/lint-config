@@ -16,6 +16,7 @@ import { pathToFileURL } from 'node:url';
 import { runGates, summarise } from '../src/cli/check.ts';
 import { loadConfig } from '../src/cli/load-config.ts';
 import { isRequired, unknownOptionProblems } from '../src/cli/options.ts';
+import { defaultDatabase } from '../src/eslint/database.ts';
 import { gatesFor } from '../src/gates/registry.ts';
 
 const LARRY = path.resolve(import.meta.dirname, '../src/cli/larry.ts');
@@ -50,10 +51,10 @@ const larry = (cwd, ...args) => {
 };
 
 /** The gates a config must name, each skipped: the least `gates` the types accept. */
-const required = (family, styling, database) =>
+const required = (family, styling, database = defaultDatabase(family)) =>
     Object.fromEntries(
         gatesFor(family, styling, database)
-            .filter(isRequired)
+            .filter((name) => isRequired(name, database))
             .map((name) => [name, { skip: `${name} is not what this test reads` }]),
     );
 
@@ -241,12 +242,16 @@ test("a Tailwind app doesn't run the SCSS gate, and configuring it says why", (t
     );
 });
 
-test('a backend stores its data in MongoDB unless it says none, and only a backend names a database', async (t) => {
+test('a backend stores its data in MongoDB unless it says none, an SPA in none unless it names Supabase', async (t) => {
     const database = async (config) => (await loadConfig(repo(t, configFile(config)))).database;
     assert.equal(await database({ family: 'api', gates: required('api') }), 'mongo');
     assert.equal(await database({ family: 'fullstack', database: 'mongo', gates: required('fullstack') }), 'mongo');
     assert.equal(await database({ family: 'api', database: 'none', gates: required('api', null, null) }), null);
     assert.equal(await database({ family: 'spa', gates: required('spa') }), null);
+    assert.equal(
+        await database({ family: 'spa', database: 'supabase', gates: required('spa', undefined, 'supabase') }),
+        'supabase',
+    );
 
     const problems = (config) => larry(repo(t, configFile(config)), 'check').err;
     assert.match(
@@ -255,10 +260,14 @@ test('a backend stores its data in MongoDB unless it says none, and only a backe
     );
     assert.match(
         problems({ family: 'spa', database: 'mongo', gates: required('spa') }),
-        /database is for a family with a backend: api, fullstack\. A spa project has none: remove the line\./,
+        /in spa projects, database is 'supabase' or 'none', not "mongo"\./,
+    );
+    assert.match(
+        problems({ family: 'api', database: 'supabase', gates: required('api') }),
+        /in api projects, database is 'mongo', 'postgres' or 'none', not "supabase"\./,
     );
     const base = { family: 'base', versioning: 'semver', nodeMajor: 26, gates: required('base', null) };
-    assert.match(problems({ ...base, database: 'none' }), /A base project has none: remove the line\./);
+    assert.match(problems({ ...base, database: 'none' }), /base projects have none: remove the line\./);
 });
 
 test("a backend with no database doesn't run db-drift, and configuring it says why", (t) => {

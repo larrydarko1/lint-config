@@ -12,6 +12,7 @@ import path from 'node:path';
 import { styleText } from 'node:util';
 
 import { isRequired } from '../src/cli/options.ts';
+import { defaultDatabase } from '../src/eslint/database.ts';
 import { gatesFor } from '../src/gates/registry.ts';
 import { SELF_NAME, SELF_VERSION, providedPackages } from '../src/toolchain.ts';
 
@@ -27,7 +28,7 @@ const required = (family) =>
     JSON.stringify(
         Object.fromEntries(
             gatesFor(family)
-                .filter(isRequired)
+                .filter((name) => isRequired(name, defaultDatabase(family)))
                 .map((name) => [name, { skip: `${name} is not what doctor reads` }]),
         ),
     );

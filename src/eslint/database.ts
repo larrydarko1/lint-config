@@ -3,9 +3,10 @@
  * `larry()` reads it from there and `larry check` gives it to the gates. A project with
  * none says `'none'`; a family no database is for leaves the line out.
  *
- * Each database is a stack of rule groups: the rules every database shares, then its own.
- * ESLint's rules (api/database-rules.ts) and db-drift's checks (gates/lib/db-drift/) are each
- * kept in a record over every group, so a group cannot be added without both.
+ * Each database is a stack of rule groups: for a backend's, the rules every backend's
+ * database shares, then its own. ESLint's rules (api/database-rules.ts) and db-drift's checks
+ * (gates/lib/db-drift/) are each kept in a record over every group, so a group cannot be
+ * added without both.
  */
 import type { PresetName } from './presets.ts';
 
@@ -18,11 +19,21 @@ export type DatabaseGroup = (typeof DATABASES)[Database]['groups'][number];
 /** A database lint-config has rules for. */
 export type Database = keyof typeof DATABASES;
 
+/** A database a backend family may name: the ones whose rules are about a Node process holding a connection. */
+export type BackendDatabase = {
+    [TDatabase in Database]: (typeof BACKEND_FAMILIES)[number] extends (typeof DATABASES)[TDatabase]['families'][number]
+        ? TDatabase
+        : never;
+}[Database];
+
+/** A rule group some backend's database stacks. */
+export type BackendGroup = (typeof DATABASES)[BackendDatabase]['groups'][number];
+
 /** A family some database is for, so one whose larry.config.ts may name it. */
 export type DatabaseFamily = (typeof DATABASES)[Database]['families'][number];
 
 type DatabaseEntry = {
-    /** Its rule groups, in the order they stack: `shared` first, its own last. */
+    /** Its rule groups, in the order they stack: `shared` first for a backend's, its own last. */
     groups: readonly string[];
     /** The families whose projects may store their data in it. */
     families: readonly PresetName[];
@@ -35,10 +46,19 @@ export const DATABASES = {
     mongo: { groups: ['shared', 'mongo'], families: BACKEND_FAMILIES },
     /** PostgreSQL through Kysely over pg, with SQL migrations run by node-pg-migrate. */
     postgres: { groups: ['shared', 'postgres'], families: BACKEND_FAMILIES },
+    /**
+     * Supabase, which is the SPA's backend: Postgres behind row-level security, with Edge
+     * Functions on Deno. Deno formats, lints and checks the functions, and the Supabase CLI
+     * writes the types and runs the database's tests.
+     */
+    supabase: { groups: ['supabase'], families: ['spa'] },
 } as const satisfies Record<string, DatabaseEntry>;
 
-/** What a family some database is for stores its data in when larry.config.ts names none. */
-const DEFAULT_DATABASE: Database = 'mongo';
+/** What a backend stores its data in when larry.config.ts names none. Any other family has none unless it says. */
+const BACKEND_DEFAULT: Database = 'mongo';
+
+/** Widened, so any family can be looked up in it. */
+const BACKENDS: readonly PresetName[] = BACKEND_FAMILIES;
 
 /** What larry.config.ts writes for a project with no database. */
 const NO_DATABASE = 'none';
@@ -58,17 +78,18 @@ export function databaseOf(family: PresetName, stated: unknown): { database: Dat
         return stated === undefined
             ? { database: null }
             : {
-                  problem: `database is for a family with a backend: ${DATABASE_FAMILIES.join(', ')}. A ${family} project has none: remove the line.`,
+                  problem: `database is for these families: ${DATABASE_FAMILIES.join(', ')}. ${family} projects have none: remove the line.`,
               };
     }
     if (stated === NO_DATABASE) return { database: null };
-    if (stated !== undefined && !isDatabase(stated)) {
-        const names = [...Object.keys(DATABASES), NO_DATABASE].map((name) => `'${name}'`);
+    if (stated === undefined) return { database: defaultDatabase(family) };
+    const names = [...databasesFor(family), NO_DATABASE].map((name) => `'${name}'`);
+    if (!isDatabase(stated) || !databasesFor(family).includes(stated)) {
         return {
-            problem: `database is ${names.slice(0, -1).join(', ')} or ${names.at(-1)}, not ${JSON.stringify(stated)}.`,
+            problem: `in ${family} projects, database is ${names.slice(0, -1).join(', ')} or ${names.at(-1)}, not ${JSON.stringify(stated)}.`,
         };
     }
-    return { database: stated ?? DEFAULT_DATABASE };
+    return { database: stated };
 }
 
 /**
@@ -86,6 +107,15 @@ export function resolveDatabase(
 
 /** The database a project of `family` stores its data in when larry.config.ts names none. */
 export const defaultDatabase = (family: PresetName): Database | null =>
-    DATABASE_FAMILIES.includes(family) ? DEFAULT_DATABASE : null;
+    BACKENDS.includes(family) ? BACKEND_DEFAULT : null;
+
+/** The databases a project of `family` may name. */
+const databasesFor = (family: PresetName): Database[] =>
+    Object.keys(DATABASES)
+        .filter(isDatabase)
+        .filter((name) => {
+            const families: readonly PresetName[] = DATABASES[name].families;
+            return families.includes(family);
+        });
 
 const isDatabase = (value: unknown): value is Database => Object.keys(DATABASES).some((name) => name === value);

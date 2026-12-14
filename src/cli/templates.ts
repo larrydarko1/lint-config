@@ -64,10 +64,11 @@ const API_NEEDS: Partial<Record<string, string>> = {
     'error-handling/fullstack': '`apiDir`, `appError`, `handler`, `entry` and `codes`',
 };
 
-/** What db-drift needs, by the database: each one's schema lives in different files. */
-const DRIFT_NEEDS: Record<Database, string> = {
+/** What db-drift needs, by the database: each one's schema lives in different files. Null where the tool fixes them all. */
+const DRIFT_NEEDS: Record<Database, string | null> = {
     mongo: '`manifest`, `manifestSpecifier`, `typesFile`, `collectionTypes`, `bootstrap`, `architecture`, `examplesDir`, `migrationsDir`, `testsDir` and `checksums`',
     postgres: '`migrationsDir`, `testsDir`, `checksums`, `architecture`, `examplesDir`, `typesFile` and `dbModules`',
+    supabase: null,
 };
 
 /** actions/checkout and actions/setup-node, pinned to a commit as `pipeline` requires. */
@@ -174,7 +175,7 @@ export function unconfiguredGates(
     return gatesFor(family, styling, database).flatMap((name) => {
         const needs =
             name === 'db-drift' && database !== null
-                ? DRIFT_NEEDS[database]
+                ? (DRIFT_NEEDS[database] ?? undefined)
                 : ((family === 'api' ? API_NEEDS[name] : undefined) ?? NEEDS[name]);
         return needs === undefined ? [] : [[name, needs] as [string, string]];
     });

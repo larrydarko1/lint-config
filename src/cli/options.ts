@@ -4,7 +4,7 @@
  * The options types are gone by the time larry.config.ts runs, so the names are listed here,
  * and the compiler holds the list to those types both ways.
  */
-import type { RequiredGate } from '../config.ts';
+import type { RequiredGate, RequiredUnder, StatedDatabase } from '../config.ts';
 import type { Database } from '../eslint/database.ts';
 import type { FactsTaken, GateName, GateOptions } from '../gates/registry.ts';
 import { MOVED_OPTIONS, RENAMED_OPTIONS, type RenamedOption } from './renames.ts';
@@ -286,11 +286,16 @@ const OPTION_NAMES = everyOption({
 });
 
 /**
- * The gates larry.config.ts must name. The types refuse a config that leaves one out, but nothing
+ * The gates larry.config.ts must name: under every database, or, for a gate whose options differ
+ * by database, under the ones listed. The types refuse a config that leaves one out, but nothing
  * typechecks larry.config.ts in CI, and the gate would then run without the options it needs.
  * A record, so the compiler holds it to the types both ways.
  */
-const REQUIRED: Readonly<Record<RequiredGate, true>> = {
+const REQUIRED: {
+    readonly [TName in RequiredGate]: [Exclude<StatedDatabase, RequiredUnder<TName>>] extends [never]
+        ? true
+        : readonly RequiredUnder<TName>[];
+} = {
     'code-style': true,
     'contrast': true,
     'duplication': true,
@@ -301,9 +306,10 @@ const REQUIRED: Readonly<Record<RequiredGate, true>> = {
     'tailwind-standards': true,
     'testing': true,
     'api-standards': true,
-    'db-drift': true,
+    // A Supabase project's layout is the CLI's, so it has nothing to name.
+    'db-drift': ['mongo', 'postgres'],
     'env-drift': true,
-    'security-drift': true,
+    'security-drift': ['mongo', 'postgres', 'none'],
     'ws-standards': true,
 };
 
@@ -326,12 +332,18 @@ const REFUSED_ON: Partial<Record<GateName, Partial<Record<DatabaseName, readonly
             'noIndexByDesign',
             'ttlFields',
         ],
+        // The CLI fixes every path, and Supabase runs no server of the project's to shut down.
+        supabase: OPTION_NAMES['db-drift'],
     },
     'security-drift': { none: ['regexDirs'] },
 });
 
-/** Whether larry.config.ts must name `gate`, with its options or a reason to skip it. */
-export const isRequired = (gate: GateName): boolean => Object.hasOwn(REQUIRED, gate);
+/** Whether larry.config.ts must name `gate`, with its options or a reason to skip it, for a project storing its data in `database`. */
+export function isRequired(gate: GateName, database: Database | null): boolean {
+    if (!isRequiredGate(gate)) return false;
+    const under: true | readonly StatedDatabase[] = REQUIRED[gate];
+    return under === true || under.includes(database ?? 'none');
+}
 
 /**
  * @param gate The gate the options are for.
@@ -400,3 +412,5 @@ function everyOption<const TLists extends OptionLists>(lists: TLists & Unlisted<
 function everyRefusal<const TLists extends RefusalLists>(lists: TLists & UnlistedRefusals<TLists>): TLists {
     return lists;
 }
+
+const isRequiredGate = (gate: GateName): gate is RequiredGate => Object.hasOwn(REQUIRED, gate);

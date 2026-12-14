@@ -1,9 +1,12 @@
 /**
  * Database drift: the cross-file layer (ESLint sees one file, contract tests one module).
  * Its checks are kept by database group, and a project runs the groups its database names
- * (eslint/database.ts): the ones every database shares (shutdown, drain order, ops-script
- * safety), then the database's own (lib/db-drift/mongo/ and lib/db-drift/postgres/, each for
- * its schema, migrations and backups). Omit the ops and backup options where they do not apply, and say so in the shim.
+ * (eslint/database.ts): a backend's start with the ones every backend database shares (shutdown,
+ * drain order, ops-script safety), then the database's own (lib/db-drift/mongo/ and
+ * lib/db-drift/postgres/, each for its schema, migrations and backups). Supabase has no server
+ * of the project's to shut down, so its group (lib/db-drift/supabase/) is its only one, and the
+ * CLI's fixed layout leaves it no options. Omit the ops and backup options where they do not
+ * apply, and say so in the shim.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,6 +16,7 @@ import type { DriftContext, DriftCounts, DriftGroup } from './lib/db-drift/group
 import { mongoDrift, type MongoDriftOptions } from './lib/db-drift/mongo/index.ts';
 import { postgresDrift, type PostgresDriftOptions } from './lib/db-drift/postgres/index.ts';
 import { sharedDrift, type SharedDriftOptions } from './lib/db-drift/shared.ts';
+import { supabaseDrift } from './lib/db-drift/supabase/index.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, type GateFailure } from './lib/report.ts';
 
@@ -25,6 +29,8 @@ export type DbDriftOptions = DbDriftShape<{
 type DatabaseOptions = {
     mongo: SharedDriftOptions & MongoDriftOptions;
     postgres: SharedDriftOptions & PostgresDriftOptions;
+    /** The CLI fixes every path, so each option another database reads is refused by name. */
+    supabase: { [TName in keyof GroupOptions]?: never };
 };
 
 /** Every group's options, which a group reads only the part of that is its own. */
@@ -57,6 +63,7 @@ const GROUP_DRIFT: Record<DatabaseGroup, DriftGroup<GroupOptions>> = {
     shared: sharedDrift,
     mongo: mongoDrift,
     postgres: postgresDrift,
+    supabase: supabaseDrift,
 };
 
 const NO_COUNTS: DriftCounts = { collections: [], indexes: 0, migrations: 0 };
