@@ -57,7 +57,7 @@ export type FullstackErrorHandlingOptions = {
     allowedStatus?: number[];
     /** Codes that legitimately answer 400 — a request that never parsed. */
     parseLevel400?: string[];
-    /** The typed failures the handler must map, in order, before 500. */
+    /** The typed failures the handler must map, in order, before 500. Defaults to AppError, ZodError, MulterError. */
     handlerBranches?: string[];
     /** Security events whose names carry no signal, so no pattern reaches them. */
     securityEventCodes?: string[];
@@ -90,20 +90,7 @@ const SECURITY_EVENT_PATTERNS = [
 
 const DEFAULT_ALLOWED_STATUS = [400, 401, 403, 404, 409, 413, 422, 429, 500];
 
-/**
- * @param [input.root] Repository root.
- * @param [input.apiDir='api/src'] The HTTP service's sources.
- * @param [input.serviceDirs=['worker/src']] Services outside the request cycle.
- * @param [input.appErrorBanDirs=[]] Further directories barred from AppError only.
- * @param input.frontend The app's framework, or null when the frontend is not in this repository.
- * @param [input.allowedStatus] The status policy table.
- * @param [input.parseLevel400=[]] Codes that legitimately answer 400.
- * @param [input.handlerBranches=['AppError','ZodError','MulterError']] The typed
- *   failures the handler must map, in order, before 500.
- * @param [input.securityEventCodes=[]] Security events no pattern reaches.
- * @param [input.notSecurityEvents=[]] Codes matching a pattern that are routine.
- * @param [input.directCodeEmitters=[]] Files allowed to emit a code without AppError.
- */
+/** Every problem found, without printing; `checkFullstackErrorHandling` prints. */
 export function inspectFullstackErrorHandling(input: FullstackErrorHandlingOptions): FullstackErrorHandlingInspection {
     const {
         root = REPO_ROOT,
