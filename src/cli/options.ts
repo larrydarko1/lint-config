@@ -383,6 +383,9 @@ export function unknownOptionProblems(
             if (name === 'styling') {
                 return `"${gate}".styling can't be set: the config's top-level \`styling\` names it for every gate.`;
             }
+            if (name === 'architecture') {
+                return `"${gate}".architecture can't be set: the config's top-level \`architecture\` names it for every gate.`;
+            }
             return `"${gate}" has no option \`${name}\`: it was removed, or is misspelt. ${takes}.`;
         });
 }

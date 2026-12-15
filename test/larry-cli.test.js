@@ -270,6 +270,30 @@ test('a backend stores its data in MongoDB unless it says none, an SPA in none u
     assert.match(problems({ ...base, database: 'none' }), /base projects have none: remove the line\./);
 });
 
+test('a backend is layered unless it says hexagonal, which only a full-stack project may', async (t) => {
+    const architecture = async (config) => (await loadConfig(repo(t, configFile(config)))).architecture;
+    assert.equal(await architecture({ family: 'api', gates: required('api') }), 'layered');
+    assert.equal(
+        await architecture({ family: 'fullstack', architecture: 'hexagonal', gates: required('fullstack') }),
+        'hexagonal',
+    );
+    assert.equal(await architecture({ family: 'spa', gates: required('spa') }), null);
+
+    const problems = (config) => larry(repo(t, configFile(config)), 'check').err;
+    assert.match(
+        problems({ family: 'api', architecture: 'hexagonal', gates: required('api') }),
+        /in api projects, architecture is 'layered', not "hexagonal"\. A hexagonal core is a package of its own/,
+    );
+    assert.match(
+        problems({ family: 'fullstack', architecture: 'onion', gates: required('fullstack') }),
+        /in fullstack projects, architecture is 'layered' or 'hexagonal', not "onion"\./,
+    );
+    assert.match(
+        problems({ family: 'spa', architecture: 'layered', gates: required('spa') }),
+        /architecture is for a family with a backend: api, fullstack\. A spa project has none: remove the line\./,
+    );
+});
+
 test("a backend with no database doesn't run db-drift, and configuring it says why", (t) => {
     assert.ok(gatesFor('api').includes('db-drift'));
     assert.ok(!gatesFor('api', null, null).includes('db-drift'));
@@ -341,6 +365,9 @@ test('each option name gets one problem: a rename keeps its own, and root, skip 
     ]);
     assert.deepEqual(unknownOptionProblems('html-standards', { indexHtml: 'index.html', frontend: 'react' }), [
         '"html-standards".frontend can\'t be set: the config\'s top-level `frontend` names the framework for every gate.',
+    ]);
+    assert.deepEqual(unknownOptionProblems('metrics', { architecture: 'hexagonal' }), [
+        '"metrics".architecture can\'t be set: the config\'s top-level `architecture` names it for every gate.',
     ]);
     assert.deepEqual(unknownOptionProblems('secrets', { allowlist: [] }), []);
 });

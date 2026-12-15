@@ -81,6 +81,10 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Added
 
+- `architecture` in `larry.config.ts`, for a backend: `'layered'`, the default, or `'hexagonal'`,
+  which only a `fullstack` project takes because its core is a workspace of its own. ESLint's
+  `larry()` reads it from there, written as a string, and `larry check` gives it to the gates that
+  read it, so a project names it once.
 - **Breaking:** the `overrides` gate, in every family. Each key of package.json's `overrides` needs an entry in
   `larry.config.ts` saying why it is there and when to look again. The gate fails an override
   whose deletion would change nothing npm installs, because the package that needed it moved on.

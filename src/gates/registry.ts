@@ -6,6 +6,7 @@
  * A gate loads on first use: each one brings its own parsers (TypeScript, YAML, jscpd),
  * and running one gate should not load the rest.
  */
+import type { Architecture } from '../eslint/architecture.ts';
 import { BACKEND_FAMILIES, defaultDatabase, type Database } from '../eslint/database.ts';
 import { APP_FAMILIES, isAppFamily, type Frontend, type Styling } from '../eslint/frontend.ts';
 import type { PresetName } from '../eslint/presets.ts';
@@ -26,6 +27,8 @@ export type ProjectFacts = {
     styling: Styling | null;
     /** The database the backend stores its data in, or null for a project with none. */
     database: Database | null;
+    /** How the backend is built, or null for a project with none. */
+    architecture: Architecture | null;
 };
 
 type FactName = keyof ProjectFacts;
@@ -100,6 +103,7 @@ const FACTS: { readonly [TFact in FactName]: TFact } = {
     frontend: 'frontend',
     styling: 'styling',
     database: 'database',
+    architecture: 'architecture',
 };
 
 const ALL = ['api', 'base', 'electron', 'fullstack', 'library', 'spa', 'tauri', 'vs-extension'] as const;

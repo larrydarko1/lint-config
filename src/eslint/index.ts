@@ -10,6 +10,7 @@ import prettier from 'eslint-config-prettier';
 import globals from 'globals';
 import ts from 'typescript-eslint';
 
+import { resolveArchitecture } from './architecture.ts';
 import { databaseTools, resolveDatabase } from './database.ts';
 import { buildStandards, standardsName, type AnyFamilyStandards } from './family.ts';
 import { angularTemplates, frameworkPlugins } from './framework-plugins.ts';
@@ -128,6 +129,7 @@ export function larry(options: LarryOptions): Linter.Config[] {
     const { frontend, vue: useVue } = resolveFrontend(preset, stated, options.vue);
     const styling = resolveStyling(preset, frontend, stated);
     const database = resolveDatabase(preset, stated);
+    const architecture = resolveArchitecture(preset, stated);
     // An Angular app's classes are in its templates as well as its code.
     const classFiles = frontend === 'angular' ? [...paths.browser, ...angularTemplates(paths.browser)] : paths.browser;
 
@@ -146,7 +148,7 @@ export function larry(options: LarryOptions): Linter.Config[] {
     const standardBlocks = buildStandards(
         standards,
         { workspaces, layout, paths },
-        { framework: frontend ?? 'vue', database },
+        { framework: frontend ?? 'vue', database, architecture },
     );
 
     // Type-aware presets only reach files a tsconfig covers — locale JSON and config files are not.

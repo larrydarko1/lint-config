@@ -230,3 +230,21 @@ test("database: 'supabase' leaves the CLI's types to the CLI, and still lints th
     });
     assert.deepEqual(await ignored("export default { family: 'spa' };\n"), { types: false, functions: false });
 });
+
+test('architecture names one the family is built as, and one larry() knows', () => {
+    const hexagonalApi = rootWith("export default { family: 'api', architecture: 'hexagonal' };\n");
+    assert.throws(
+        () => larry({ preset: 'api', rootDir: hexagonalApi, standards: apiStandards() }),
+        /in api projects, architecture is 'layered', not "hexagonal"\./,
+    );
+    const spa = rootWith("export default { family: 'spa', architecture: 'layered' };\n");
+    assert.throws(
+        () => larry({ preset: 'spa', rootDir: spa, standards: spaStandards() }),
+        /architecture is for a family with a backend/,
+    );
+    const computed = rootWith("const a = 'layered';\nexport default { family: 'api', architecture: a };\n");
+    assert.throws(
+        () => larry({ preset: 'api', rootDir: computed, standards: apiStandards() }),
+        /write `architecture` as a string in the object itself/,
+    );
+});

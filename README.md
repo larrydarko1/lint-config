@@ -1567,6 +1567,29 @@ supabase/types/database.generated.ts
 supabase/functions
 ```
 
+### Architecture
+
+**A backend names how it is built**, here and nowhere else: ESLint's `larry()` reads it from this
+file too, so write it as a string. Layered is the default, so a layered backend leaves the line
+out:
+
+```ts
+export default defineConfig({
+    family: 'fullstack',
+    architecture: 'hexagonal',
+    gates: {/* … */},
+});
+```
+
+- **`layered`**: routes, middleware and the gateway call services, services call `lib/`, and
+  nothing imports upwards. Every backend in `api` and `fullstack` can be built this way.
+- **`hexagonal`**: a core package that knows no technology, with the ports it needs, and adapters
+  around it that plug a technology into each port. The core is a workspace of its own, so only
+  `fullstack` takes it: an `api` project is one package.
+
+On any other family the line is a type error in the editor, and `larry check` and `larry()` both
+refuse it, as they refuse an architecture the family doesn't take.
+
 ## Response schemas
 
 An API response should carry only the fields the frontend uses. The reliable way to get that is

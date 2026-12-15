@@ -4,6 +4,7 @@
  * the editor offers each gate's own options, a gate the family does not run is an
  * error, and a gate with a required option cannot be left out.
  */
+import type { ARCHITECTURES, Architecture, ArchitectureFamily } from './eslint/architecture.ts';
 import type { BACKEND_FAMILIES, DATABASES, Database, DatabaseFamily } from './eslint/database.ts';
 import type { AppFamily, Frontend, Styling } from './eslint/frontend.ts';
 import type { PresetName } from './eslint/presets.ts';
@@ -132,6 +133,21 @@ type DatabaseChoices<TFamily extends PresetName, TDatabase extends StatedDatabas
           database?: never;
       };
 
+/** Only a family with a backend says how it is built, and only the full-stack one has room for a hexagonal core. */
+type ArchitectureChoices<TFamily extends PresetName> = TFamily extends ArchitectureFamily
+    ? {
+          /** How the backend is built: `layered` when left out, or `hexagonal`, a core package with ports and adapters around it. It decides which architecture rules run, and ESLint's `larry()` reads it too, so write it as a string. */
+          architecture?: {
+              [TArchitecture in Architecture]: TFamily extends (typeof ARCHITECTURES)[TArchitecture]['families'][number]
+                  ? TArchitecture
+                  : never;
+          }[Architecture];
+      }
+    : {
+          /** The family has no backend. */
+          architecture?: never;
+      };
+
 export type LarryConfig<
     TFamily extends PresetName = PresetName,
     TStyling extends Styling = 'scss',
@@ -143,7 +159,8 @@ export type LarryConfig<
     gates: GatesConfig<TFamily, TStyling, TDatabase>;
 } & BaseChoices<TFamily> &
     AppChoices<TFamily, TStyling> &
-    DatabaseChoices<TFamily, TDatabase>;
+    DatabaseChoices<TFamily, TDatabase> &
+    ArchitectureChoices<TFamily>;
 
 /** Where `larry` looks for the config, in this order, at the repository root. Node strips a `.ts` config's types itself. */
 export const CONFIG_FILES = ['larry.config.ts', 'larry.config.js'];
