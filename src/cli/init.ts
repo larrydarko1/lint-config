@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { defaultDatabase, type Database } from '../eslint/database.ts';
+import { DATABASES, defaultDatabase, type Database } from '../eslint/database.ts';
 import { isAppFamily, type Frontend, type Styling } from '../eslint/frontend.ts';
 import { FULLSTACK_WORKSPACES, type BasePaths, type PresetName } from '../eslint/presets.ts';
 import { isRecord, readJson, stringAt } from '../gates/lib/json.ts';
@@ -74,8 +74,7 @@ export async function init(root: string, options: InitOptions): Promise<InitResu
     const nodeMajor = nodeMajorOf(family, stringAt(engines, 'node'));
     const lists = dependencyLister(root, family, manifest);
     const styling: Styling | null = isAppFamily(family) ? (lists('tailwindcss') ? 'tailwind' : 'scss') : null;
-    const fallback = defaultDatabase(family);
-    const database: Database | null = fallback !== null && (lists('kysely') || lists('pg')) ? 'postgres' : fallback;
+    const database = detectDatabase(family, lists);
     const files = scaffoldFiles({
         family,
         distribution,
@@ -166,6 +165,14 @@ function dependencyLister(root: string, family: PresetName, manifest: Manifest):
                 return isRecord(deps) && Object.hasOwn(deps, name);
             }),
         );
+}
+
+/** The database the client in the manifest talks to, where the family may store data there; else the family's default. */
+function detectDatabase(family: PresetName, lists: (name: string) => boolean): Database | null {
+    const fallback = defaultDatabase(family);
+    if (fallback !== null && (lists('kysely') || lists('pg'))) return 'postgres';
+    const supabase: readonly PresetName[] = DATABASES.supabase.families;
+    return supabase.includes(family) && lists('@supabase/supabase-js') ? 'supabase' : fallback;
 }
 
 /** The framework an app depends on: Angular when it lists `@angular/core`, React when it lists `react`, Vue otherwise. */

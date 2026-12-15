@@ -53,6 +53,8 @@ const GROUP_RULES: Record<DatabaseGroup, DatabaseRules> = {
         // kysely-codegen writes interfaces, as no hand-written type is.
         generated: ['types.generated.ts'],
     },
+    // An SPA has no backend areas for these to aim at: its database rules are db-drift's.
+    supabase: NO_RULES,
 };
 
 /** The driver bans, with `import type` let through. */

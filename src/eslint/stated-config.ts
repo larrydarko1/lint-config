@@ -60,6 +60,19 @@ export function readStatedConfig(rootDir: string, preset: string): StatedConfig 
     };
 }
 
+/**
+ * The family the config names, for a tool that is not given one (knip).
+ * @param rootDir The project root, where larry.config.ts sits.
+ * @returns The family as the file states it, or undefined without a config or a literal family.
+ */
+export function readStatedFamily(rootDir: string): unknown {
+    const file = CONFIG_FILES.find((name) => fs.existsSync(path.join(rootDir, name)));
+    if (file === undefined) return undefined;
+    const source = ts.createSourceFile(file, fs.readFileSync(path.join(rootDir, file), 'utf8'), ts.ScriptTarget.Latest);
+    const config = configObject(source);
+    return config === null ? undefined : statedValue(config, 'family', file);
+}
+
 /** The object literal the file default-exports, through `defineConfig(…)`, `satisfies`, `as` and a `const` in the same file. */
 function configObject(source: ts.SourceFile): ts.ObjectLiteralExpression | null {
     const exported = source.statements.find(

@@ -109,6 +109,8 @@ const VITEST = ['api', 'electron', 'fullstack', 'spa', 'tauri', 'vs-extension'] 
 const UI = APP_FAMILIES;
 /** The families with an Express API: on its own (`api`) or as a workspace (`fullstack`). */
 const BACKEND = BACKEND_FAMILIES;
+/** The families some database is for: the backends, and an SPA on Supabase. */
+const STORES_DATA = [...BACKEND_FAMILIES, 'spa'] as const;
 
 /** Keyed by the gate's export path under `gates/`. */
 export const GATES = {
@@ -165,7 +167,7 @@ export const GATES = {
     ),
     'publish': gate(['library'], async () => (await import('./publish.ts')).checkPublish),
     'api-standards': gate(BACKEND, async () => (await import('./api-standards.ts')).checkApiStandards),
-    'db-drift': gate(BACKEND, async () => (await import('./db-drift.ts')).checkDbDrift, {
+    'db-drift': gate(STORES_DATA, async () => (await import('./db-drift.ts')).checkDbDrift, {
         facts: { database: true },
         needsDatabase: true,
     }),

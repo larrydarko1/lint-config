@@ -34,6 +34,7 @@ const TOKENS = {
     'gitlab-token': `glpat-${filler(20)}`,
     'slack-token': `xoxb-${filler(24)}`,
     'stripe-key': `sk_live_${filler(24)}`,
+    'supabase-secret-key': `sb_secret_${filler(22)}_${filler(8)}`,
     'google-api-key': `AIza${filler(35)}`,
     'npm-token': `npm_${filler(36)}`,
     'anthropic-key': `sk-ant-${filler(40)}`,
@@ -213,4 +214,14 @@ test('a waiver that matches nothing, lacks a field or names no rule fails', (t) 
     assert.match(whats(result), /waiver for github-token in src\/app.ts matches nothing/);
     assert.match(whats(result), /entry 2 \(src\/app.ts\) is missing: reason/);
     assert.match(whats(result), /entry 3 \(src\/app.ts\) names the rule "github", which does not exist/);
+});
+
+test("the local Supabase stack's secret key, the same for everyone, passes; a project's does not", (t) => {
+    const local = run(t, { '.env.test': 'SUPABASE_SECRET_KEY=sb_secret_N7UND0UgjKTVK-Uodkm0Hg_xSvEMPvz\n' });
+    assert.deepEqual(
+        local.problems.filter((p) => p.what.includes('Supabase')),
+        [],
+    );
+    const hosted = run(t, { 'src/admin.ts': `const key = '${TOKENS['supabase-secret-key']}';\n` });
+    assert.match(whats(hosted), /a Supabase secret key/);
 });

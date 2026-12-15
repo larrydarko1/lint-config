@@ -10,7 +10,7 @@ import prettier from 'eslint-config-prettier';
 import globals from 'globals';
 import ts from 'typescript-eslint';
 
-import { resolveDatabase } from './database.ts';
+import { databaseTools, resolveDatabase } from './database.ts';
 import { buildStandards, standardsName, type AnyFamilyStandards } from './family.ts';
 import { angularTemplates, frameworkPlugins } from './framework-plugins.ts';
 import { resolveFrontend, resolveStyling } from './frontend.ts';
@@ -154,7 +154,7 @@ export function larry(options: LarryOptions): Linter.Config[] {
         blocks.map((block) => ({ ...block, files: paths.typedSource }));
 
     return [
-        { ignores: paths.ignores },
+        { ignores: [...paths.ignores, ...databaseTools(database).written] },
 
         // ── Base JS and TypeScript ───────────────────────────────────────────
         js.configs.recommended,

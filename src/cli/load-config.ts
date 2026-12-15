@@ -128,7 +128,12 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
         }
     }
 
-    const missing = runs.filter((name) => isGate(name) && isRequired(name) && !Object.hasOwn(gates, name));
+    const missing = runs.filter(
+        (name) =>
+            isGate(name) &&
+            isRequired(name, 'problem' in stored ? null : stored.database) &&
+            !Object.hasOwn(gates, name),
+    );
     if (missing.length > 0) {
         problems.push(
             `${missing.map((name) => `"${name}"`).join(', ')} ${missing.length === 1 ? 'needs' : 'need'} options only this project can give: name ${missing.length === 1 ? 'it' : 'each'} in gates, with ${missing.length === 1 ? 'its' : 'their'} options or { skip: 'why this project does not run it' }.`,

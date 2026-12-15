@@ -249,5 +249,31 @@ defineConfig({
 // @ts-expect-error -- not a database larry knows.
 defineConfig({ family: 'api', database: 'sqlite', gates: API_REQUIRED });
 
-// @ts-expect-error -- an SPA has no backend to store data.
-defineConfig({ family: 'spa', database: 'none', gates: APP_REQUIRED });
+/** An SCSS app's required gates. */
+const SPA_REQUIRED = { ...APP_REQUIRED, 'scss-standards': { skip: 'invented for the type test' } };
+
+// An SPA stores its data in nothing unless it names Supabase, whose drift gate needs nothing named.
+defineConfig({ family: 'spa', database: 'none', gates: SPA_REQUIRED });
+defineConfig({ family: 'spa', database: 'supabase', gates: SPA_REQUIRED });
+defineConfig({ family: 'spa', database: 'supabase', gates: { ...SPA_REQUIRED, 'db-drift': {} } });
+defineConfig({
+    family: 'spa',
+    database: 'supabase',
+    gates: {
+        ...SPA_REQUIRED,
+        // @ts-expect-error -- the Supabase CLI fixes every path.
+        'db-drift': { migrationsDir: 'db/migrations' },
+    },
+});
+defineConfig({
+    family: 'spa',
+    gates: {
+        ...SPA_REQUIRED,
+        // @ts-expect-error -- without Supabase there is no database to drift.
+        'db-drift': {},
+    },
+});
+// @ts-expect-error -- an SPA has no backend for MongoDB.
+defineConfig({ family: 'spa', database: 'mongo', gates: SPA_REQUIRED });
+// @ts-expect-error -- Supabase is an SPA's: a backend names its own database.
+defineConfig({ family: 'api', database: 'supabase', gates: API_REQUIRED });

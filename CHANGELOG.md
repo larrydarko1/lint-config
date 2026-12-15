@@ -226,6 +226,29 @@ Run each step, then `npm run ci:check` at the end.
   skip it. A Mongo backend is checked
   exactly as before. Called directly, `checkSecurityDrift()` takes the database, as
   `checkDbDrift()` does.
+- `database: 'supabase'`, for an `spa` whose data is reached through Supabase's API, with Edge
+  Functions in Deno. The browser holds the publishable key, so `db-drift` holds the migrations to
+  row level security: on in the migration that creates each table the API serves, never turned off,
+  every policy naming its role, calling `auth.uid()` in a subquery and never reading
+  `user_metadata`, views running as their caller, no materialized view the API can read, and each
+  `security definer` function fixing its search path and revoked from `anon`. Each served table
+  has a pgTAP test that switches role and an entry in the generated types. The functions share one
+  `deno.json` that pins every import and repeats the base checking flags, beside a committed
+  `deno.lock`; the config sets `verify_jwt` for each, and each one's `withSupabase()` names who may
+  call it and an origin other than `*`. `ci:check` runs `supabase test db` and Deno's own tools.
+  The CLI fixes every path, so the gate takes no options and need not be named in
+  `larry.config.ts`. An `spa` that names no database has none, as before.
+- Under `database: 'supabase'`, ESLint leaves the generated types unlinted and `dead-code`
+  reports no export in them, and the `knip()` wrapper leaves `supabase/functions/` to Deno and
+  knows the `supabase` CLI, so knip needs no `ignore` or `ignoreBinaries` for them. The wrapper
+  reads the database from `larry.config.ts`, as ESLint does.
+- `secrets` fails on a Supabase secret key (`sb_secret_…`), which bypasses row level security.
+  The one every local stack gets from `supabase start` passes: it opens nothing but that stack.
+- `larry init` writes `database: 'supabase'` for an spa that depends on `@supabase/supabase-js`,
+  and lists the generated types and `supabase/functions` in `.prettierignore`.
+- Under `database: 'supabase'`, `db-drift` holds Auth's settings in `config.jsonc` to the
+  security baseline: access tokens live at most 15 minutes, refresh tokens rotate, and passwords
+  are at least 8 characters with all four character classes.
 
 ### Changed
 
