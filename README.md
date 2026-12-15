@@ -618,6 +618,16 @@ whole-file exception at the very top.
 - `larry/no-floating-disposable` — a `register*`, `create*` or `onDid*`/`onWill*` call on the `vscode` import
   whose Disposable is dropped. A terminal, which belongs to the person, and a name that is not the import pass.
   On an extension's source.
+- `larry/domain-entry` — another domain is imported through its `index.ts` (`@/services/media/index.js`, or the
+  folder itself), and a file never imports its own domain's index, which imports it back. It follows a relative
+  or `@/` path, a type import, an `export … from` and an `import()`. With `crossing: 'never'`, one folder never
+  imports another at all. On a layered backend's code, outside its tests: `services/` in the api, and each job
+  folder of a worker's `src/`.
+- `larry/reexport-only` — a domain's `index.ts` holds only `export … from` lines. On `services/<domain>/index.ts`.
+- `larry/connections-in-lib` — no `new Redis`, BullMQ `Queue`, `Worker`, `QueueEvents` or `FlowProducer`, or
+  `S3Client`, matched by the import it came from: named, default, a namespace (`bull.Queue`), or destructured from
+  `await import(…)`. A class of the project's own with the same name passes. On a layered backend's code outside
+  `lib/`, its entry file and its tests.
 
 **Full-stack workspaces are roles.** The full-stack rules are written against four roles, not
 folder names: `frontend` (the Vue app), `api` (the HTTP service), `services` (Node processes
@@ -1589,6 +1599,22 @@ export default defineConfig({
 
 On any other family the line is a type error in the editor, and `larry check` and `larry()` both
 refuse it, as they refuse an architecture the family doesn't take.
+
+**A layered backend's layers are gated by ESLint**, in the api and in each `services` workspace.
+`import type` crosses every layer line, since it is erased before anything runs; a module ban
+refuses it as it always did:
+
+| Folder                               | May not import (values)                                                                                                                                    |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `routes/`, `middleware/`, `gateway/` | `lib/` beyond `config`, `logger`, `metrics`, `app-error`, `send`, `rate-limiters`, `token-bucket` and `push`; `mongodb`, `ioredis`, `bullmq`, `@aws-sdk/*` |
+| `services/`                          | `routes/`, `middleware/`, `gateway/`; `express` and `socket.io`, types included                                                                            |
+| `lib/`                               | `services/`, `routes/`, `middleware/`, `gateway/`                                                                                                          |
+| `utils/`                             | `lib/`, `services/`, `routes/`, `middleware/`, `gateway/`                                                                                                  |
+
+Beside the bans, `larry/domain-entry` holds every file to a domain's `index.ts`, `larry/reexport-only`
+holds that index to re-exports, and `larry/connections-in-lib` keeps connections in `lib/` and the
+entry file. A worker's `src/` folders, other than `lib/` and `utils/`, are its jobs, held to their
+`index.ts` like a domain.
 
 ## Response schemas
 

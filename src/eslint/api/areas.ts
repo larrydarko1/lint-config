@@ -9,7 +9,13 @@
 import type { ApiLayout } from '../presets.ts';
 import { noSingleLetterDeclaration, testCodeSelectors } from '../rules/code-style.ts';
 import { configModuleSelectors } from '../rules/env.ts';
-import { importBans, layeredImports, libBannedImportPatterns, type ImportPath } from '../rules/layering.ts';
+import {
+    importBans,
+    layeredImports,
+    libBannedImportPatterns,
+    type ImportPath,
+    type RestrictedPath,
+} from '../rules/layering.ts';
 import { bannedCryptoModules } from '../rules/security.ts';
 import { tsSourceSelectors } from '../rules/typescript.ts';
 import { apiBannedImports, apiRoutesOnlySelectors, httpServiceSelectors, proxyWorkBannedImports } from './api.ts';
@@ -48,6 +54,12 @@ export const backendBannedImports = ({ db, redis }: { db: DatabaseRules; redis: 
     ...bannedCryptoModules,
     ...db.bannedImports,
     ...(redis ? apiBannedImports : proxyWorkBannedImports),
+];
+
+/** Every module a backend file is banned, the database's drivers included: lib's own blocks lift the drivers. */
+export const backendImportBans = (options: { db: DatabaseRules; redis: boolean }): RestrictedPath[] => [
+    ...backendBannedImports(options),
+    ...driverBans(options.db),
 ];
 
 export const apiAreas = (layout: ApiLayout, options: ApiAreaOptions): object[] => {

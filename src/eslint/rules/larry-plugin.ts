@@ -14,11 +14,13 @@
  * - `no-unsanitized-html` — on the code that runs in a page, outside its tests, and
  *   `no-html-binding` on an Angular app's templates, see html-sinks.ts.
  * - `no-unescaped-regexp` — on every family's code, outside its tests, see regexps.ts.
+ * - `domain-entry` / `reexport-only` / `connections-in-lib` — on a layered backend, see architecture.ts.
  */
 
 import { AST_NODE_TYPES, type TSESLint, type TSESTree } from '@typescript-eslint/utils';
 
 import { angularImportRules } from './angular-imports.ts';
+import { architectureRules } from './architecture.ts';
 import { curlyRules } from './curly-inline.ts';
 import { dialogRules } from './dialogs.ts';
 import { htmlSinkRules } from './html-sinks.ts';
@@ -314,6 +316,7 @@ export const larryPlugin = {
         ...rawTextRules,
         ...angularImportRules,
         ...regexpRules,
+        ...architectureRules,
     },
 };
 

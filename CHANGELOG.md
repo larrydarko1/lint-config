@@ -78,6 +78,18 @@ Run each step, then `npm run ci:check` at the end.
     in a project without one, `'mongo'` in a MongoDB API.
 20. A script that calls `checkSecurityDrift` itself passes the database the same way:
     `checkSecurityDrift({ database: 'mongo', … })`, or `null` for a backend without one.
+21. In an api or a layered full-stack project, run `npx eslint .` and fix what the layered rules name:
+    - a route, a middleware or the gateway that imports `lib/` beyond its request plumbing, or a
+      driver's value (`ObjectId`, `new Redis`): move the call into a service, and pass ids on as
+      strings for the service to parse;
+    - a service that imports a route, a middleware or the gateway: push to a socket through
+      `lib/push.ts`, which the gateway registers its send function with at startup;
+    - a service that imports `express` or `socket.io`: read what it needs off the request in the
+      route, and pass that in;
+    - `larry/domain-entry`: export the name from the domain's `index.ts` and import it from there,
+      or, inside the domain, import the file itself;
+    - `larry/reexport-only`: move the code into one of the domain's files and re-export it;
+    - `larry/connections-in-lib`: open the connection in a `lib/` module and hand it out from there.
 
 ### Added
 
@@ -85,6 +97,13 @@ Run each step, then `npm run ci:check` at the end.
   which only a `fullstack` project takes because its core is a workspace of its own. ESLint's
   `larry()` reads it from there, written as a string, and `larry check` gives it to the gates that
   read it, so a project names it once.
+- **Breaking:** a layered backend's layers, gated by ESLint in the api and every `services`
+  workspace. Transport takes only lib's request plumbing and no driver's value; nothing imports a
+  layer above it; a service sees no Express or Socket.IO, types included; backend `utils/`
+  imports no `lib/` or service. `import type` crosses the layer lines. Three rules come with it:
+  `larry/domain-entry` (another domain only through its `index.ts`), `larry/reexport-only` (that
+  index only re-exports) and `larry/connections-in-lib` (Redis, BullMQ and S3 clients open in `lib/`
+  or the entry file).
 - **Breaking:** the `overrides` gate, in every family. Each key of package.json's `overrides` needs an entry in
   `larry.config.ts` saying why it is there and when to look again. The gate fails an override
   whose deletion would change nothing npm installs, because the package that needed it moved on.

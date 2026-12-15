@@ -19,9 +19,10 @@ import { securityStandards } from '../rules/security.ts';
 import { testingStandards } from '../rules/testing.ts';
 import { typescriptStandards } from '../rules/typescript.ts';
 import { httpServiceSelectors } from './api.ts';
-import { apiAreas, nodeRepoAreas } from './areas.ts';
+import { apiAreas, backendImportBans, nodeRepoAreas } from './areas.ts';
 import { databaseRules } from './database-rules.ts';
 import { mongoSelectors } from './db.ts';
+import { layeredApiAreas } from './layered.ts';
 
 export { bannedCryptoModules } from '../rules/security.ts';
 export { configModuleSelectors } from '../rules/env.ts';
@@ -90,7 +91,7 @@ export function apiStandards(options: ApiStandardsOptions = {}): FamilyStandards
         ...(ws ? (['gateway'] as const) : []),
     ];
 
-    return familyStandards('api', roles, (layout, { database }) => {
+    return familyStandards('api', roles, (layout, { database, architecture }) => {
         /** The service's own code: what ships. */
         const source = [`${layout.src}/**/*.ts`];
         const db = databaseRules(database);
@@ -112,6 +113,7 @@ export function apiStandards(options: ApiStandardsOptions = {}): FamilyStandards
             ),
             ...testingStandards(['**/__tests__/**/*.{ts,tsx}', '**/*.test.{ts,tsx}', 'e2e/**/*.spec.ts']),
             ...apiAreas(layout, { db, redis, ws, namedShapes: NAMED_SHAPES }),
+            ...(architecture === 'layered' ? layeredApiAreas(layout, backendImportBans({ db, redis })) : []),
             ...nodeRepoAreas(layout, db),
             ...(consoleAllowed.length > 0 ? [{ files: consoleAllowed, rules: { 'no-console': 'off' } }] : []),
         ];

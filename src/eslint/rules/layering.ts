@@ -28,6 +28,11 @@ export const libBannedImportPatterns = [
         message:
             'lib/ owns one external concern and is consumed BY services/ — never the reverse. A type may be imported with `import type`; if lib needs a value from a service, that value belongs in lib (or packages/shared).',
     },
+    {
+        regex: '^(?:@/|(?:\\.{1,2}/)+)(?:routes|middleware|gateway)(?:/|$)',
+        message:
+            'lib/ never imports a route, a middleware or the gateway: they call lib, and an import back is how a cycle starts, where a module can be read before it has finished loading, as `undefined`. A type may be imported with `import type`; a value lib needs from transport belongs in lib (or packages/shared).',
+    },
 ];
 
 /**
