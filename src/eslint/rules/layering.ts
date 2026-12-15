@@ -37,12 +37,13 @@ export const libBannedImportPatterns = [
 
 /**
  * The import rule for `paths`: the base one, or the typescript-eslint one once a path lets
- * `import type` through, which the base rule cannot tell apart.
+ * `import type` through, which the base rule cannot tell apart. The other is switched off,
+ * so a list an earlier block gave it does not go on running beside this one.
  */
 export const importBans = (paths: RestrictedPath[]): Record<string, unknown> =>
     paths.some((entry) => entry.allowTypeImports === true)
         ? { 'no-restricted-imports': 'off', '@typescript-eslint/no-restricted-imports': ['error', { paths }] }
-        : { 'no-restricted-imports': ['error', { paths }] };
+        : { 'no-restricted-imports': ['error', { paths }], '@typescript-eslint/no-restricted-imports': 'off' };
 
 /**
  * @param paths Modules banned, type imports included unless the entry allows them.

@@ -162,6 +162,24 @@ test('the Postgres driver is imported in the db module only, and as a type anywh
     }
 });
 
+test('a db module moved out of lib/ loads the driver, with neither import rule refusing it', async () => {
+    const root = rootWith("export default { family: 'api', database: 'postgres' };\n");
+    const config = larry({
+        preset: 'api',
+        rootDir: root,
+        layout: { dbModule: 'src/db.ts' },
+        standards: apiStandards(),
+    });
+    const eslint = new ESLint({ overrideConfigFile: true, baseConfig: config, cwd: root });
+    const { rules } = await eslint.calculateConfigForFile(`${root}/src/db.ts`);
+    // Both rules, since a block that switches one on must not leave the other's older list running.
+    const banned = [rules['no-restricted-imports'], rules['@typescript-eslint/no-restricted-imports']]
+        .filter(isOn)
+        .flatMap((entry) => entry.slice(1).flatMap((options) => options.paths.map((p) => p.name)));
+    assert.ok(banned.includes('bcrypt') && banned.includes('@prisma/client'), 'keeps the rest');
+    assert.ok(!banned.includes('pg') && !banned.includes('kysely'), banned.join(', '));
+});
+
 test("a Postgres project's generated types are not linted, and a Mongo project lints the same file", async () => {
     const postgres = rootWith("export default { family: 'api', database: 'postgres' };\n");
     const eslint = new ESLint({

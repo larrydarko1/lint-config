@@ -371,6 +371,8 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Fixed
 
+- An api project whose `dbModule` sits outside `lib/` may import its driver there. ESLint refused
+  `pg` in it, because a ban list from the rest of `src/` stayed on beside the db module's own.
 - `security-drift` fails a request sanitizer that refuses `__proto__` but not `constructor` and
   `prototype`. A deep merge reaches `Object.prototype` through `{"constructor": {"prototype": …}}`
   as it does through `__proto__`, and the security standard names all three; before, the gate
