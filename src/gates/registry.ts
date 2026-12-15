@@ -172,7 +172,7 @@ export const GATES = {
     'publish': gate(['library'], async () => (await import('./publish.ts')).checkPublish),
     'api-standards': gate(BACKEND, async () => (await import('./api-standards.ts')).checkApiStandards),
     'architecture': gate(BACKEND, async () => (await import('./architecture.ts')).checkArchitecture, {
-        facts: { architecture: true },
+        facts: { architecture: true, database: true },
     }),
     'db-drift': gate(STORES_DATA, async () => (await import('./db-drift.ts')).checkDbDrift, {
         facts: { database: true },

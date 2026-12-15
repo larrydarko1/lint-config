@@ -52,7 +52,7 @@ test('a layered full-stack project laid out as the standard says passes', (t) =>
     const root = project(t, CLEAN);
     assert.deepEqual(found(root), []);
     const { counts } = inspectArchitecture({ root, architecture: 'layered' });
-    assert.deepEqual(counts, { domains: 1, jobs: 1, files: 15 });
+    assert.deepEqual(counts, { domains: 1, jobs: 1, adapters: 0, files: 15 });
 });
 
 test('a service module outside a domain folder, and a domain with no index, fail', (t) => {
@@ -116,16 +116,140 @@ test('an api project names its own folders, and a folder named but missing stops
     ]);
 });
 
-test('a hexagonal backend is not read yet, and says so instead of passing', (t) => {
-    const root = project(t, { ...CLEAN, 'api/src/services/history.ts': '' });
-    assert.deepEqual(inspectArchitecture({ root, architecture: 'hexagonal' }).problems, []);
+test('a project with no backend reads nothing, and says so instead of passing', (t) => {
+    const root = project(t, { 'package.json': '{}' });
+    assert.deepEqual(inspectArchitecture({ root, architecture: null, database: null }).problems, []);
     const lines = [];
     const log = console.log;
     console.log = (...args) => lines.push(args.join(' '));
     try {
-        checkArchitecture({ root, architecture: 'hexagonal' });
+        checkArchitecture({ root, architecture: null, database: null });
     } finally {
         console.log = log;
     }
-    assert.match(lines.join('\n'), /nothing read — the folder layout of a hexagonal backend is not checked yet/);
+    assert.match(lines.join('\n'), /nothing read — a project without a backend has no layout to check/);
+});
+
+const HEXAGONAL = {
+    'package.json': JSON.stringify({ scripts: { 'ci:check': 'larry check' } }),
+    'packages/core/package.json': JSON.stringify({
+        name: '@app/core',
+        exports: './src/index.ts',
+        dependencies: { '@app/shared': '*', 'zod': '^4.0.0' },
+    }),
+    'packages/core/src/index.ts': '',
+    'packages/core/src/domain/errors.ts': '',
+    'packages/core/src/domain/media/index.ts': '',
+    'packages/core/src/domain/media/media-video.ts': '',
+    'packages/core/src/application/ports.ts': '',
+    'packages/core/src/application/media/index.ts': '',
+    'packages/core/src/application/media/edit-video.ts': '',
+    'packages/core/src/application/media/ports.ts': '',
+    'packages/core/src/utils/slug.ts': '',
+    'packages/adapters/src/index.ts': '',
+    'packages/adapters/src/mongo/db.ts': '',
+    'packages/adapters/src/mongo/video-store.ts': '',
+    'packages/adapters/src/memory/video-store.ts': '',
+    'api/src/index.ts': '',
+    'api/src/config.ts': '',
+    'api/src/adapters/http/routes/videos.ts': '',
+    'api/src/adapters/socket/gateway.ts': '',
+    'worker/src/index.ts': '',
+    'worker/src/config.ts': '',
+    'worker/src/adapters/queue/edit-video.ts': '',
+    'packages/shared/src/index.ts': '',
+};
+
+const hexagonal = (root, options = {}) => found(root, { architecture: 'hexagonal', database: 'mongo', ...options });
+
+test('a hexagonal full-stack project laid out as the standard says passes', (t) => {
+    const root = project(t, HEXAGONAL);
+    assert.deepEqual(hexagonal(root), []);
+    const { counts } = inspectArchitecture({ root, architecture: 'hexagonal', database: 'mongo' });
+    assert.deepEqual(counts, { domains: 2, jobs: 0, adapters: 2, files: 21 });
+    // An object with only "." is the entry alone too.
+    const conditions = project(t, {
+        ...HEXAGONAL,
+        'packages/core/package.json': JSON.stringify({ exports: { '.': { import: './dist/index.js' } } }),
+    });
+    assert.deepEqual(hexagonal(conditions), []);
+});
+
+test("the core holds its two halves, and each half's domains are folders with an index", (t) => {
+    const root = project(t, {
+        ...HEXAGONAL,
+        'packages/core/src/pricing.ts': '',
+        'packages/core/src/services/index.ts': '',
+        'packages/core/src/domain/money.ts': '',
+        'packages/core/src/domain/billing/invoice.ts': '',
+        'packages/core/src/application/billing.ts': '',
+        'packages/core/src/domain/__tests__/media.test.ts': '',
+    });
+    assert.deepEqual(hexagonal(root), [
+        "packages/core/src/pricing.ts: outside the core's domain/ and application/",
+        "packages/core/src/services: outside the core's domain/ and application/",
+        'packages/core/src/domain/billing: a domain with no index.ts',
+        'packages/core/src/domain/money.ts: a module outside a domain folder',
+        'packages/core/src/application/billing.ts: a module outside a domain folder',
+    ]);
+});
+
+test("the core's package.json names no technology, and exports only its entry", (t) => {
+    const root = project(t, {
+        ...HEXAGONAL,
+        'packages/core/package.json': JSON.stringify({
+            exports: { '.': './src/index.ts', './domain/*': './src/domain/*.ts' },
+            dependencies: { 'mongodb': '^6.0.0', '@aws-sdk/client-s3': '^3.0.0', 'zod': '^4.0.0' },
+            devDependencies: { express: '^5.0.0' },
+        }),
+    });
+    assert.deepEqual(hexagonal(root), [
+        'packages/core/package.json: the core depends on `mongodb` (dependencies)',
+        'packages/core/package.json: the core depends on `@aws-sdk/client-s3` (dependencies)',
+        'packages/core/package.json: the core depends on `express` (devDependencies)',
+        'packages/core/package.json: `exports` names `./domain/*`',
+    ]);
+    // The database's drivers come from its rules: pg is technology on Postgres.
+    const postgres = project(t, {
+        ...HEXAGONAL,
+        'packages/adapters/src/postgres/db.ts': '',
+        'packages/core/package.json': JSON.stringify({ exports: './src/index.ts', dependencies: { pg: '^8.0.0' } }),
+    });
+    assert.deepEqual(hexagonal(postgres, { database: 'postgres' }), [
+        'packages/core/package.json: the core depends on `pg` (dependencies)',
+    ]);
+    const open = project(t, { ...HEXAGONAL, 'packages/core/package.json': JSON.stringify({ name: '@app/core' }) });
+    assert.deepEqual(hexagonal(open), ['packages/core/package.json: no `exports`']);
+    const { 'packages/core/package.json': _manifest, ...none } = HEXAGONAL;
+    assert.deepEqual(hexagonal(project(t, none)), ['packages/core/package.json: not found']);
+});
+
+test("one outside system per adapter folder, and the database's opens its connection in db.ts", (t) => {
+    const root = project(t, { ...HEXAGONAL, 'packages/adapters/src/mappers.ts': '' });
+    assert.deepEqual(hexagonal(root), ['packages/adapters/src/mappers.ts: a module outside an adapter folder']);
+    const { 'packages/adapters/src/mongo/db.ts': _db, ...noConnection } = HEXAGONAL;
+    assert.deepEqual(hexagonal(project(t, noConnection)), [
+        'packages/adapters/src/mongo/db.ts: not found: the database adapter opens its connection here',
+    ]);
+});
+
+test('a process holds its driving adapters, its utils/ and its entry points', (t) => {
+    const root = project(t, {
+        ...HEXAGONAL,
+        'api/src/services/media/index.ts': '',
+        'api/src/utils/regex.ts': '',
+        'worker/src/lib/db.ts': '',
+        'worker/src/backfill.ts': '',
+        'packages/core/src/domain/media/helpers.ts': '',
+    });
+    assert.deepEqual(hexagonal(root), [
+        'api/src/services: a folder that is neither adapters/ nor utils/',
+        'worker/src/lib: a folder that is neither adapters/ nor utils/',
+        'worker/src/backfill.ts: a loose file in src/ that no script runs',
+        'packages/core/src/domain/media/helpers.ts: a module named `helpers`',
+    ]);
+    // A missing core is named, not read as an empty one.
+    const { 'packages/core/src/index.ts': _entry, ...rest } = HEXAGONAL;
+    const noCore = Object.fromEntries(Object.entries(rest).filter(([rel]) => !rel.startsWith('packages/core/')));
+    assert.deepEqual(hexagonal(project(t, noCore)), ['packages/core/src: not found (moved or renamed?)']);
 });

@@ -914,7 +914,7 @@ its source roots, its services, and exceptions it has approved, each with a stat
 | `extension-manifest`       | vs-extension             | commands, views and settings agree with the source; activation, trust, package     |
 | `publish`                  | library                  | the packed tarball installs: no TS source, every entry point loads and type-checks |
 | `api-standards`            | api, fullstack           | route map, middleware order, rate limits, response schemas, the contract           |
-| `architecture`             | api, fullstack           | the backend's folder layout: domains and jobs as folders, entry points, names      |
+| `architecture`             | api, fullstack           | the backend's folder layout, entry points, names; a hexagonal core's package.json  |
 | `db-drift`                 | api, fullstack, spa      | schema against its docs and types, indexes, migrations, drain order, ops scripts   |
 | `docker`                   | api, fullstack           | image rules that need no Docker daemon, including no secrets in layers             |
 | `env-drift`                | api, fullstack           | the env schema and `.env.example` files agree; secrets have no default             |
@@ -1642,8 +1642,17 @@ exist. An `api` project names its own folder, and a backend with more services n
 'architecture': { serviceDirs: ['worker/src', 'ingestor/src'] },
 ```
 
-A folder named there that does not exist fails the gate. A hexagonal backend's layout is not read
-yet, and the gate says so instead of passing quietly.
+A folder named there that does not exist fails the gate.
+
+A hexagonal backend's layout is read too, from `packages/core/src` and `packages/adapters/src`
+(`coreDir` and `adaptersDir` move them). The core's `src/` holds `domain/`, `application/`,
+`utils/` and its `index.ts`; every domain of either half is a folder with an `index.ts`, beside
+which sit only `domain/errors.ts` and `application/ports.ts`. The core's package.json names no
+framework, store client or database driver in any dependency list, and its `exports` is its entry
+alone; an import it doesn't list is the `dead-code` gate's. Each adapter folder is one outside
+system, with only the package's entry beside them, and the database's opens its connection in
+`<database>/db.ts`. A process's `src/` holds `adapters/` and `utils/`, and its loose files are
+`index.ts`, `config.ts` or a command a script runs.
 
 **A hexagonal backend is laid out like this**, and ESLint's api rules follow it there:
 

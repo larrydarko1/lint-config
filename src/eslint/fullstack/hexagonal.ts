@@ -27,12 +27,8 @@ const domainSync: SyntaxBan = {
         "The domain is synchronous: no `async`, no `await`, no Promise. It takes the values a use case loaded and returns what to save, so every rule is tested with a plain call. Waiting on a port is the application's job.",
 };
 
-/** Technology the core never names, types included: the database's drivers are added from its rules. */
-const coreTechnology = {
-    regex: '^(?:express|socket\\.io|mongodb|ioredis|bullmq)(?:/|$)|^@aws-sdk/',
-    message:
-        "The core knows no technology, not even a type: a port that takes an `ObjectId` or returns a driver's row is that driver's port, and the in-memory adapter would have to fake it. Name the core's own types, shared's and the standard library's, and let the adapter convert.",
-};
+/** The frameworks, stores and queue the core never names, beside the database's drivers. A `/*` name is a scope. */
+const TECHNOLOGY = ['express', 'socket.io', 'mongodb', 'ioredis', 'bullmq', '@aws-sdk/*'];
 
 /** What a driving adapter never calls itself: it is handed a use case, whose adapters do. */
 const drivingStores = {
@@ -50,6 +46,12 @@ const WHY = {
     driving:
         'A driving adapter is handed the config, the logger and any client by the composition root that builds it, and reaches the core through its package entry. Importing the wiring back is how an import cycle starts, where a module can be read before it has finished loading, as `undefined`.',
 };
+
+/** Each package the core never names, types included: the ESLint ban, and the list its package.json may not hold. */
+export const coreTechnology = (db: DatabaseRules): string[] => [
+    ...TECHNOLOGY,
+    ...db.driverImports.map(({ name }) => name),
+];
 
 /** Each process's config module: the one file of it that reads `process.env`. */
 export const hexagonalConfigModules = (layout: FullstackLayout): string[] =>
@@ -78,7 +80,6 @@ export const hexagonalAreas = (
     const drivers = driverBans(db);
     const domain = `${core}/src/domain`;
     const application = `${core}/src/application`;
-    const coreBans = [...bannedImports, ...drivers.map(({ allowTypeImports: _types, ...entry }) => entry)];
 
     return [
         { files: [...coreSource, ...adapterSource], ignores: NOT_TESTS, rules: { 'no-console': 'error' } },
@@ -91,7 +92,7 @@ export const hexagonalAreas = (
         syntaxBlock(coreSource, [...common, ...tail]),
         syntaxBlock([`${domain}/**/*.ts`], [...common, domainSync, ...tail]),
         testsBlock(`${core}/src`),
-        { files: coreSource, rules: layeredImports(coreBans, [coreTechnology], []) },
+        { files: coreSource, rules: layeredImports(bannedImports, [technologyBan(coreTechnology(db))], []) },
         within(`${core}/src/**/*.ts`, `${core}/src`, [`${core}/src`], 'The core', WHY.core),
         within(`${domain}/**/*.ts`, `${core}/src`, [domain, `${core}/src/utils`], 'The domain', WHY.domain),
         within(`${core}/src/utils/**/*.ts`, `${core}/src`, [`${core}/src/utils`], 'utils/', WHY.utils),
@@ -152,3 +153,12 @@ const processImports = (dir: string, paths: RestrictedPath[]): object[] => {
         { files: [`${adapters}/**/*.ts`], ignores: NOT_TESTS, rules: layeredImports(paths, [], [drivingStores]) },
     ];
 };
+
+/** A package name's pattern: its dots escaped, and a scope's `/*` any package in it. */
+const packagePattern = (name: string): string => name.replaceAll('.', '\\.').replace(/\/\*$/, '/.+');
+
+const technologyBan = (names: string[]): { regex: string; message: string } => ({
+    regex: `^(?:${names.map(packagePattern).join('|')})(?:/|$)`,
+    message:
+        "The core knows no technology, not even a type: a port that takes an `ObjectId` or returns a driver's row is that driver's port, and the in-memory adapter would have to fake it. Name the core's own types, shared's and the standard library's, and let the adapter convert.",
+});
