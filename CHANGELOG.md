@@ -131,9 +131,10 @@ Run each step, then `npm run ci:check` at the end.
   layout: service modules in domain folders, each with an `index.ts`; worker jobs as folders with
   one; a file directly in `src/` is the entry or a command a script runs; no module named
   `helpers`, `misc` or `common`. On a hexagonal backend it reads the core's two halves, each
-  domain a folder with an `index.ts`, the core's package.json (no technology in any dependency
-  list, `exports` its entry alone), one outside system per adapter folder with the database's
-  connection in `db.ts`, and a process holding only its driving adapters and `utils/`.
+  domain a folder with an `index.ts`, `Owns:` and `Does NOT own:` atop every module of
+  `application/`, the core's package.json (no technology in any dependency list, `exports` its
+  entry alone), one outside system per adapter folder with the database's connection in `db.ts`,
+  and a process holding only its driving adapters and `utils/`.
 - **Breaking:** the `overrides` gate, in every family. Each key of package.json's `overrides` needs an entry in
   `larry.config.ts` saying why it is there and when to look again. The gate fails an override
   whose deletion would change nothing npm installs, because the package that needed it moved on.

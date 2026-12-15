@@ -130,6 +130,8 @@ test('a project with no backend reads nothing, and says so instead of passing', 
     assert.match(lines.join('\n'), /nothing read — a project without a backend has no layout to check/);
 });
 
+const OWNS = '/**\n * Edits a video.\n *\n * Owns: the edit rules.\n * Does NOT own: storage (VideoStore).\n */\n';
+
 const HEXAGONAL = {
     'package.json': JSON.stringify({ scripts: { 'ci:check': 'larry check' } }),
     'packages/core/package.json': JSON.stringify({
@@ -141,10 +143,10 @@ const HEXAGONAL = {
     'packages/core/src/domain/errors.ts': '',
     'packages/core/src/domain/media/index.ts': '',
     'packages/core/src/domain/media/media-video.ts': '',
-    'packages/core/src/application/ports.ts': '',
-    'packages/core/src/application/media/index.ts': '',
-    'packages/core/src/application/media/edit-video.ts': '',
-    'packages/core/src/application/media/ports.ts': '',
+    'packages/core/src/application/ports.ts': OWNS,
+    'packages/core/src/application/media/index.ts': OWNS,
+    'packages/core/src/application/media/edit-video.ts': OWNS,
+    'packages/core/src/application/media/ports.ts': OWNS,
     'packages/core/src/utils/slug.ts': '',
     'packages/adapters/src/index.ts': '',
     'packages/adapters/src/mongo/db.ts': '',
@@ -182,7 +184,7 @@ test("the core holds its two halves, and each half's domains are folders with an
         'packages/core/src/services/index.ts': '',
         'packages/core/src/domain/money.ts': '',
         'packages/core/src/domain/billing/invoice.ts': '',
-        'packages/core/src/application/billing.ts': '',
+        'packages/core/src/application/billing.ts': OWNS,
         'packages/core/src/domain/__tests__/media.test.ts': '',
     });
     assert.deepEqual(hexagonal(root), [
@@ -191,6 +193,20 @@ test("the core holds its two halves, and each half's domains are folders with an
         'packages/core/src/domain/billing: a domain with no index.ts',
         'packages/core/src/domain/money.ts: a module outside a domain folder',
         'packages/core/src/application/billing.ts: a module outside a domain folder',
+    ]);
+});
+
+test('every module of the application opens with Owns: and Does NOT own:', (t) => {
+    const root = project(t, {
+        ...HEXAGONAL,
+        'packages/core/src/application/media/edit-video.ts': '/** Edits a video. */\n',
+        'packages/core/src/application/media/delete-video.ts': '/**\n * Owns: deleting.\n */\n',
+        'packages/core/src/application/media/__tests__/edit-video.test.ts': '',
+        'packages/core/src/domain/media/media-video.ts': '',
+    });
+    assert.deepEqual(hexagonal(root), [
+        'packages/core/src/application/media/delete-video.ts: JSDoc header has no `Does NOT own:` line with text after it',
+        'packages/core/src/application/media/edit-video.ts: JSDoc header has no `Owns:` or `Does NOT own:` line with text after it',
     ]);
 });
 

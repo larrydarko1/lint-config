@@ -7,6 +7,7 @@
  *   4. One outside system per adapter folder: no module beside them but the package's entry, and the
  *      database's folder opens its connection in `db.ts`.
  *   5. A process's `src/` holds its driving adapters and `utils/`; its files are entry points.
+ *   6. Every module of `application/` opens with `Owns:` and `Does NOT own:`, as a layered service does.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,6 +15,8 @@ import path from 'node:path';
 import { databaseRules } from '../../eslint/api/database-rules.ts';
 import type { Database } from '../../eslint/database.ts';
 import { coreTechnology } from '../../eslint/fullstack/hexagonal.ts';
+import { HEADER_RULE } from './file-headers.ts';
+import { walkFiles } from './files.ts';
 import { isRecord, readJson, recordAt } from './json.ts';
 
 /** What the gate hands each architecture's rules: the repository, read one folder at a time. */
@@ -115,6 +118,16 @@ export function hexagonalLayout(reader: LayoutReader, dirs: HexagonalDirs): { do
                 'A process holds only what turns an outside event into a use case call (`adapters/http/`, `adapters/queue/`), its `utils/`, and its composition root. Logic belongs in the core, and a driven adapter in the adapters package, where a second process can use it.',
             );
         }
+    }
+
+    // ── 6. Use cases draw their edges ─────────────────────────────────────────
+    const modules = walkFiles(reader.root, `${coreDir}/application`, {
+        match: /\.ts$/,
+        exclude: /__tests__|\.test\.ts$/,
+    });
+    for (const rel of modules) {
+        const problem = HEADER_RULE.owns.problem(fs.readFileSync(path.join(reader.root, rel), 'utf8'));
+        if (problem !== null) fail(rel, problem, HEADER_RULE.owns.why);
     }
     return { domains, adapters };
 }

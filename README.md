@@ -1645,14 +1645,15 @@ exist. An `api` project names its own folder, and a backend with more services n
 A folder named there that does not exist fails the gate.
 
 A hexagonal backend's layout is read too, from `packages/core/src` and `packages/adapters/src`
-(`coreDir` and `adaptersDir` move them). The core's `src/` holds `domain/`, `application/`,
-`utils/` and its `index.ts`; every domain of either half is a folder with an `index.ts`, beside
-which sit only `domain/errors.ts` and `application/ports.ts`. The core's package.json names no
-framework, store client or database driver in any dependency list, and its `exports` is its entry
-alone; an import it doesn't list is the `dead-code` gate's. Each adapter folder is one outside
-system, with only the package's entry beside them, and the database's opens its connection in
-`<database>/db.ts`. A process's `src/` holds `adapters/` and `utils/`, and its loose files are
-`index.ts`, `config.ts` or a command a script runs.
+(`coreDir` and `adaptersDir` move them). The core's `src/` holds `domain/`, `application/`, `utils/`
+and its `index.ts`; every domain of either half is a folder with an `index.ts`, beside which sit
+only `domain/errors.ts` and `application/ports.ts`, and every module of `application/` opens with
+`Owns:` and `Does NOT own:`, as a layered service does. The core's package.json names no framework,
+store client or database driver in any dependency list, and its `exports` is its entry alone; an
+import it doesn't list is the `dead-code` gate's. Each adapter folder is one outside system, with
+only the package's entry beside them, and the database's opens its connection in `<database>/db.ts`.
+A process's `src/` holds `adapters/` and `utils/`, and its loose files are `index.ts`, `config.ts`
+or a command a script runs.
 
 **A hexagonal backend is laid out like this**, and ESLint's api rules follow it there:
 
