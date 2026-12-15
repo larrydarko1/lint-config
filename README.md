@@ -903,6 +903,7 @@ its source roots, its services, and exceptions it has approved, each with a stat
 | `extension-manifest`       | vs-extension             | commands, views and settings agree with the source; activation, trust, package     |
 | `publish`                  | library                  | the packed tarball installs: no TS source, every entry point loads and type-checks |
 | `api-standards`            | api, fullstack           | route map, middleware order, rate limits, response schemas, the contract           |
+| `architecture`             | api, fullstack           | the backend's folder layout: domains and jobs as folders, entry points, names      |
 | `db-drift`                 | api, fullstack, spa      | schema against its docs and types, indexes, migrations, drain order, ops scripts   |
 | `docker`                   | api, fullstack           | image rules that need no Docker daemon, including no secrets in layers             |
 | `env-drift`                | api, fullstack           | the env schema and `.env.example` files agree; secrets have no default             |
@@ -1615,6 +1616,23 @@ Beside the bans, `larry/domain-entry` holds every file to a domain's `index.ts`,
 holds that index to re-exports, and `larry/connections-in-lib` keeps connections in `lib/` and the
 entry file. A worker's `src/` folders, other than `lib/` and `utils/`, are its jobs, held to their
 `index.ts` like a domain.
+
+**The folder layout is the `architecture` gate's**, since ESLint only sees files that exist. Every
+service module sits in a domain folder with an `index.ts`, and every job folder has one; a file
+directly in a backend's `src/` is `index.ts` or a command a package.json script runs (the
+workspace's or the root's); and no module is named `helpers`, `misc` or `common`, in the backend or
+the shared package. It reads `api/src`, then `worker/src` and `packages/shared/src` where they
+exist. An `api` project names its own folder, and a backend with more services names them all:
+
+```ts
+// an api project
+'architecture': { apiDir: 'src', serviceDirs: [], sharedDirs: [] },
+// a full-stack project with two services
+'architecture': { serviceDirs: ['worker/src', 'ingestor/src'] },
+```
+
+A folder named there that does not exist fails the gate. A hexagonal backend's layout is not read
+yet, and the gate says so instead of passing quietly.
 
 ## Response schemas
 

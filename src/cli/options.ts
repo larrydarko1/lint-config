@@ -165,6 +165,7 @@ const OPTION_NAMES = everyOption({
     'error-handling/tauri': ['bridgeDir', 'tauriDir', 'webviewDir'],
     'extension-manifest': ['entry', 'src'],
     'publish': [],
+    'architecture': ['apiDir', 'serviceDirs', 'sharedDirs'],
     'api-standards': [
         'apiClient',
         'clientFactory',

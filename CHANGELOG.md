@@ -90,6 +90,17 @@ Run each step, then `npm run ci:check` at the end.
       or, inside the domain, import the file itself;
     - `larry/reexport-only`: move the code into one of the domain's files and re-export it;
     - `larry/connections-in-lib`: open the connection in a `lib/` module and hand it out from there.
+22. Run `npx larry check architecture` in an api or a layered full-stack project. An api project
+    first names its folder under `gates` in `larry.config.ts`:
+    `'architecture': { apiDir: 'src', serviceDirs: [], sharedDirs: [] }`, and a project with
+    services beyond `worker/` names them all: `'architecture': { serviceDirs: ['worker/src', 'ingestor/src'] }`.
+    Then fix what it names:
+    - a service module directly in `services/`, or a domain or job folder with no `index.ts`: move
+      the file into its domain's folder and export what others use from the `index.ts`;
+    - a loose file in `src/` that no script runs: move it into its job's or layer's folder, or add
+      the script that runs it;
+    - a module named `helpers`, `misc` or `common`: split it by what each function does, and name
+      each file after that.
 
 ### Added
 
@@ -104,6 +115,10 @@ Run each step, then `npm run ci:check` at the end.
   `larry/domain-entry` (another domain only through its `index.ts`), `larry/reexport-only` (that
   index only re-exports) and `larry/connections-in-lib` (Redis, BullMQ and S3 clients open in `lib/`
   or the entry file).
+- **Breaking:** the `architecture` gate, in `api` and `fullstack`, for a layered backend's folder
+  layout: service modules in domain folders, each with an `index.ts`; worker jobs as folders with
+  one; a file directly in `src/` is the entry or a command a script runs; no module named
+  `helpers`, `misc` or `common`.
 - **Breaking:** the `overrides` gate, in every family. Each key of package.json's `overrides` needs an entry in
   `larry.config.ts` saying why it is there and when to look again. The gate fails an override
   whose deletion would change nothing npm installs, because the package that needed it moved on.
