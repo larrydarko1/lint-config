@@ -621,9 +621,15 @@ whole-file exception at the very top.
 - `larry/domain-entry` — another domain is imported through its `index.ts` (`@/services/media/index.js`, or the
   folder itself), and a file never imports its own domain's index, which imports it back. It follows a relative
   or `@/` path, a type import, an `export … from` and an `import()`. With `crossing: 'never'`, one folder never
-  imports another at all. On a layered backend's code, outside its tests: `services/` in the api, and each job
-  folder of a worker's `src/`.
-- `larry/reexport-only` — a domain's `index.ts` holds only `export … from` lines. On `services/<domain>/index.ts`.
+  imports another at all, though a file directly in the root (a package's entry) may import them all. On a
+  backend's code, outside its tests: a layered one's `services/` in the api and each job folder of a worker's
+  `src/`; a hexagonal one's `domain/` and `application/` from anywhere in the core, and its adapter folders, with
+  `crossing: 'never'`.
+- `larry/import-within` — a relative or `@/` import resolves inside the folders the file's part may depend on, and
+  the message says why for that part. It follows the same imports as `larry/domain-entry`, type imports
+  included. On a hexagonal backend's code, outside its tests (the table under Architecture).
+- `larry/reexport-only` — a domain's `index.ts` holds only `export … from` lines. On `services/<domain>/index.ts`,
+  and a hexagonal core's `domain/<domain>/index.ts` and `application/<domain>/index.ts`.
 - `larry/connections-in-lib` — no `new Redis`, BullMQ `Queue`, `Worker`, `QueueEvents` or `FlowProducer`, or
   `S3Client`, matched by the import it came from: named, default, a namespace (`bull.Queue`), or destructured from
   `await import(…)`. A class of the project's own with the same name passes. On a layered backend's code outside
@@ -1654,6 +1660,25 @@ yet, and the gate says so instead of passing quietly.
 The database's driver loads only in its adapter's folder (`packages/adapters/src/postgres/`), and
 `larry/no-caught-message-leak` reads AppError's message as its second argument, since the core's
 error has no status.
+
+**Its parts are gated by ESLint too**, and every arrow points at the core. `larry/import-within`
+holds each part's relative and `@/` imports to its folders, so another workspace is reached through
+its package name, never a path. Nothing lets `import type` into the core: a port that names a
+driver's type is that driver's port.
+
+| Part                        | Imports by path only from                                       | May not import                                                                                               |
+| --------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `packages/core/src/`        | itself                                                          | the database's drivers, `express`, `socket.io`, `mongodb`, `ioredis`, `bullmq`, `@aws-sdk/*`, types included |
+| `packages/core/src/domain/` | itself and the core's `utils/`                                  | the same, and it never waits: no `async`, `await`, `for await` or `Promise`                                  |
+| `packages/adapters/src/`    | itself, never another adapter folder                            | the database's drivers as values, outside the database's folder                                              |
+| `<process>/src/adapters/`   | itself and the process's `utils/`, never another adapter folder | `mongodb`, `ioredis`, `@aws-sdk/*` and the database's drivers, as values                                     |
+| `<process>/src/`            | itself                                                          | the database's drivers, as values                                                                            |
+| any of their `utils/`       | itself                                                          |                                                                                                              |
+
+In the core, `larry/domain-entry` holds `domain/` and `application/` to each domain's `index.ts`,
+and `larry/reexport-only` holds those to re-exports. A file directly in the adapters' `src/`, the
+package's entry, may import every adapter folder. A driving adapter loads its own technology (`bullmq` in
+`queue/`); a client it needs comes from the composition root, so only its type crosses.
 
 ## Response schemas
 

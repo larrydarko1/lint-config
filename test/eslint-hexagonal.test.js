@@ -169,3 +169,104 @@ test("the database's driver loads in its adapter's folder, and nowhere else", as
     ]);
     assert.deepEqual(await lint(config, root, 'api/src/index.ts', opens), [`1 ${ruleOf}`]);
 });
+
+const IMPORTS = '@typescript-eslint/no-restricted-imports';
+
+test('the core names nothing outside itself, its types included', async () => {
+    const root = rootWith({
+        'larry.config.ts': "export default { family: 'fullstack', architecture: 'hexagonal', database: 'postgres' };\n",
+    });
+    const config = fullstack(root);
+    const useCase = 'packages/core/src/application/media/edit-video.ts';
+    // In an adapter a driver's type crosses, since it is erased; in the core the name is the problem.
+    const poolType = "import type { Pool } from 'pg';";
+    assert.deepEqual(await lint(config, root, useCase, poolType), [`1 ${IMPORTS}`]);
+    assert.deepEqual(await lint(config, root, 'packages/adapters/src/s3/object-store.ts', poolType), []);
+    for (const technology of ['mongodb', 'express', 'bullmq', '@aws-sdk/client-s3']) {
+        const named = `import type { Thing } from '${technology}';`;
+        assert.deepEqual(await lint(config, root, useCase, named), [`1 ${IMPORTS}`], technology);
+    }
+    assert.deepEqual(await lint(config, root, useCase, "import { ERROR_CODES } from '@app/shared';"), []);
+
+    const escapes = "import { createMemoryVideoStore } from '../../../../adapters/src/memory/index.js';";
+    assert.deepEqual(await lint(config, root, useCase, escapes), ['1 larry/import-within']);
+    const deep = "import { canEdit } from '../../domain/media/media-video.js';";
+    assert.deepEqual(await lint(config, root, useCase, deep), ['1 larry/domain-entry']);
+    const entry =
+        "import { canEdit } from '../../domain/media/index.js';\nimport type { VideoStore } from './ports.js';";
+    assert.deepEqual(await lint(config, root, useCase, entry), []);
+});
+
+test('the domain imports neither the application nor anything that waits', async () => {
+    const rule = 'packages/core/src/domain/media/media-video.ts';
+    const upward = "import type { VideoStore } from '../../application/media/index.js';";
+    assert.deepEqual(await lint(hex, hexRoot, rule, upward), ['1 larry/import-within']);
+    const pure = "import { AppError } from '../errors.js';\nimport { slug } from '../../utils/slug.js';";
+    assert.deepEqual(await lint(hex, hexRoot, rule, pure), []);
+    const waits = [
+        'export const load = async (id: string) => id;',
+        'export function later(): Promise<number> { return Promise.resolve(1); }',
+        'export const each = (rows) => { for await (const row of rows) row; };',
+    ].join('\n');
+    assert.deepEqual(await lint(hex, hexRoot, rule, waits), [
+        '1 no-restricted-syntax',
+        '2 no-restricted-syntax',
+        '2 no-restricted-syntax',
+        '3 no-restricted-syntax',
+    ]);
+    // A use case is where the waiting happens.
+    const useCase = 'packages/core/src/application/media/edit-video.ts';
+    assert.deepEqual(await lint(hex, hexRoot, useCase, 'export const load = async (id: string) => id;'), []);
+    // So is a layered project's domain folder, which is no part of this.
+    assert.deepEqual(await lint(layered, layeredRoot, rule, 'export const load = async (id: string) => id;'), []);
+
+    const index = 'packages/core/src/domain/media/index.ts';
+    assert.deepEqual(await lint(hex, hexRoot, index, 'export const LIMIT = 20;'), ['1 larry/reexport-only']);
+    const utils = 'packages/core/src/utils/slug.ts';
+    assert.deepEqual(await lint(hex, hexRoot, utils, "import { canEdit } from '../domain/media/index.js';"), [
+        '1 larry/import-within',
+    ]);
+});
+
+test('an adapter never imports another, nor a path into another workspace', async () => {
+    const driven = 'packages/adapters/src/mongo/video-store.ts';
+    assert.deepEqual(await lint(hex, hexRoot, driven, "import { s3 } from '../s3/index.js';"), [
+        '1 larry/domain-entry',
+    ]);
+    const intoCore = "import { AppError } from '../../../core/src/domain/errors.js';";
+    assert.deepEqual(await lint(hex, hexRoot, driven, intoCore), ['1 larry/import-within']);
+    const own = "import { toVideo } from './video-rows.js';\nimport { AppError } from '@app/core';";
+    assert.deepEqual(await lint(hex, hexRoot, driven, own), []);
+    const entry = "export { createMongoVideoStore } from './mongo/video-store.js';";
+    assert.deepEqual(await lint(hex, hexRoot, 'packages/adapters/src/index.ts', entry), []);
+
+    const route = 'api/src/adapters/http/routes/videos.ts';
+    assert.deepEqual(await lint(hex, hexRoot, route, "import { notify } from '../../socket/index.js';"), [
+        '1 larry/domain-entry',
+    ]);
+    // The config and the logger are handed in by the composition root, never imported back.
+    assert.deepEqual(await lint(hex, hexRoot, route, "import { config } from '../../../config.js';"), [
+        '1 larry/import-within',
+    ]);
+    assert.deepEqual(await lint(hex, hexRoot, route, "import { validate } from '../middleware/validate.js';"), []);
+    const root = 'api/src/index.ts';
+    assert.deepEqual(await lint(hex, hexRoot, root, "import { videos } from './adapters/http/routes/videos.js';"), []);
+    assert.deepEqual(
+        await lint(hex, hexRoot, root, "import { makeEditVideo } from '../../packages/core/src/index.js';"),
+        ['1 larry/import-within'],
+    );
+});
+
+test('a driving adapter loads its entry technology, never a store', async () => {
+    const middleware = 'api/src/adapters/http/middleware/rate-limit.ts';
+    assert.deepEqual(await lint(hex, hexRoot, middleware, "import { Redis } from 'ioredis';"), [`1 ${IMPORTS}`]);
+    assert.deepEqual(await lint(hex, hexRoot, middleware, "import type { Redis } from 'ioredis';"), []);
+    const route = 'api/src/adapters/http/routes/videos.ts';
+    assert.deepEqual(await lint(hex, hexRoot, route, "import { ObjectId } from 'mongodb';"), [`1 ${IMPORTS}`]);
+    assert.deepEqual(await lint(hex, hexRoot, route, "import { S3Client } from '@aws-sdk/client-s3';"), [
+        `1 ${IMPORTS}`,
+    ]);
+    const queue = 'worker/src/adapters/queue/edit-video.ts';
+    assert.deepEqual(await lint(hex, hexRoot, queue, "import { Worker } from 'bullmq';"), []);
+    assert.deepEqual(await lint(hex, hexRoot, queue, "import { Redis } from 'ioredis';"), [`1 ${IMPORTS}`]);
+});

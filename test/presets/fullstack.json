@@ -461,8 +461,11 @@
         { "files": "*", "entry": "error" }
     ],
     "larry/domain-entry": [
-        { "files": ["api/src/routes/users.ts","api/src/lib/config.ts"], "entry": ["error",{"root":"api/src/services","src":"api/src","crossing":"index","noun":"domain","except":[]}] },
-        { "files": ["worker/src/index.ts"], "entry": ["error",{"root":"worker/src","src":"worker/src","crossing":"index","noun":"job","except":["lib","utils","__tests__"]}] }
+        { "files": ["api/src/routes/users.ts","api/src/lib/config.ts"], "entry": ["error",{"roots":["api/src/services"],"src":"api/src","crossing":"index","noun":"domain","except":[]}] },
+        { "files": ["worker/src/index.ts"], "entry": [
+                "error",
+                {"roots":["worker/src"],"src":"worker/src","crossing":"index","noun":"job","except":["lib","utils","__tests__"]}
+            ] }
     ],
     "larry/no-caught-message-leak": [
         { "files": ["api/src/routes/users.ts","api/src/lib/config.ts","worker/src/index.ts"], "entry": ["error",{}] }

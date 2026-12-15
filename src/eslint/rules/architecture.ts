@@ -4,6 +4,8 @@
  *   `application/`) is used from outside a domain only through that domain's `index.ts`, and
  *   from inside never through it. With `crossing: 'never'` (a hexagonal adapters folder) one
  *   folder never imports another at all.
+ * - `import-within`: a part of a hexagonal backend imports by path only from the folders it
+ *   may depend on: the core from itself, the domain from itself and utils, a process from its own `src/`.
  * - `reexport-only`: a domain's `index.ts` is its public list, so it holds nothing but `export … from`.
  * - `connections-in-lib`: a client that opens a connection is built where shutdown and the
  *   metrics can see it, matched by the import it was constructed from, not by its name.
@@ -13,16 +15,30 @@ import path from 'node:path';
 import { AST_NODE_TYPES, TSESLint, type TSESTree } from '@typescript-eslint/utils';
 
 type DomainEntryOptions = {
-    /** The folder holding one folder per domain, from the repository root. */
-    root: string;
+    /** The folders holding one folder per domain, from the repository root: a core has two. */
+    roots: string[];
     /** The workspace's `src/`, which `@/` stands for, from the repository root. */
     src: string;
-    /** `index`: another domain only through its `index.ts`. `never`: never another folder. */
+    /**
+     * `index`: another domain only through its `index.ts`. `never`: never another folder;
+     * a file directly in a root (the package's entry) is the one that may import them all.
+     */
     crossing: 'index' | 'never';
     /** What the folders are called in messages: `domain`, `adapter`. */
     noun: string;
     /** Folders under `root` that are not domains: a worker's `lib/` and `utils/`. */
     except?: string[];
+};
+
+type WithinOptions = {
+    /** The folders the file may import from by a relative or `@/` path, from the repository root. */
+    roots: string[];
+    /** The workspace's `src/`, which `@/` stands for, from the repository root. */
+    src: string;
+    /** What the files are called in the message: `The domain`, `A driving adapter`. */
+    part: string;
+    /** Why the line is there, and what to do instead. */
+    why: string;
 };
 
 type ConnectionOptions = {
@@ -34,24 +50,27 @@ type ConnectionOptions = {
 
 type DomainMessage = 'deep' | 'ownIndex' | 'crossing';
 
+/** A domain folder, the root it sits in, and a module's path inside it. */
+type Domain = { root: string; domain: string; file: string };
+
 const { DefinitionType } = TSESLint.Scope;
 
 const domainEntry: TSESLint.RuleModule<DomainMessage, [DomainEntryOptions]> = {
     meta: {
-        defaultOptions: [{ root: 'src/services', src: 'src', crossing: 'index', noun: 'domain' }],
+        defaultOptions: [{ roots: ['src/services'], src: 'src', crossing: 'index', noun: 'domain' }],
         type: 'problem',
         docs: { description: "Reach another domain through its index.ts, and your own domain's files directly." },
         schema: [
             {
                 type: 'object',
                 properties: {
-                    root: { type: 'string' },
+                    roots: { type: 'array', items: { type: 'string' }, minItems: 1 },
                     src: { type: 'string' },
                     crossing: { type: 'string', enum: ['index', 'never'] },
                     noun: { type: 'string' },
                     except: { type: 'array', items: { type: 'string' } },
                 },
-                required: ['root', 'src', 'crossing', 'noun'],
+                required: ['roots', 'src', 'crossing', 'noun'],
                 additionalProperties: false,
             },
         ],
@@ -65,37 +84,73 @@ const domainEntry: TSESLint.RuleModule<DomainMessage, [DomainEntryOptions]> = {
     },
     create(context): TSESLint.RuleListener {
         const [options] = context.options;
-        const root = path.resolve(context.cwd, options.root);
+        const roots = options.roots.map((root) => path.resolve(context.cwd, root));
         const src = path.resolve(context.cwd, options.src);
         const except = new Set(options.except ?? []);
-        const domainIn = (module: string): { domain: string; file: string } | null => {
-            const found = domainOf(root, module);
-            return found === null || except.has(found.domain) ? null : found;
+        const domainIn = (module: string): Domain | null => {
+            for (const root of roots) {
+                const found = domainOf(root, module);
+                if (found !== null) return except.has(found.domain) ? null : found;
+            }
+            return null;
         };
         // A loose file beside the domains (`services/market.ts`) is the layout gate's to report.
         const ownPath = withoutExtension(context.filename);
-        const own = path.dirname(ownPath) === root ? null : domainIn(ownPath);
+        const own = roots.includes(path.dirname(ownPath)) ? null : domainIn(ownPath);
         const check = (source: TSESTree.Node | null): void => {
             if (source?.type !== AST_NODE_TYPES.Literal || typeof source.value !== 'string') return;
             const target = resolveSpecifier(source.value, context.filename, src);
             const imported = target === null ? null : domainIn(target);
             if (imported === null) return;
             const data = { noun: options.noun, domain: imported.domain, file: imported.file };
-            if (own?.domain === imported.domain) {
+            if (own?.root === imported.root && own.domain === imported.domain) {
                 if (imported.file === 'index') context.report({ node: source, messageId: 'ownIndex', data });
             } else if (options.crossing === 'never') {
-                context.report({ node: source, messageId: 'crossing', data });
+                if (own !== null) context.report({ node: source, messageId: 'crossing', data });
             } else if (imported.file !== 'index') {
                 const entry = `${source.value.slice(0, source.value.lastIndexOf(imported.file))}index.js`;
                 context.report({ node: source, messageId: 'deep', data: { ...data, entry } });
             }
         };
-        return {
-            ImportDeclaration: (node): void => check(node.source),
-            ImportExpression: (node): void => check(node.source),
-            ExportNamedDeclaration: (node): void => check(node.source),
-            ExportAllDeclaration: (node): void => check(node.source),
+        return sourceListeners(check);
+    },
+};
+
+const importWithin: TSESLint.RuleModule<'outside', [WithinOptions]> = {
+    meta: {
+        defaultOptions: [{ roots: ['src'], src: 'src', part: 'This file', why: '' }],
+        type: 'problem',
+        docs: { description: 'Import by path only from the folders this part of the backend may depend on.' },
+        schema: [
+            {
+                type: 'object',
+                properties: {
+                    roots: { type: 'array', items: { type: 'string' }, minItems: 1 },
+                    src: { type: 'string' },
+                    part: { type: 'string' },
+                    why: { type: 'string' },
+                },
+                required: ['roots', 'src', 'part', 'why'],
+                additionalProperties: false,
+            },
+        ],
+        messages: {
+            outside: '{{part}} imports by path only from {{allowed}}, and `{{specifier}}` is outside them. {{why}}',
+        },
+    },
+    create(context): TSESLint.RuleListener {
+        const [options] = context.options;
+        const roots = options.roots.map((root) => path.resolve(context.cwd, root));
+        const src = path.resolve(context.cwd, options.src);
+        const allowed = options.roots.map((root) => `\`${root}/\``).join(', ');
+        const check = (source: TSESTree.Node | null): void => {
+            if (source?.type !== AST_NODE_TYPES.Literal || typeof source.value !== 'string') return;
+            const target = resolveSpecifier(source.value, context.filename, src);
+            if (target === null || roots.some((root) => target === root || target.startsWith(root + path.sep))) return;
+            const data = { part: options.part, allowed, specifier: source.value, why: options.why };
+            context.report({ node: source, messageId: 'outside', data });
         };
+        return sourceListeners(check);
     },
 };
 
@@ -172,9 +227,18 @@ const connectionsInLib: TSESLint.RuleModule<'connection', [ConnectionOptions]> =
 
 export const architectureRules = {
     'domain-entry': domainEntry,
+    'import-within': importWithin,
     'reexport-only': reexportOnly,
     'connections-in-lib': connectionsInLib,
 };
+
+/** Every place a module is named: imports, `import()`, and re-exports. */
+const sourceListeners = (check: (source: TSESTree.Node | null) => void): TSESLint.RuleListener => ({
+    ImportDeclaration: (node): void => check(node.source),
+    ImportExpression: (node): void => check(node.source),
+    ExportNamedDeclaration: (node): void => check(node.source),
+    ExportAllDeclaration: (node): void => check(node.source),
+});
 
 /** The file a relative or `@/` specifier names, without its extension, or null for a package. */
 function resolveSpecifier(specifier: string, importer: string, src: string): string | null {
@@ -189,10 +253,10 @@ function resolveSpecifier(specifier: string, importer: string, src: string): str
  * Which domain folder under `root` a module is in, and its path inside it; null outside one.
  * `module` has no extension, so `services/market` is the folder itself, which resolves to its index.
  */
-function domainOf(root: string, module: string): { domain: string; file: string } | null {
+function domainOf(root: string, module: string): Domain | null {
     const [domain, ...rest] = path.relative(root, module).split(path.sep);
     if (domain === undefined || domain === '' || domain === '..' || path.isAbsolute(domain)) return null;
-    return { domain, file: rest.length === 0 ? 'index' : rest.join('/') };
+    return { root, domain, file: rest.length === 0 ? 'index' : rest.join('/') };
 }
 
 const withoutExtension = (file: string): string => file.replace(/\.(?:[cm]?[jt]s|tsx)$/, '');

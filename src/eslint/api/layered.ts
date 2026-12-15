@@ -108,6 +108,6 @@ const domainEntry = (src: string, root: string, noun: string, except: string[] =
     files: [`${src}/**/*.ts`],
     ignores: NOT_TESTS,
     rules: {
-        'larry/domain-entry': ['error', { root, src, crossing: 'index', noun, except }],
+        'larry/domain-entry': ['error', { roots: [root], src, crossing: 'index', noun, except }],
     },
 });

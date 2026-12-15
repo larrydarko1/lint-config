@@ -14,7 +14,7 @@
  * - `no-unsanitized-html` — on the code that runs in a page, outside its tests, and
  *   `no-html-binding` on an Angular app's templates, see html-sinks.ts.
  * - `no-unescaped-regexp` — on every family's code, outside its tests, see regexps.ts.
- * - `domain-entry` / `reexport-only` / `connections-in-lib` — on a layered backend, see architecture.ts.
+ * - `domain-entry` / `import-within` / `reexport-only` / `connections-in-lib` — a backend's structure, see architecture.ts.
  */
 
 import { AST_NODE_TYPES, type TSESLint, type TSESTree } from '@typescript-eslint/utils';

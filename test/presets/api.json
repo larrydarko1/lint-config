@@ -374,7 +374,7 @@
         { "files": "*", "entry": "error" }
     ],
     "larry/domain-entry": [
-        { "files": ["src/index.ts","src/routes/users.ts","src/gateway/socket.ts","src/lib/config.ts","src/lib/db.ts","src/middleware/error-handler.ts"], "entry": ["error",{"root":"src/services","src":"src","crossing":"index","noun":"domain","except":[]}] }
+        { "files": ["src/index.ts","src/routes/users.ts","src/gateway/socket.ts","src/lib/config.ts","src/lib/db.ts","src/middleware/error-handler.ts"], "entry": ["error",{"roots":["src/services"],"src":"src","crossing":"index","noun":"domain","except":[]}] }
     ],
     "larry/no-caught-message-leak": [
         { "files": ["src/index.ts","src/routes/users.ts","src/gateway/socket.ts","src/lib/config.ts","src/lib/db.ts","src/middleware/error-handler.ts"], "entry": ["error",{}] }

@@ -120,6 +120,13 @@ Run each step, then `npm run ci:check` at the end.
   rest. The api's rules follow it into `src/adapters/http/routes/`, `http/middleware/` and
   `adapters/socket/`, each process reads the environment in `src/config.ts`, the database's driver
   loads in its adapter's folder, and AppError takes its message second.
+- A hexagonal backend's parts may import only what its arrows allow, all pointing at the core.
+  The core names nothing outside itself, not even a driver's type; the domain never imports the
+  application and never waits (`async`, `await`, `Promise`); adapters never import each other; a
+  driving adapter never loads a database, cache or storage client; and no workspace reaches another
+  by a path. The new `larry/import-within` holds each part to its folders, and `larry/domain-entry`
+  now takes `roots`, so the core's `domain/` and `application/` are each reached through a domain's
+  `index.ts`.
 - **Breaking:** the `architecture` gate, in `api` and `fullstack`, for a layered backend's folder
   layout: service modules in domain folders, each with an `index.ts`; worker jobs as folders with
   one; a file directly in `src/` is the entry or a command a script runs; no module named

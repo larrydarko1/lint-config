@@ -24,7 +24,7 @@ RuleTester.itOnly = it.only;
 
 const tester = new RuleTester({ languageOptions: { parser: ts.parser, sourceType: 'module' } });
 const at = (file) => path.join(process.cwd(), file);
-const LAYERED = [{ root: 'src/services', src: 'src', crossing: 'index', noun: 'domain' }];
+const LAYERED = [{ roots: ['src/services'], src: 'src', crossing: 'index', noun: 'domain' }];
 
 tester.run('domain-entry', architectureRules['domain-entry'], {
     valid: [
@@ -82,21 +82,21 @@ tester.run('domain-entry in a worker, and between adapters', architectureRules['
             code: "import { getDb } from '@/lib/db.js'; import { sma } from '@/utils/indicators.js';",
             filename: at('worker/src/aggregate/aggregate-run.ts'),
             options: [
-                { root: 'worker/src', src: 'worker/src', crossing: 'index', noun: 'job', except: ['lib', 'utils'] },
+                { roots: ['worker/src'], src: 'worker/src', crossing: 'index', noun: 'job', except: ['lib', 'utils'] },
             ],
         },
         {
             code: "import { startAggregate } from './aggregate/index.js';",
             filename: at('worker/src/index.ts'),
             options: [
-                { root: 'worker/src', src: 'worker/src', crossing: 'index', noun: 'job', except: ['lib', 'utils'] },
+                { roots: ['worker/src'], src: 'worker/src', crossing: 'index', noun: 'job', except: ['lib', 'utils'] },
             ],
         },
         {
             code: "import { toRow } from './mongo-rows.js';",
             filename: at('packages/adapters/src/mongo/mongo-media.ts'),
             options: [
-                { root: 'packages/adapters/src', src: 'packages/adapters/src', crossing: 'never', noun: 'adapter' },
+                { roots: ['packages/adapters/src'], src: 'packages/adapters/src', crossing: 'never', noun: 'adapter' },
             ],
         },
     ],
@@ -105,7 +105,7 @@ tester.run('domain-entry in a worker, and between adapters', architectureRules['
             code: "import { bucketOf } from './aggregate/aggregate-buckets.js';",
             filename: at('worker/src/index.ts'),
             options: [
-                { root: 'worker/src', src: 'worker/src', crossing: 'index', noun: 'job', except: ['lib', 'utils'] },
+                { roots: ['worker/src'], src: 'worker/src', crossing: 'index', noun: 'job', except: ['lib', 'utils'] },
             ],
             errors: [{ messageId: 'deep' }],
         },
@@ -113,9 +113,100 @@ tester.run('domain-entry in a worker, and between adapters', architectureRules['
             code: "import { s3 } from '../s3/index.js';",
             filename: at('packages/adapters/src/mongo/mongo-media.ts'),
             options: [
-                { root: 'packages/adapters/src', src: 'packages/adapters/src', crossing: 'never', noun: 'adapter' },
+                { roots: ['packages/adapters/src'], src: 'packages/adapters/src', crossing: 'never', noun: 'adapter' },
             ],
             errors: [{ messageId: 'crossing' }],
+        },
+    ],
+});
+
+const CORE = [
+    {
+        roots: ['packages/core/src/domain', 'packages/core/src/application'],
+        src: 'packages/core/src',
+        crossing: 'index',
+        noun: 'domain',
+    },
+];
+const ADAPTERS = [
+    { roots: ['packages/adapters/src'], src: 'packages/adapters/src', crossing: 'never', noun: 'adapter' },
+];
+
+tester.run('domain-entry over two roots, and an adapters package entry', architectureRules['domain-entry'], {
+    valid: [
+        // The domain folder of the same name sits in the other root, so it is reached through its index.
+        {
+            code: "import { canEdit } from '../../domain/media/index.js';",
+            filename: at('packages/core/src/application/media/edit-video.ts'),
+            options: CORE,
+        },
+        {
+            code: "import type { VideoStore } from './ports.js';",
+            filename: at('packages/core/src/application/media/edit-video.ts'),
+            options: CORE,
+        },
+        {
+            code: "export { createMongoVideoStore } from './mongo/video-store.js';",
+            filename: at('packages/adapters/src/index.ts'),
+            options: ADAPTERS,
+        },
+        // Which way the core's halves may depend on each other is import-within's to say.
+        {
+            code: "import { makeEditVideo } from '../../application/media/index.js';",
+            filename: at('packages/core/src/domain/media/media-video.ts'),
+            options: CORE,
+        },
+    ],
+    invalid: [
+        {
+            code: "import { canEdit } from '../../domain/media/media-video.js';",
+            filename: at('packages/core/src/application/media/edit-video.ts'),
+            options: CORE,
+            errors: [{ messageId: 'deep' }],
+        },
+    ],
+});
+
+const within = (roots, src) => [{ roots, src, part: 'The domain', why: 'Why.' }];
+
+tester.run('import-within', architectureRules['import-within'], {
+    valid: [
+        {
+            code: "import { slug } from '../../utils/slug.js'; import { ERROR_CODES } from '@app/shared';",
+            filename: at('packages/core/src/domain/media/media-video.ts'),
+            options: within(['packages/core/src/domain', 'packages/core/src/utils'], 'packages/core/src'),
+        },
+        {
+            code: "import { AppError } from '../errors.js'; import { slug } from '@/utils/slug.js';",
+            filename: at('packages/core/src/domain/media/media-video.ts'),
+            options: within(['packages/core/src/domain', 'packages/core/src/utils'], 'packages/core/src'),
+        },
+        // A folder import is the folder itself.
+        {
+            code: "import { slug } from '../../utils';",
+            filename: at('packages/core/src/domain/media/media-video.ts'),
+            options: within(['packages/core/src/domain', 'packages/core/src/utils'], 'packages/core/src'),
+        },
+    ],
+    invalid: [
+        {
+            code: "import type { VideoStore } from '../../application/media/ports.js';",
+            filename: at('packages/core/src/domain/media/media-video.ts'),
+            options: within(['packages/core/src/domain', 'packages/core/src/utils'], 'packages/core/src'),
+            errors: [{ messageId: 'outside' }],
+        },
+        {
+            code: "export * from '@/application/media/index.js';",
+            filename: at('packages/core/src/domain/media/index.ts'),
+            options: within(['packages/core/src/domain', 'packages/core/src/utils'], 'packages/core/src'),
+            errors: [{ messageId: 'outside' }],
+        },
+        // A sibling whose name starts with an allowed root's is still outside it.
+        {
+            code: "const store = await import('../../domain-old/store.js');",
+            filename: at('packages/core/src/domain/media/media-video.ts'),
+            options: within(['packages/core/src/domain'], 'packages/core/src'),
+            errors: [{ messageId: 'outside' }],
         },
     ],
 });
