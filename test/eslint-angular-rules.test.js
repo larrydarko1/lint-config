@@ -58,6 +58,7 @@ code.run('angular-imports', angularImportRules['angular-imports'], {
         "import { form, Field } from '@angular/forms/signals';",
         "import { provideHttpClient } from '@angular/common/http';",
         "import { TestBed } from '@angular/core/testing';",
+        "import { IntlMessageFormat } from 'intl-messageformat';",
     ],
     invalid: [
         {
@@ -80,5 +81,10 @@ code.run('angular-imports', angularImportRules['angular-imports'], {
             errors: [{ message: /^`import` from `@angular\/common\/http\/testing`: Tests answer HTTP with MSW/ }],
         },
         { code: "import 'zone.js';", errors: [{ message: /^`import` from `zone\.js`: / }] },
+        {
+            code: "import { provideTranslocoMessageformat } from '@jsverse/transloco-messageformat';",
+            errors: [{ message: /^`import` from `@jsverse\/transloco-messageformat`: .*`new Function`/ }],
+        },
+        { code: "import MessageFormat from '@messageformat/core';", errors: [{ message: /`new Function`/ }] },
     ],
 });

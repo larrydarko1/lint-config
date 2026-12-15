@@ -171,7 +171,8 @@ function angularPlugins(browser: string[], styling: Styling | null): Linter.Conf
         { files: code, processor: inlineTemplates },
         // index.html is the page the app boots in, not a template: the html-standards gate reads it.
         // Ignored for every block, so no rule aimed at the templates parses it as JavaScript.
-        { ignores: ['**/index.html'] },
+        // `.angular/` is the CLI's cache, where `ng serve` keeps the dependencies it bundled.
+        { ignores: ['**/index.html', '**/.angular/'] },
         {
             files: angularTemplates(browser),
             languageOptions: { parser: angularTemplateParser },

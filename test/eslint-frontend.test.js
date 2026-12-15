@@ -223,6 +223,16 @@ test("an Angular app's index.html is the page it boots in, not a template ESLint
     assert.equal(await eslint.isPathIgnored(`${ANGULAR_ROOT}/src/app/app.html`), false);
 });
 
+test("an Angular app's CLI cache is not linted: `ng serve` leaves bundled dependencies there", async () => {
+    const eslint = new ESLint({
+        overrideConfigFile: true,
+        baseConfig: angularConfig('spa', spaStandards),
+        cwd: ANGULAR_ROOT,
+    });
+    const cached = '.angular/cache/22.3.1/app/dev-server/vite/deps/@angular_core.js';
+    assert.equal(await eslint.isPathIgnored(`${ANGULAR_ROOT}/${cached}`), true);
+});
+
 test("a component's inline template is linted as a template, through angular-eslint's processor", async () => {
     const root = rootWith("export default { frontend: 'angular' };\n");
     mkdirSync(path.join(root, 'src/app'), { recursive: true });

@@ -140,11 +140,14 @@ Run each step, then `npm run ci:check` at the end.
   `translate`, `app.html` renders `<app-notification-center>` once outside every `@if`, `@for`,
   `@switch`, `@defer` and `<ng-template>`, `larry/catch-reports` counts `set` or `update` on a
   signal and follows `this.method()` calls, and icons live in `shared/icons/` as components whose
-  host is the `<svg>`, where `duplication` finds two that draw one picture. An Angular SPA has been linted with it; no real project uses Angular yet.
+  host is the `<svg>`, where `duplication` finds two that draw one picture. ESLint skips the CLI's
+  `.angular/` cache, where `ng serve` keeps the dependencies it bundled. An Angular SPA has been linted with it; no real project uses Angular yet.
 - Three rules for Angular: `larry/no-raw-text` (a template writes no copy, in text or in an
   attribute a person reads), `larry/no-html-binding` (no `[innerHTML]` or `[outerHTML]`, unless
   `security.vHtmlAllowed` names the template) and `larry/angular-imports` (no `@Injectable`,
-  `NgModule`, zone.js, `@angular/forms` or `HttpTestingController`, which the standard replaced).
+  `NgModule`, zone.js, `@angular/forms` or `HttpTestingController`, which the standard replaced, nor
+  `@jsverse/transloco-messageformat` or `@messageformat/core`, whose `new Function` the CSP refuses,
+  leaving the app blank).
 - `larry/no-unsanitized-html` checks Angular's `DomSanitizer.bypassSecurityTrust*`: the value it
   is given must be markup the project wrote or a sanitizer's output, as for `innerHTML`.
 - The gates read an Angular app's angular.json, where a Vite app keeps what they need in its Vite
@@ -154,8 +157,9 @@ Run each step, then `npm run ci:check` at the end.
   component stylesheet to load the tokens and nothing else. `testing` takes `config: 'angular.json'`
   and reads the `@angular/build:unit-test` target's coverage thresholds, excludes, reporters and
   DOM.
-- The `i18n` gate reads an Angular app's Transloco setup: each ICU message parses, has an `other`
-  and only its language's plural forms; each translation keeps the first locale's `{{name}}`
+- The `i18n` gate reads an Angular app's Transloco setup: each ICU message parses with
+  intl-messageformat's parser, each `{{name}}` read as the argument `{name}`, has an `other` and
+  only its language's plural forms, and keeps no placeholder between ICU quotes; each translation keeps the first locale's `{{name}}`
   placeholders; `provideTransloco` sets `availableLangs`, `fallbackLang`,
   `missingHandler: { useFallbackTranslation: true }` and `reRenderOnLangChange: true`; and
   `ci:check` runs `transloco-keys-manager find --emit-error-on-extra-keys`. The README's
