@@ -644,11 +644,16 @@ export default larry({
 });
 ```
 
+A hexagonal backend (`architecture: 'hexagonal'` in `larry.config.ts`) has two roles more: `core`
+(the domain and the use cases) and `adapters` (one folder per outside system), at
+`packages/core` and `packages/adapters` by default. A layered backend that names either fails the
+config.
+
 `larry()` builds the preset's paths and the standards from the same `workspaces`, and holds them
 to `package.json`. A workspace with a `src/` and no role fails the config, and so does a role
 naming a folder with no `src/`. So adding a workspace without giving it a role is an error, not a
-workspace that silently gets only the shared rules. `fullstackLayout(workspaces)` returns each
-role's globs for the project's own blocks in `overrides`.
+workspace that silently gets only the shared rules. `fullstackLayout(workspaces, architecture)`
+returns each role's globs for the project's own blocks in `overrides`.
 
 **A family's folders are roles.** Every other family but base is written against roles too, in one package: the Electron main process, the
 Tauri bridge, the API's config module. Each role has a default, and a role left out defaults from
@@ -1633,6 +1638,22 @@ exist. An `api` project names its own folder, and a backend with more services n
 
 A folder named there that does not exist fails the gate. A hexagonal backend's layout is not read
 yet, and the gate says so instead of passing quietly.
+
+**A hexagonal backend is laid out like this**, and ESLint's api rules follow it there:
+
+| Path                                      | Holds                                                                             |
+| ----------------------------------------- | --------------------------------------------------------------------------------- |
+| `packages/core/src/domain/`               | types and pure rules; the errors in `domain/errors.ts`, `AppError(code, message)` |
+| `packages/core/src/application/`          | the use cases, and the ports they need                                            |
+| `packages/adapters/src/<system>/`         | one outside system each; the database's connection in `<database>/db.ts`          |
+| `<process>/src/adapters/http/routes/`     | the routes, held to the api's route rules                                         |
+| `<process>/src/adapters/http/middleware/` | the middleware, and `error-handler.ts`                                            |
+| `<process>/src/adapters/socket/`          | the websocket gateway                                                             |
+| `<process>/src/index.ts`, `src/config.ts` | the composition root, and the one module that reads `process.env`                 |
+
+The database's driver loads only in its adapter's folder (`packages/adapters/src/postgres/`), and
+`larry/no-caught-message-leak` reads AppError's message as its second argument, since the core's
+error has no status.
 
 ## Response schemas
 

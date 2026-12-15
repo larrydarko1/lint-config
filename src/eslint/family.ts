@@ -86,7 +86,7 @@ export const buildStandards = (
         case 'base':
             return standards(paths, facts);
         case 'fullstack':
-            return standards(fullstackLayout(workspaces), facts);
+            return standards(fullstackLayout(workspaces, facts.architecture), facts);
         case 'api':
             return standards(resolveLayout('api', layout), facts);
         case 'electron':

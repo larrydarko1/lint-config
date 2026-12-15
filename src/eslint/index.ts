@@ -15,6 +15,7 @@ import { databaseTools, resolveDatabase } from './database.ts';
 import { buildStandards, standardsName, type AnyFamilyStandards } from './family.ts';
 import { angularTemplates, frameworkPlugins } from './framework-plugins.ts';
 import { resolveFrontend, resolveStyling } from './frontend.ts';
+import { HEXAGONAL_WORKSPACES } from './fullstack-layout.ts';
 import { importExtensionBlocks, type ImportExtensionsOptions } from './import-extensions.ts';
 import { assertLayoutExists, assertPathsExist, assertWorkspacesCovered } from './layout-guard.ts';
 import {
@@ -35,6 +36,7 @@ import { readStatedConfig } from './stated-config.ts';
 import { tailwindBlocks } from './tailwind.ts';
 
 export { FAMILIES, PRESETS, FULLSTACK_WORKSPACES, fullstackLayout, resolveLayout, resolvePaths } from './presets.ts';
+export { HEXAGONAL_WORKSPACES } from './fullstack-layout.ts';
 export { NAMING_CONVENTION } from './rules/naming.ts';
 
 export type LarryOptions = PresetOptions & {
@@ -123,18 +125,27 @@ export function larry(options: LarryOptions): Linter.Config[] {
         throw new Error(`${standardsName(standards.family)}() needs preset: '${standards.family}', not '${preset}'.`);
     }
 
-    // First, so an unknown preset or role is reported before the guard reads the disk for it.
-    const paths = resolvePaths(preset, pathOverrides, { ...workspaces, ...layout });
+    // First, so an unknown preset or role is reported before anything reads the disk for it.
+    resolvePaths(preset, pathOverrides, { ...workspaces, ...layout });
     const stated = readStatedConfig(rootDir, preset);
     const { frontend, vue: useVue } = resolveFrontend(preset, stated, options.vue);
     const styling = resolveStyling(preset, frontend, stated);
     const database = resolveDatabase(preset, stated);
     const architecture = resolveArchitecture(preset, stated);
+    const hexagonalRoles = Object.keys(HEXAGONAL_WORKSPACES).filter((role) => role in workspaces);
+    if (architecture !== 'hexagonal' && hexagonalRoles.length > 0) {
+        throw new Error(
+            `larry({ workspaces }) names ${hexagonalRoles.map((role) => `'${role}'`).join(' and ')}, a hexagonal backend's ${hexagonalRoles.length === 1 ? 'role' : 'roles'}, but larry.config.ts builds this one layered. Set architecture: 'hexagonal' there, or remove ${hexagonalRoles.length === 1 ? 'it' : 'them'}.`,
+        );
+    }
+    // A hexagonal backend's core and adapters are Node source too.
+    const roles = architecture === 'hexagonal' ? { ...HEXAGONAL_WORKSPACES, ...workspaces } : workspaces;
+    const paths = resolvePaths(preset, pathOverrides, { ...roles, ...layout });
     // An Angular app's classes are in its templates as well as its code.
     const classFiles = frontend === 'angular' ? [...paths.browser, ...angularTemplates(paths.browser)] : paths.browser;
 
     if (preset === 'fullstack') {
-        assertWorkspacesCovered(rootDir, fullstackLayout(workspaces).workspaces);
+        assertWorkspacesCovered(rootDir, fullstackLayout(workspaces, architecture).workspaces);
     } else if (preset === 'base') {
         assertPathsExist(rootDir, paths, BASE_REQUIRED);
     } else {

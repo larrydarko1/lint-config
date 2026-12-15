@@ -96,7 +96,7 @@ const noCaughtMessageLeak: TSESLint.RuleModule<'messageLeak', [CaughtMessageOpti
         ],
         messages: {
             messageLeak:
-                "`{{text}}` carries a caught error's message into {{sink}}. The message is for the log: it is English the client cannot translate, and it can carry internals (a hostname, a path, a query). Send a code instead — `err instanceof AppError ? err.code : 'SOMETHING_FAILED'` — and log the error, or throw `new AppError(status, code, message)` so the error handler sends the code and logs the message.",
+                "`{{text}}` carries a caught error's message into {{sink}}. The message is for the log: it is English the client cannot translate, and it can carry internals (a hostname, a path, a query). Send a code instead — `err instanceof AppError ? err.code : 'SOMETHING_FAILED'` — and log the error, or throw an `AppError` carrying the message, so the error handler sends the code and logs the message.",
         },
     },
     create(context): TSESLint.RuleListener {

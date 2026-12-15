@@ -115,6 +115,11 @@ Run each step, then `npm run ci:check` at the end.
   `larry/domain-entry` (another domain only through its `index.ts`), `larry/reexport-only` (that
   index only re-exports) and `larry/connections-in-lib` (Redis, BullMQ and S3 clients open in `lib/`
   or the entry file).
+- A hexagonal full-stack backend's two workspaces, `core` and `adapters` (`packages/core` and
+  `packages/adapters` unless `larry({ workspaces })` moves them), held to `package.json` like the
+  rest. The api's rules follow it into `src/adapters/http/routes/`, `http/middleware/` and
+  `adapters/socket/`, each process reads the environment in `src/config.ts`, the database's driver
+  loads in its adapter's folder, and AppError takes its message second.
 - **Breaking:** the `architecture` gate, in `api` and `fullstack`, for a layered backend's folder
   layout: service modules in domain folders, each with an `index.ts`; worker jobs as folders with
   one; a file directly in `src/` is the entry or a command a script runs; no module named

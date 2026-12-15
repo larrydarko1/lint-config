@@ -1,7 +1,7 @@
 export const noDirectErrorResponse = {
     selector: "CallExpression[callee.object.name='res'][callee.property.name='status'] > Literal[value>=400]",
     message:
-        'Do not respond to an error directly — throw `new AppError(status, code, message, params?, logContext?, securityEvent?)` so the central error handler owns the response + the boundary log. If this is a deliberate exception (a stream where headers may already be sent, a health probe, a self-logging operational path, or the error handler itself), add `// eslint-disable-next-line no-restricted-syntax -- <reason>`.',
+        'Do not respond to an error directly — throw an `AppError` (its code, message, params, logContext and securityEvent) so the central error handler owns the response + the boundary log. If this is a deliberate exception (a stream where headers may already be sent, a health probe, a self-logging operational path, or the error handler itself), add `// eslint-disable-next-line no-restricted-syntax -- <reason>`.',
 };
 
 export const loggerCallSelectors = [

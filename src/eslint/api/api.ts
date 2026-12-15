@@ -126,7 +126,7 @@ export const httpServiceSelectors = ({ appError, namedShapes }: ApiMessagePaths)
 
 const noThrowObject = (appError: string): SyntaxBan => ({
     selector: 'ThrowStatement > ObjectExpression',
-    message: `Throw \`new AppError(status, code, message)\` — not a bare \`{ status, message }\` object. Client-facing errors must carry a machine code (see ${appError}).`,
+    message: `Throw an \`AppError\` with its code, not a bare \`{ status, message }\` object. Client-facing errors must carry a machine code (see ${appError}).`,
 });
 
 const noLooseReturnShape = (namedShapes: string): SyntaxBan[] => {
