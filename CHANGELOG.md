@@ -120,6 +120,11 @@ Run each step, then `npm run ci:check` at the end.
   rest. The api's rules follow it into `src/adapters/http/routes/`, `http/middleware/` and
   `adapters/socket/`, each process reads the environment in `src/config.ts`, the database's driver
   loads in its adapter's folder, and AppError takes its message second.
+- `error-handling/fullstack` reads a hexagonal backend. The core's `AppError` takes its code first
+  and carries no status; the error handler maps each code to its status in one
+  `Record<ErrorCode, number>` table, which the gate holds to the status policy; throws are read in
+  the core and the driven adapters too, and a worker may throw AppError, since it runs the same use
+  cases.
 - A hexagonal backend's parts may import only what its arrows allow, all pointing at the core.
   The core names nothing outside itself, not even a driver's type; the domain never imports the
   application and never waits (`async`, `await`, `Promise`); adapters never import each other; a

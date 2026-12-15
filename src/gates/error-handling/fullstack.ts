@@ -1,14 +1,16 @@
 /**
  * Error handling across a full-stack app's boundaries.
  * –––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––––
- *   1.  Every throw obeys the status policy (400 never parsed, 422 invalid data).
+ *   1.  Every throw obeys the status policy (400 never parsed, 422 invalid data). On a hexagonal
+ *       backend the core's AppError has no status: the HTTP adapter's `Record<ErrorCode, number>`
+ *       table holds each code's, and the policy is checked there (../lib/app-error.ts).
  *   1b. A code means one status everywhere.
  *   2.  One AppError class with its documented fields.
  *   3.  One four-argument error handler, mounted last.
  *   4.  The code contract: every code translated, no orphans or unused codes, casing.
  *   5.  Credential failures carry `securityEvent: true`.
  *   6.  `params` (sent to the client) carry no request input; `message` (logged) may.
- *   7.  Non-HTTP services do not use AppError.
+ *   7.  Non-HTTP services do not use AppError, unless hexagonal: there they run the core's use cases.
  *   8.  Exactly one frontend interceptor translates codes, with a fallback, through vue-i18n or
  *       i18next (not in an api project, whose clients live elsewhere).
  *   9.  A swallowed failure states its reason (../lib/swallowed-errors.ts).
@@ -16,7 +18,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import type { Architecture } from '../../eslint/architecture.ts';
 import type { Frontend } from '../../eslint/frontend.ts';
+import {
+    APP_ERROR_ARGS,
+    appErrorClassProblems,
+    callArguments,
+    optionField,
+    readStatusTable,
+    statusProblems,
+} from '../lib/app-error.ts';
 import { interceptorProblems } from '../lib/error-interceptor.ts';
 import { repoReader, walkFiles } from '../lib/files.ts';
 import { recordAt } from '../lib/json.ts';
@@ -28,8 +39,12 @@ import { countSwallows, findSwallowedErrors } from '../lib/swallowed-errors.ts';
 export type FullstackErrorHandlingOptions = {
     /** Repository root. */
     root?: string;
+    /** How the backend is built, from larry.config.ts: it decides where AppError lives and what it carries. */
+    architecture: Architecture | null;
     /** The HTTP service's sources. Defaults to `api/src`. */
     apiDir?: string;
+    /** A hexagonal backend's core and driven adapters, which throw too. Defaults to `packages/core/src` and `packages/adapters/src`. */
+    coreDirs?: string[];
     /** Services outside the request cycle: scanned for swallows, barred from AppError. Defaults to `worker/src`. */
     serviceDirs?: string[];
     /** Further directories barred from AppError but not scanned for swallows — a shared package. */
@@ -41,9 +56,9 @@ export type FullstackErrorHandlingOptions = {
     frontend: Frontend | null;
     /** Defaults to `frontend/src`. */
     frontendDir?: string;
-    /** Defaults to `api/src/lib/app-error.ts`. */
+    /** Defaults to `api/src/lib/app-error.ts`, or the core's `domain/errors.ts` when hexagonal. */
     appError?: string;
-    /** Defaults to `api/src/middleware/error-handler.ts`. */
+    /** Defaults to `api/src/middleware/error-handler.ts`, or under `adapters/http/` when hexagonal; holds the status table there. */
     handler?: string;
     /** The shared ERROR_CODES module. Defaults to `packages/shared/src/errors.ts`. */
     codes?: string;
@@ -90,6 +105,15 @@ const SECURITY_EVENT_PATTERNS = [
 
 const DEFAULT_ALLOWED_STATUS = [400, 401, 403, 404, 409, 413, 422, 429, 500];
 
+const LAYOUT: Record<Architecture, { appError: string; handler: string; coreDirs: string[] }> = {
+    layered: { appError: 'api/src/lib/app-error.ts', handler: 'api/src/middleware/error-handler.ts', coreDirs: [] },
+    hexagonal: {
+        appError: 'packages/core/src/domain/errors.ts',
+        handler: 'api/src/adapters/http/middleware/error-handler.ts',
+        coreDirs: ['packages/core/src', 'packages/adapters/src'],
+    },
+};
+
 const NO_COUNTS = { throws: 0, codes: 0, byStatus: [], securityEventCodes: 0, queueWorkers: 0, swallows: 0 };
 
 const UNFOUND =
@@ -97,15 +121,19 @@ const UNFOUND =
 
 /** Every problem found, without printing; `checkFullstackErrorHandling` prints. */
 export function inspectFullstackErrorHandling(input: FullstackErrorHandlingOptions): FullstackErrorHandlingInspection {
+    const architecture = input.architecture ?? 'layered';
+    const layout = LAYOUT[architecture];
+    const at = APP_ERROR_ARGS[architecture];
     const {
         root = REPO_ROOT,
         apiDir = 'api/src',
+        coreDirs = layout.coreDirs,
         serviceDirs = ['worker/src'],
         appErrorBanDirs = [],
         frontend,
         frontendDir = 'frontend/src',
-        appError = 'api/src/lib/app-error.ts',
-        handler = 'api/src/middleware/error-handler.ts',
+        appError = layout.appError,
+        handler = layout.handler,
         codes: codesFile = 'packages/shared/src/errors.ts',
         entry = 'api/src/index.ts',
         client = 'frontend/src/api/client.ts',
@@ -128,9 +156,10 @@ export function inspectFullstackErrorHandling(input: FullstackErrorHandlingOptio
     for (const rel of unfound) fail(rel, 'not found (moved or renamed?)', UNFOUND);
     if (unfound.length > 0) return { problems, counts: NO_COUNTS };
 
-    const apiFiles = walkFiles(root, apiDir, { match: /\.ts$/, exclude: /__tests__/ });
-    const statusTable = new Set(allowedStatus);
-    const parseLevel = new Set(parseLevel400);
+    const apiFiles = walkFiles(root, [apiDir, ...coreDirs], { match: /\.ts$/, exclude: /__tests__/ });
+    const policy = { allowed: new Set(allowedStatus), parseLevel: new Set(parseLevel400) };
+    const table = at.status === null ? readStatusTable(code(handler), policy) : null;
+    for (const { line, what, why } of table?.problems ?? []) fail(`${handler}:${line}`, what, why);
     const explicitSecurity = new Set(securityEventCodes);
     const routine = new Set(notSecurityEvents);
     const emitters = [...directCodeEmitters, handler];
@@ -158,43 +187,19 @@ export function inspectFullstackErrorHandling(input: FullstackErrorHandlingOptio
             throws.push({
                 rel,
                 line: lineOf(src, m.index),
-                status: Number(args[0]?.trim()),
-                errorCode: /^'([A-Z0-9_]+)'$/.exec(args[1]?.trim() ?? '')?.[1] ?? null,
+                errorCode: /^'([A-Z0-9_]+)'$/.exec(args[at.code]?.trim() ?? '')?.[1] ?? null,
+                status: at.status === null ? Number.NaN : Number(args[at.status]?.trim()),
                 args,
             });
         }
     }
-
     for (const t of throws) {
-        const at = `${t.rel}:${t.line}`;
-        if (!Number.isInteger(t.status)) {
-            fail(
-                at,
-                'AppError status is not a literal',
-                'Pass the status as a number literal — a computed status cannot be checked against the policy table, and this is the one place the table is enforced.',
-            );
-            continue;
-        }
-        if (!statusTable.has(t.status)) {
-            fail(
-                at,
-                `status ${t.status} is not in the policy table`,
-                `Use one of ${[...statusTable].join(', ')} — see the status code policy. 502/503 are infrastructure responses, not client-facing throws.`,
-            );
-        }
-        if (t.status === 400 && t.errorCode !== null && !parseLevel.has(t.errorCode)) {
-            fail(
-                at,
-                `400 for \`${t.errorCode}\``,
-                '400 is for a request that never parsed; a well-formed request carrying invalid data is 422. If this really is a parse-level failure, add the code to `parseLevel400` in this gate with a note.',
-            );
-        }
-        if (t.status === 422 && t.errorCode !== null && parseLevel.has(t.errorCode)) {
-            fail(
-                at,
-                `422 for parse-level \`${t.errorCode}\``,
-                'This code is listed as parse-level, which is a 400. Either throw 400 or drop it from `parseLevel400` in this gate.',
-            );
+        if (table === null) {
+            for (const { what, why } of statusProblems(t.errorCode, t.status, policy)) {
+                fail(`${t.rel}:${t.line}`, what, why);
+            }
+        } else if (t.errorCode !== null) {
+            t.status = table.statuses.get(t.errorCode) ?? Number.NaN;
         }
     }
 
@@ -225,51 +230,7 @@ export function inspectFullstackErrorHandling(input: FullstackErrorHandlingOptio
     if (!exists(appError)) {
         fail(appError, 'missing', 'One AppError class is the only way to raise a client-facing HTTP error.');
     } else {
-        const src = code(appError);
-        if (!src.includes('class AppError extends Error')) {
-            fail(
-                appError,
-                'AppError does not extend Error',
-                'A thrown plain object has no stack trace and no `instanceof` narrowing, and loggers will not serialise it.',
-            );
-        }
-        for (const field of ['status', 'code', 'params', 'logContext', 'securityEvent']) {
-            if (!new RegExp(`readonly ${RegExp.escape(field)}[?]?:`).test(src)) {
-                fail(
-                    appError,
-                    `no readonly \`${field}\` field`,
-                    'The five fields are the contract with the error handler; a missing one silently stops being logged or sent.',
-                );
-            }
-        }
-        if (!/code:\s*ErrorCode/.test(src)) {
-            fail(
-                appError,
-                '`code` is not typed as ErrorCode',
-                'Typing it as the shared union is what makes a typo a compile error and guarantees every code that compiles has a translation.',
-            );
-        }
-        const ctor = /constructor\(([\s\S]*?)\)\s*\{/.exec(src)?.[1] ?? '';
-        const names = (callArguments(`(${ctor})`, 0) ?? [])
-            .map((param) => /^\s*(\w+)/.exec(param)?.[1])
-            .filter((name) => name !== undefined);
-        const expected = ['status', 'code', 'message', 'options'];
-        if (names.join(',') !== expected.join(',')) {
-            fail(
-                appError,
-                `constructor parameters are (${names.join(', ')})`,
-                `Must be (${expected.join(', ')}). The three required values are positional; everything optional is named inside \`options\`, so no call site ever passes \`undefined\` to reach the argument it wants.`,
-            );
-        }
-        for (const field of ['params', 'logContext', 'securityEvent']) {
-            if (!new RegExp(`\\b${RegExp.escape(field)}\\?:`).test(src)) {
-                fail(
-                    appError,
-                    `\`AppErrorOptions\` has no \`${field}\` field`,
-                    'The three optional fields are the contract with the error handler; a missing one silently stops being logged or sent.',
-                );
-            }
-        }
+        for (const { what, why } of appErrorClassProblems(code(appError), architecture)) fail(appError, what, why);
     }
 
     // ── 3. One error handler, four arguments, mounted last, ordered ──────────
@@ -350,7 +311,7 @@ export function inspectFullstackErrorHandling(input: FullstackErrorHandlingOptio
             );
         }
 
-        const apiSrc = apiFiles.map(code).join('\n');
+        const apiSrc = apiFiles.map((rel) => (rel === handler && table !== null ? table.rest : code(rel))).join('\n');
         for (const c of allCodes.filter((name) => !apiSrc.includes(`'${name}'`))) {
             fail(
                 codesFile,
@@ -409,7 +370,7 @@ export function inspectFullstackErrorHandling(input: FullstackErrorHandlingOptio
     // ── 5. Credential failures are flagged as security events ────────────────
     for (const t of throws) {
         if (t.errorCode === null || !isSecurityEvent(t.errorCode)) continue;
-        if (optionField(t.args, 'securityEvent') !== 'true') {
+        if (optionField(t.args[at.options], 'securityEvent') !== 'true') {
             fail(
                 `${t.rel}:${t.line}`,
                 `\`${t.errorCode}\` is thrown without securityEvent`,
@@ -439,7 +400,7 @@ export function inspectFullstackErrorHandling(input: FullstackErrorHandlingOptio
 
     // ── 6. `params` carry no request input ───────────────────────────────────
     for (const t of throws) {
-        const params = optionField(t.args, 'params');
+        const params = optionField(t.args[at.options], 'params');
         if (params?.startsWith('{') !== true) continue;
         const hit = /\breq\.(params|body|query|headers)\b|\bidentifier\b|\bfilename\b/.exec(params);
         if (hit !== null) {
@@ -469,7 +430,7 @@ export function inspectFullstackErrorHandling(input: FullstackErrorHandlingOptio
                 );
             }
         }
-        if (/\bAppError\b/.test(src)) {
+        if (at.status !== null && /\bAppError\b/.test(src)) {
             fail(
                 rel,
                 'uses AppError',
@@ -497,7 +458,9 @@ export function inspectFullstackErrorHandling(input: FullstackErrorHandlingOptio
     for (const { file, what, why } of findSwallowedErrors(scanned)) fail(file, what, why);
 
     const byStatus = new Map<number, number>();
-    for (const t of throws) byStatus.set(t.status, (byStatus.get(t.status) ?? 0) + 1);
+    for (const t of throws.filter(({ status }) => Number.isInteger(status))) {
+        byStatus.set(t.status, (byStatus.get(t.status) ?? 0) + 1);
+    }
     const thrownCodes = new Set(throws.map((t) => t.errorCode).filter((c) => c !== null));
 
     return {
@@ -534,43 +497,4 @@ export function checkFullstackErrorHandling(options: FullstackErrorHandlingOptio
             'a case, whether a best-effort call should be best-effort at all, or whether a code is specific enough ' +
             'for the UI to act on.',
     });
-}
-
-/** Split the arguments of the call whose opening paren is at `open`. */
-function callArguments(src: string, open: number): string[] | null {
-    let depth = 0;
-    let start = open + 1;
-    const args: string[] = [];
-    for (let i = open; i < src.length; i += 1) {
-        const ch = src[i];
-        if (ch === '(' || ch === '[' || ch === '{') {
-            depth += 1;
-        } else if (ch === ')' || ch === ']' || ch === '}') {
-            depth -= 1;
-            if (depth === 0) {
-                args.push(src.slice(start, i));
-                return args;
-            }
-        } else if (ch === ',' && depth === 1) {
-            args.push(src.slice(start, i));
-            start = i + 1;
-        } else if (ch === "'" || ch === '"' || ch === '`') {
-            i += 1;
-            while (i < src.length && src[i] !== ch) i += src[i] === '\\' ? 2 : 1;
-        }
-    }
-    return null;
-}
-
-/** One named field out of the `options` argument of a `new AppError(...)` call. */
-function optionField(args: string[], name: string): string | null {
-    const options = args[3]?.trim();
-    if (options?.startsWith('{') !== true) return null;
-    const fields = callArguments(options, 0);
-    if (fields === null) return null;
-    for (const field of fields) {
-        const match = new RegExp(`^\\s*${RegExp.escape(name)}\\s*:([\\s\\S]*)$`).exec(field);
-        if (match !== null) return (match[1] ?? '').trim();
-    }
-    return null;
 }

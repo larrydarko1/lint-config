@@ -1663,13 +1663,20 @@ or a command a script runs.
 | `packages/core/src/application/`          | the use cases, and the ports they need                                            |
 | `packages/adapters/src/<system>/`         | one outside system each; the database's connection in `<database>/db.ts`          |
 | `<process>/src/adapters/http/routes/`     | the routes, held to the api's route rules                                         |
-| `<process>/src/adapters/http/middleware/` | the middleware, and `error-handler.ts`                                            |
+| `<process>/src/adapters/http/middleware/` | the middleware, and `error-handler.ts` with each code's status                    |
 | `<process>/src/adapters/socket/`          | the websocket gateway                                                             |
 | `<process>/src/index.ts`, `src/config.ts` | the composition root, and the one module that reads `process.env`                 |
 
 The database's driver loads only in its adapter's folder (`packages/adapters/src/postgres/`), and
 `larry/no-caught-message-leak` reads AppError's message as its second argument, since the core's
 error has no status.
+
+`error-handling/fullstack` reads the same layout. The core's `AppError` takes `(code, message,
+options)` and has no `status` field. The error handler maps each code to its status in one
+`const …: Record<ErrorCode, number> = { … }` table, so a code without a status doesn't compile, and
+the gate holds each status in it to the policy. Throws are read in the api, the core and the driven
+adapters (`coreDirs` moves the last two), and a worker may throw AppError, since it runs the same
+use cases.
 
 **Its parts are gated by ESLint too**, and every arrow points at the core. `larry/import-within`
 holds each part's relative and `@/` imports to its folders, so another workspace is reached through

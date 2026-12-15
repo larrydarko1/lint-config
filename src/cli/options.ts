@@ -162,6 +162,7 @@ const OPTION_NAMES = everyOption({
         'appErrorBanDirs',
         'client',
         'codes',
+        'coreDirs',
         'directCodeEmitters',
         'entry',
         'frontendDir',

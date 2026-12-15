@@ -15,7 +15,7 @@ export default defineConfig({
                 'src/gates/declaration-order.ts': 531,
                 'src/gates/docker.ts': 574,
                 'src/gates/electron-security.ts': 451,
-                'src/gates/error-handling/fullstack.ts': 540,
+                'src/gates/error-handling/fullstack.ts': 466,
                 'src/gates/extension-manifest.ts': 403,
                 'src/gates/ipc-standards.ts': 485,
                 'src/gates/lib/rust.ts': 439,

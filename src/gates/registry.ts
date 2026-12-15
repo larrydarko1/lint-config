@@ -183,7 +183,7 @@ export const GATES = {
     'error-handling/fullstack': gate(
         BACKEND,
         async () => (await import('./error-handling/fullstack.ts')).checkFullstackErrorHandling,
-        { facts: { frontend: true } },
+        { facts: { architecture: true, frontend: true } },
     ),
     'metrics': gate(BACKEND, async () => (await import('./metrics.ts')).checkMetrics),
     'security-drift': gate(BACKEND, async () => (await import('./security-drift.ts')).checkSecurityDrift, {

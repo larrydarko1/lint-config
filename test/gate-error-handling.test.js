@@ -452,6 +452,110 @@ test('fullstack NEGATIVE: a redundant explicit security code is caught', () => {
     assert.match(err, /`INCORRECT_PASSWORD` is listed explicitly but a pattern already covers it/);
 });
 
+// ── Full-stack, hexagonal ───────────────────────────────────────────────────
+
+/** FULLSTACK without its layered AppError, handler and routes. */
+const SHARED_PARTS = Object.fromEntries(
+    Object.entries(FULLSTACK).filter(([rel]) => !/^api\/src\/(lib|middleware|routes)\//.test(rel)),
+);
+
+const HANDLER = 'api/src/adapters/http/middleware/error-handler.ts';
+
+const HEXAGONAL = {
+    ...SHARED_PARTS,
+    'packages/core/src/domain/errors.ts': `
+export class AppError extends Error {
+    readonly code: ErrorCode;
+    readonly params?: Record<string, string>;
+    readonly logContext?: object;
+    readonly securityEvent?: boolean;
+    constructor(code: ErrorCode, message?: string, options?: AppErrorOptions) { super(message ?? code); }
+}
+type AppErrorOptions = { params?: object; logContext?: object; securityEvent?: boolean };
+`,
+    'packages/core/src/application/things/get-thing.ts': `
+throw new AppError('NOT_FOUND', 'no such thing');
+throw new AppError('INCORRECT_PASSWORD', 'bad password', { securityEvent: true });
+`,
+    [HANDLER]: `
+const STATUS: Record<ErrorCode, number> = {
+    NOT_FOUND: 404,
+    INCORRECT_PASSWORD: 401,
+    INTERNAL: 500,
+};
+export function errorHandler(err: unknown, req: Request, res: Response, next: NextFunction): void {
+    if (err instanceof AppError) { res.status(STATUS[err.code]).json({ error: err.code }); return; }
+    if (err instanceof ZodError) { res.status(422).json({ error: 'VALIDATION_FAILED' }); return; }
+    res.status(500).json({ error: 'INTERNAL' });
+}
+`,
+    'worker/src/adapters/queue/get-thing.ts': `throw new AppError('NOT_FOUND');\n`,
+};
+
+/** Runs the full-stack gate over a hexagonal backend with `patch` applied. */
+const hexagonal = (patch = {}, options = {}) =>
+    capture(() =>
+        checkFullstackErrorHandling({
+            root: project({ ...HEXAGONAL, ...patch }),
+            architecture: 'hexagonal',
+            handlerBranches: ['AppError', 'ZodError'],
+            frontend: 'vue',
+            ...options,
+        }),
+    );
+
+test('hexagonal: the core throws without a status, and the HTTP adapter maps each code in one table', () => {
+    const { out, err, failed } = hexagonal();
+    assert.equal(failed, false, err);
+    assert.match(out, /2 AppError throws across 2 codes, all on policy statuses \(401×1 404×1\)/);
+});
+
+test('hexagonal NEGATIVE: the table holds the status policy', () => {
+    const table = (body) => ({ [HANDLER]: HEXAGONAL[HANDLER].replace(/NOT_FOUND: 404,/, body) });
+    assert.match(
+        hexagonal(table('NOT_FOUND: 418,')).err,
+        /error-handler\.ts:3\n.*status 418 is not in the policy table/,
+    );
+    assert.match(hexagonal(table('NOT_FOUND: 400,')).err, /400 for `NOT_FOUND`/);
+    assert.match(hexagonal(table('NOT_FOUND: CODES.x,')).err, /`NOT_FOUND`'s status is not a literal/);
+    assert.equal(hexagonal(table('NOT_FOUND: 400,'), { parseLevel400: ['NOT_FOUND'] }).failed, false);
+});
+
+test('hexagonal NEGATIVE: the statuses live in a table the compiler holds to every code', () => {
+    const typed = (type) => ({ [HANDLER]: HEXAGONAL[HANDLER].replace(': Record<ErrorCode, number>', type) });
+    for (const type of ['', ': Partial<Record<ErrorCode, number>>', ': Record<string, number>']) {
+        assert.match(hexagonal(typed(type)).err, /no `const …: Record<ErrorCode, number> = \{ … \}` table/, type);
+    }
+    // A table key is not a code in use, quoted or not: a code only the table names is never thrown.
+    const { err } = hexagonal({
+        [HANDLER]: HEXAGONAL[HANDLER].replace('NOT_FOUND: 404', "'NOT_FOUND': 404"),
+        'packages/core/src/application/things/get-thing.ts': `throw new AppError('INCORRECT_PASSWORD', 'bad', { securityEvent: true });\n`,
+        'worker/src/adapters/queue/get-thing.ts': '',
+    });
+    assert.match(err, /`NOT_FOUND` is never thrown or emitted/);
+});
+
+test("hexagonal NEGATIVE: the core's AppError carries no status, and takes its code first", () => {
+    const { err } = hexagonal({
+        'packages/core/src/domain/errors.ts': HEXAGONAL['packages/core/src/domain/errors.ts']
+            .replace('readonly code', 'readonly status: number;\n    readonly code')
+            .replace('constructor(code', 'constructor(status: number, code'),
+    });
+    assert.match(err, /the core’s AppError carries a status/);
+    assert.match(err, /constructor parameters are \(status, code, message, options\)/);
+});
+
+test('hexagonal NEGATIVE: the options are the third argument, read for securityEvent and params', () => {
+    const { err } = hexagonal({
+        'packages/core/src/application/things/get-thing.ts': `
+throw new AppError('NOT_FOUND', 'x', { params: { name: req.body.name } });
+throw new AppError('INCORRECT_PASSWORD', 'bad');
+`,
+    });
+    assert.match(err, /`INCORRECT_PASSWORD` is thrown without securityEvent/);
+    assert.match(err, /`params` carries request input \(req\.body\)/);
+});
+
 // ── Tauri ────────────────────────────────────────────────────────────────────
 
 const TAURI = {
