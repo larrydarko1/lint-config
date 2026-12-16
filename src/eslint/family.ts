@@ -5,10 +5,11 @@
  * preset, and with the roles its rules are on for, which the layout guard holds to the
  * repository. The base family has no roles, so its standards are built from the paths
  * the project names. A family with a frontend also gets the framework it is built with, and
- * one with a backend the database it stores data in.
+ * one with a backend the database it stores data in and how it is built.
  */
 import type { Linter } from 'eslint';
 
+import type { Architecture } from './architecture.ts';
 import type { Database } from './database.ts';
 import type { Frontend } from './frontend.ts';
 import {
@@ -39,6 +40,8 @@ type StandardsFacts = {
     /** The framework, Vue for a family with none, whose standards never read it. */
     framework: Frontend;
     database: Database | null;
+    /** How the backend is built, null for a family with none. */
+    architecture: Architecture | null;
 };
 
 export type FamilyStandards<TPreset extends PresetName> = ((
@@ -83,7 +86,7 @@ export const buildStandards = (
         case 'base':
             return standards(paths, facts);
         case 'fullstack':
-            return standards(fullstackLayout(workspaces), facts);
+            return standards(fullstackLayout(workspaces, facts.architecture), facts);
         case 'api':
             return standards(resolveLayout('api', layout), facts);
         case 'electron':

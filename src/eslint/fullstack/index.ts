@@ -8,9 +8,10 @@
  * its own `no-restricted-syntax` blocks are re-exported individually below.
  */
 import { httpServiceSelectors } from '../api/api.ts';
-import { apiAreas, nodeRepoAreas } from '../api/areas.ts';
+import { apiAreas, backendImportBans, nodeRepoAreas } from '../api/areas.ts';
 import { databaseRules } from '../api/database-rules.ts';
 import { mongoSelectors } from '../api/db.ts';
+import { layeredApiAreas, layeredProcessAreas } from '../api/layered.ts';
 import { familyStandards, type FamilyStandards } from '../family.ts';
 import { angularTemplates } from '../framework-plugins.ts';
 import { fullstackLayout } from '../presets.ts';
@@ -24,6 +25,7 @@ import { testingStandards } from '../rules/testing.ts';
 import { typescriptStandards } from '../rules/typescript.ts';
 import { frontendAreas } from '../spa/areas.ts';
 import { apiClientRules, apiWorkspaceLayout, serviceAreas, sharedAreas, sharedShapes } from './areas.ts';
+import { hexagonalAreas, hexagonalConfigModules } from './hexagonal.ts';
 
 export { bannedCryptoModules } from '../rules/security.ts';
 export { configModuleSelectors, noImportMetaEnv } from '../rules/env.ts';
@@ -87,10 +89,10 @@ export function fullstackStandards(options: FullstackStandardsOptions = {}): Ful
     const { security, logging = {}, html, refactoring, i18n } = options;
     const { consoleAllowed = [] } = logging;
 
-    return familyStandards('fullstack', [], (layout, { framework, database }) => {
+    return familyStandards('fullstack', [], (layout, { framework, database, architecture }) => {
         const { vue, frontend, source, workspaces } = layout;
         const sharedCode = workspaces.shared.map((dir) => `${dir}/**/*.ts`);
-        const api = apiWorkspaceLayout(layout);
+        const api = apiWorkspaceLayout(layout, database);
         const templates = framework === 'angular' ? angularTemplates(frontend) : [];
         const db = databaseRules(database);
 
@@ -123,6 +125,7 @@ export function fullstackStandards(options: FullstackStandardsOptions = {}): Ful
                 'e2e/**/*.ts',
                 'scripts/**/*.ts',
                 'db/**/*.js',
+                ...hexagonalConfigModules(layout),
             ]),
             ...(i18n === false
                 ? []
@@ -147,6 +150,14 @@ export function fullstackStandards(options: FullstackStandardsOptions = {}): Ful
             ...frontendAreas(`${workspaces.frontend}/src`, apiClientRules(layout)),
             ...apiAreas(api, { db, redis: true, ws: true, namedShapes: sharedShapes(layout) }),
             ...workspaces.services.flatMap((dir) => serviceAreas(dir, api, db)),
+            ...(architecture === 'layered'
+                ? [
+                      ...layeredApiAreas(api, backendImportBans({ db, redis: true })),
+                      ...workspaces.services.flatMap((dir) =>
+                          layeredProcessAreas(dir, backendImportBans({ db, redis: true })),
+                      ),
+                  ]
+                : hexagonalAreas(layout, api, db, database)),
             ...workspaces.shared.flatMap(sharedAreas),
             ...nodeRepoAreas(api, db),
             ...(consoleAllowed.length > 0 ? [{ files: consoleAllowed, rules: { 'no-console': 'off' } }] : []),

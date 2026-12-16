@@ -61,6 +61,7 @@ const NEEDS: Partial<Record<string, string>> = {
 
 /** Gates whose defaults are the full-stack layout's `api/src/…`, which an api project names itself. */
 const API_NEEDS: Partial<Record<string, string>> = {
+    'architecture': '`apiDir`',
     'error-handling/fullstack': '`apiDir`, `appError`, `handler`, `entry` and `codes`',
 };
 

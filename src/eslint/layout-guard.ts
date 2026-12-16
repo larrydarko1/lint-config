@@ -45,7 +45,15 @@ export const assertWorkspacesCovered = (rootDir: string, workspaces: FullstackWo
     const declared = declaredWorkspaces(rootDir);
     if (declared === null) return;
 
-    const assigned = [workspaces.frontend, workspaces.api, ...workspaces.services, ...workspaces.shared];
+    const { core, adapters } = workspaces;
+    const assigned = [
+        workspaces.frontend,
+        workspaces.api,
+        ...workspaces.services,
+        ...workspaces.shared,
+        ...(core === undefined ? [] : [core]),
+        ...(adapters === undefined ? [] : [adapters]),
+    ];
     const problems: string[] = [];
 
     for (const dir of declared) {

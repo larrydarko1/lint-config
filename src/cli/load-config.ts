@@ -9,6 +9,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { CONFIG_FILES } from '../config.ts';
+import { architectureOf } from '../eslint/architecture.ts';
 import { databaseOf, defaultDatabase } from '../eslint/database.ts';
 import { frameworkOf, stylingOf } from '../eslint/frontend.ts';
 import { FAMILIES, isFamily, type PresetName } from '../eslint/presets.ts';
@@ -59,14 +60,14 @@ export const isGate = (name: string): name is GateName => Object.hasOwn(GATES, n
 /**
  * @param config What the config file default-exports.
  * @param file The file's name, for the messages.
- * @returns The family, its release scheme, Node major, frontend, styling and database, and each gate's options or reason for skipping it.
+ * @returns The family, its release scheme, Node major, frontend, styling, database and architecture, and each gate's options or reason for skipping it.
  * @throws When anything is wrong, listing every problem rather than the first.
  */
 function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file'> {
     if (!isRecord(config)) {
         throw new Error(`${file} must default-export the config: \`export default defineConfig({ family, gates })\`.`);
     }
-    const { family, gates = {}, versioning, nodeMajor, frontend, styling, database } = config;
+    const { family, gates = {}, versioning, nodeMajor, frontend, styling, database, architecture } = config;
     if (!isFamily(family)) {
         throw new Error(`${file}: family is ${JSON.stringify(family)}, not one of ${FAMILIES.join(', ')}.`);
     }
@@ -99,6 +100,8 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
     if ('problem' in styled) problems.push(styled.problem);
     const stored = databaseOf(family, database);
     if ('problem' in stored) problems.push(stored.problem);
+    const built = architectureOf(family, architecture);
+    if ('problem' in built) problems.push(built.problem);
     const runs: readonly string[] = gatesFor(
         family,
         'problem' in styled ? null : styled.styling,
@@ -146,7 +149,8 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
         typeof major !== 'number' ||
         'problem' in stated ||
         'problem' in styled ||
-        'problem' in stored
+        'problem' in stored ||
+        'problem' in built
     ) {
         throw new Error(`${file}:\n${problems.map((p) => `  • ${p}`).join('\n')}`);
     }
@@ -157,6 +161,7 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
         frontend: stated.frontend,
         styling: styled.styling,
         database: stored.database,
+        architecture: built.architecture,
         options,
         skipped,
     };

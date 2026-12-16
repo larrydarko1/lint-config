@@ -78,9 +78,68 @@ Run each step, then `npm run ci:check` at the end.
     in a project without one, `'mongo'` in a MongoDB API.
 20. A script that calls `checkSecurityDrift` itself passes the database the same way:
     `checkSecurityDrift({ database: 'mongo', … })`, or `null` for a backend without one.
+21. In an api or a layered full-stack project, run `npx eslint .` and fix what the layered rules name:
+    - a route, a middleware or the gateway that imports `lib/` beyond its request plumbing, or a
+      driver's value (`ObjectId`, `new Redis`): move the call into a service, and pass ids on as
+      strings for the service to parse;
+    - a service that imports a route, a middleware or the gateway: push to a socket through
+      `lib/push.ts`, which the gateway registers its send function with at startup;
+    - a service that imports `express` or `socket.io`: read what it needs off the request in the
+      route, and pass that in;
+    - `larry/domain-entry`: export the name from the domain's `index.ts` and import it from there,
+      or, inside the domain, import the file itself;
+    - `larry/reexport-only`: move the code into one of the domain's files and re-export it;
+    - `larry/connections-in-lib`: open the connection in a `lib/` module and hand it out from there.
+22. Run `npx larry check architecture` in an api or a layered full-stack project. An api project
+    first names its folder under `gates` in `larry.config.ts`:
+    `'architecture': { apiDir: 'src', serviceDirs: [], sharedDirs: [] }`, and a project with
+    services beyond `worker/` names them all: `'architecture': { serviceDirs: ['worker/src', 'ingestor/src'] }`.
+    Then fix what it names:
+    - a service module directly in `services/`, or a domain or job folder with no `index.ts`: move
+      the file into its domain's folder and export what others use from the `index.ts`;
+    - a loose file in `src/` that no script runs: move it into its job's or layer's folder, or add
+      the script that runs it;
+    - a module named `helpers`, `misc` or `common`: split it by what each function does, and name
+      each file after that.
 
 ### Added
 
+- `architecture` in `larry.config.ts`, for a backend: `'layered'`, the default, or `'hexagonal'`,
+  which only a `fullstack` project takes because its core is a workspace of its own. ESLint's
+  `larry()` reads it from there, written as a string, and `larry check` gives it to the gates that
+  read it, so a project names it once.
+- **Breaking:** a layered backend's layers, gated by ESLint in the api and every `services`
+  workspace. Transport takes only lib's request plumbing and no driver's value; nothing imports a
+  layer above it; a service sees no Express or Socket.IO, types included; backend `utils/`
+  imports no `lib/` or service. `import type` crosses the layer lines. Three rules come with it:
+  `larry/domain-entry` (another domain only through its `index.ts`), `larry/reexport-only` (that
+  index only re-exports) and `larry/connections-in-lib` (Redis, BullMQ and S3 clients open in `lib/`
+  or the entry file).
+- A hexagonal full-stack backend's two workspaces, `core` and `adapters` (`packages/core` and
+  `packages/adapters` unless `larry({ workspaces })` moves them), held to `package.json` like the
+  rest. The api's rules follow it into `src/adapters/http/routes/`, `http/middleware/` and
+  `adapters/socket/`, each process reads the environment in `src/config.ts`, the database's driver
+  loads in its adapter's folder, and AppError takes its message second.
+- `error-handling/fullstack` reads a hexagonal backend. The core's `AppError` takes its code first
+  and carries no status; the error handler maps each code to its status in one
+  `Record<ErrorCode, number>` table, which the gate holds to the status policy; throws are read in
+  the core and the driven adapters too, and a worker may throw AppError, since it runs the same use
+  cases.
+- A hexagonal backend's parts may import only what its arrows allow, all pointing at the core.
+  The core names nothing outside itself, not even a driver's type; the domain never imports the
+  application and never waits (`async`, `await`, `Promise`); adapters never import each other; a
+  driving adapter never loads a database, cache or storage client; and no workspace reaches another
+  by a path. The new `larry/import-within` holds each part to its folders, and `larry/domain-entry`
+  now takes `roots`, so the core's `domain/` and `application/` are each reached through a domain's
+  `index.ts`.
+- **Breaking:** the `architecture` gate, in `api` and `fullstack`, for a layered backend's folder
+  layout: service modules in domain folders, each with an `index.ts`; worker jobs as folders with
+  one; a file directly in `src/` is the entry or a command a script runs; no module named
+  `helpers`, `misc` or `common`. On a hexagonal backend it reads the core's two halves, each
+  domain a folder with an `index.ts`, `Owns:` and `Does NOT own:` atop every module of
+  `application/`, the core's package.json (no technology in any dependency list, `exports` its
+  entry alone), one outside system per adapter folder with the database's connection in `db.ts`,
+  and a process holding only its driving adapters and `utils/`.
 - **Breaking:** the `overrides` gate, in every family. Each key of package.json's `overrides` needs an entry in
   `larry.config.ts` saying why it is there and when to look again. The gate fails an override
   whose deletion would change nothing npm installs, because the package that needed it moved on.
@@ -333,6 +392,8 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Fixed
 
+- An api project whose `dbModule` sits outside `lib/` may import its driver there. ESLint refused
+  `pg` in it, because a ban list from the rest of `src/` stayed on beside the db module's own.
 - `security-drift` fails a request sanitizer that refuses `__proto__` but not `constructor` and
   `prototype`. A deep merge reaches `Object.prototype` through `{"constructor": {"prototype": …}}`
   as it does through `__proto__`, and the security standard names all three; before, the gate

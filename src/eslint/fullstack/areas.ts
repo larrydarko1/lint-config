@@ -9,6 +9,7 @@ import { driverBans, type DatabaseRules } from '../api/database-rules.ts';
 import { errorHandlingSelectors } from '../api/error-handling.ts';
 import { loggerCallSelectors } from '../api/logging.ts';
 import { wsEventNameSelectors, wsSocketClientBannedImports } from '../api/ws.ts';
+import type { Database } from '../database.ts';
 import { resolveLayout, type ApiLayout, type FullstackLayout } from '../presets.ts';
 import { noFileURLToPath, noSingleLetterDeclaration } from '../rules/code-style.ts';
 import { configModuleSelectors } from '../rules/env.ts';
@@ -21,15 +22,32 @@ import { sharedPackageBannedImports } from './boundaries.ts';
 /**
  * The api workspace as the API family lays out a service, with the index manifest and
  * the document types in the first shared package, where every workspace imports them.
+ * A hexagonal api holds only its driving adapters and its composition root: `http/` keeps
+ * the layered `routes/` and `middleware/` inside it, the error class is the core's, and
+ * the database's connection is its adapter's, in the folder named for the database.
  */
-export const apiWorkspaceLayout = (layout: FullstackLayout): ApiLayout => {
-    const [shared] = layout.workspaces.shared;
-    const src = `${layout.workspaces.api}/src`;
+export const apiWorkspaceLayout = (layout: FullstackLayout, database: Database | null = null): ApiLayout => {
+    const {
+        api,
+        shared: [shared],
+        core,
+        adapters,
+    } = layout.workspaces;
+    const src = `${api}/src`;
+    const manifest =
+        shared === undefined
+            ? {}
+            : { indexManifest: `${shared}/src/db/indexes.ts`, documentTypes: `${shared}/src/db/collections.ts` };
+    if (core === undefined || adapters === undefined) return resolveLayout('api', { src, ...manifest });
     return resolveLayout('api', {
         src,
-        ...(shared === undefined
-            ? {}
-            : { indexManifest: `${shared}/src/db/indexes.ts`, documentTypes: `${shared}/src/db/collections.ts` }),
+        routes: `${src}/adapters/http/routes`,
+        gateway: `${src}/adapters/socket`,
+        config: `${src}/config.ts`,
+        errorHandler: `${src}/adapters/http/middleware/error-handler.ts`,
+        appError: `${core}/src/domain/errors.ts`,
+        dbModule: `${adapters}/src/${database ?? 'db'}/db.ts`,
+        ...manifest,
     });
 };
 

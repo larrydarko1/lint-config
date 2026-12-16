@@ -277,3 +277,27 @@ defineConfig({
 defineConfig({ family: 'spa', database: 'mongo', gates: SPA_REQUIRED });
 // @ts-expect-error -- Supabase is an SPA's: a backend names its own database.
 defineConfig({ family: 'api', database: 'supabase', gates: API_REQUIRED });
+
+/** A full-stack project's required gates. */
+const FULLSTACK_REQUIRED = { ...SPA_REQUIRED, ...API_REQUIRED, 'db-drift': { skip: 'invented for the type test' } };
+
+// A backend is layered unless it says otherwise, and only the full-stack family has room for a hexagonal core.
+defineConfig({ family: 'api', architecture: 'layered', gates: { ...API_REQUIRED, 'db-drift': { skip: 'invented' } } });
+defineConfig({ family: 'fullstack', architecture: 'hexagonal', gates: FULLSTACK_REQUIRED });
+defineConfig({
+    family: 'api',
+    // @ts-expect-error -- an api project is one package, so it has no room for a core package.
+    architecture: 'hexagonal',
+    gates: { ...API_REQUIRED, 'db-drift': { skip: 'invented' } },
+});
+// @ts-expect-error -- an SPA has no backend to build.
+defineConfig({ family: 'spa', architecture: 'layered', gates: SPA_REQUIRED });
+// @ts-expect-error -- not an architecture larry knows.
+defineConfig({ family: 'fullstack', architecture: 'onion', gates: FULLSTACK_REQUIRED });
+// db-drift's own `architecture`, the path of a document, is not the project's.
+defineConfig({
+    family: 'api',
+    database: 'postgres',
+    architecture: 'layered',
+    gates: { ...API_REQUIRED, 'db-drift': POSTGRES_DRIFT },
+});

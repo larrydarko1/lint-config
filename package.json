@@ -69,6 +69,10 @@
             "types": "./dist/gates/api-standards.d.ts",
             "default": "./dist/gates/api-standards.js"
         },
+        "./gates/architecture": {
+            "types": "./dist/gates/architecture.d.ts",
+            "default": "./dist/gates/architecture.js"
+        },
         "./gates/audit": {
             "types": "./dist/gates/audit.d.ts",
             "default": "./dist/gates/audit.js"

@@ -9,6 +9,6 @@ export const errorHandlingSelectors = [
         selector:
             "CallExpression[callee.property.name='json'] > ObjectExpression > Property[key.name='error'] > MemberExpression[property.name=/^(message|stack)$/]",
         message:
-            "Never put an Error's `message` or `stack` on the wire — it is English the frontend cannot translate and may carry internals or reflected input. Throw `new AppError(status, 'SOME_CODE', message)` instead: the code goes to the client, the message stays in the log.",
+            "Never put an Error's `message` or `stack` on the wire — it is English the frontend cannot translate and may carry internals or reflected input. Throw an `AppError` with a code and the message instead: the code goes to the client, the message stays in the log.",
     },
 ];

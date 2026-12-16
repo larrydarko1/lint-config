@@ -28,16 +28,22 @@ export const libBannedImportPatterns = [
         message:
             'lib/ owns one external concern and is consumed BY services/ — never the reverse. A type may be imported with `import type`; if lib needs a value from a service, that value belongs in lib (or packages/shared).',
     },
+    {
+        regex: '^(?:@/|(?:\\.{1,2}/)+)(?:routes|middleware|gateway)(?:/|$)',
+        message:
+            'lib/ never imports a route, a middleware or the gateway: they call lib, and an import back is how a cycle starts, where a module can be read before it has finished loading, as `undefined`. A type may be imported with `import type`; a value lib needs from transport belongs in lib (or packages/shared).',
+    },
 ];
 
 /**
  * The import rule for `paths`: the base one, or the typescript-eslint one once a path lets
- * `import type` through, which the base rule cannot tell apart.
+ * `import type` through, which the base rule cannot tell apart. The other is switched off,
+ * so a list an earlier block gave it does not go on running beside this one.
  */
 export const importBans = (paths: RestrictedPath[]): Record<string, unknown> =>
     paths.some((entry) => entry.allowTypeImports === true)
         ? { 'no-restricted-imports': 'off', '@typescript-eslint/no-restricted-imports': ['error', { paths }] }
-        : { 'no-restricted-imports': ['error', { paths }] };
+        : { 'no-restricted-imports': ['error', { paths }], '@typescript-eslint/no-restricted-imports': 'off' };
 
 /**
  * @param paths Modules banned, type imports included unless the entry allows them.

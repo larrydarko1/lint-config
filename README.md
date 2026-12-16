@@ -618,6 +618,22 @@ whole-file exception at the very top.
 - `larry/no-floating-disposable` — a `register*`, `create*` or `onDid*`/`onWill*` call on the `vscode` import
   whose Disposable is dropped. A terminal, which belongs to the person, and a name that is not the import pass.
   On an extension's source.
+- `larry/domain-entry` — another domain is imported through its `index.ts` (`@/services/media/index.js`, or the
+  folder itself), and a file never imports its own domain's index, which imports it back. It follows a relative
+  or `@/` path, a type import, an `export … from` and an `import()`. With `crossing: 'never'`, one folder never
+  imports another at all, though a file directly in the root (a package's entry) may import them all. On a
+  backend's code, outside its tests: a layered one's `services/` in the api and each job folder of a worker's
+  `src/`; a hexagonal one's `domain/` and `application/` from anywhere in the core, and its adapter folders, with
+  `crossing: 'never'`.
+- `larry/import-within` — a relative or `@/` import resolves inside the folders the file's part may depend on, and
+  the message says why for that part. It follows the same imports as `larry/domain-entry`, type imports
+  included. On a hexagonal backend's code, outside its tests (the table under Architecture).
+- `larry/reexport-only` — a domain's `index.ts` holds only `export … from` lines. On `services/<domain>/index.ts`,
+  and a hexagonal core's `domain/<domain>/index.ts` and `application/<domain>/index.ts`.
+- `larry/connections-in-lib` — no `new Redis`, BullMQ `Queue`, `Worker`, `QueueEvents` or `FlowProducer`, or
+  `S3Client`, matched by the import it came from: named, default, a namespace (`bull.Queue`), or destructured from
+  `await import(…)`. A class of the project's own with the same name passes. On a layered backend's code outside
+  `lib/`, its entry file and its tests.
 
 **Full-stack workspaces are roles.** The full-stack rules are written against four roles, not
 folder names: `frontend` (the Vue app), `api` (the HTTP service), `services` (Node processes
@@ -634,11 +650,16 @@ export default larry({
 });
 ```
 
+A hexagonal backend (`architecture: 'hexagonal'` in `larry.config.ts`) has two roles more: `core`
+(the domain and the use cases) and `adapters` (one folder per outside system), at
+`packages/core` and `packages/adapters` by default. A layered backend that names either fails the
+config.
+
 `larry()` builds the preset's paths and the standards from the same `workspaces`, and holds them
 to `package.json`. A workspace with a `src/` and no role fails the config, and so does a role
 naming a folder with no `src/`. So adding a workspace without giving it a role is an error, not a
-workspace that silently gets only the shared rules. `fullstackLayout(workspaces)` returns each
-role's globs for the project's own blocks in `overrides`.
+workspace that silently gets only the shared rules. `fullstackLayout(workspaces, architecture)`
+returns each role's globs for the project's own blocks in `overrides`.
 
 **A family's folders are roles.** Every other family but base is written against roles too, in one package: the Electron main process, the
 Tauri bridge, the API's config module. Each role has a default, and a role left out defaults from
@@ -893,6 +914,7 @@ its source roots, its services, and exceptions it has approved, each with a stat
 | `extension-manifest`       | vs-extension             | commands, views and settings agree with the source; activation, trust, package     |
 | `publish`                  | library                  | the packed tarball installs: no TS source, every entry point loads and type-checks |
 | `api-standards`            | api, fullstack           | route map, middleware order, rate limits, response schemas, the contract           |
+| `architecture`             | api, fullstack           | the backend's folder layout, entry points, names; a hexagonal core's package.json  |
 | `db-drift`                 | api, fullstack, spa      | schema against its docs and types, indexes, migrations, drain order, ops scripts   |
 | `docker`                   | api, fullstack           | image rules that need no Docker daemon, including no secrets in layers             |
 | `env-drift`                | api, fullstack           | the env schema and `.env.example` files agree; secrets have no default             |
@@ -1566,6 +1588,114 @@ ESLint still lints the functions, beside `deno lint`. Prettier would fight both 
 supabase/types/database.generated.ts
 supabase/functions
 ```
+
+### Architecture
+
+**A backend names how it is built**, here and nowhere else: ESLint's `larry()` reads it from this
+file too, so write it as a string. Layered is the default, so a layered backend leaves the line
+out:
+
+```ts
+export default defineConfig({
+    family: 'fullstack',
+    architecture: 'hexagonal',
+    gates: {/* … */},
+});
+```
+
+- **`layered`**: routes, middleware and the gateway call services, services call `lib/`, and
+  nothing imports upwards. Every backend in `api` and `fullstack` can be built this way.
+- **`hexagonal`**: a core package that knows no technology, with the ports it needs, and adapters
+  around it that plug a technology into each port. The core is a workspace of its own, so only
+  `fullstack` takes it: an `api` project is one package.
+
+On any other family the line is a type error in the editor, and `larry check` and `larry()` both
+refuse it, as they refuse an architecture the family doesn't take.
+
+**A layered backend's layers are gated by ESLint**, in the api and in each `services` workspace.
+`import type` crosses every layer line, since it is erased before anything runs; a module ban
+refuses it as it always did:
+
+| Folder                               | May not import (values)                                                                                                                                    |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `routes/`, `middleware/`, `gateway/` | `lib/` beyond `config`, `logger`, `metrics`, `app-error`, `send`, `rate-limiters`, `token-bucket` and `push`; `mongodb`, `ioredis`, `bullmq`, `@aws-sdk/*` |
+| `services/`                          | `routes/`, `middleware/`, `gateway/`; `express` and `socket.io`, types included                                                                            |
+| `lib/`                               | `services/`, `routes/`, `middleware/`, `gateway/`                                                                                                          |
+| `utils/`                             | `lib/`, `services/`, `routes/`, `middleware/`, `gateway/`                                                                                                  |
+
+Beside the bans, `larry/domain-entry` holds every file to a domain's `index.ts`, `larry/reexport-only`
+holds that index to re-exports, and `larry/connections-in-lib` keeps connections in `lib/` and the
+entry file. A worker's `src/` folders, other than `lib/` and `utils/`, are its jobs, held to their
+`index.ts` like a domain.
+
+**The folder layout is the `architecture` gate's**, since ESLint only sees files that exist. Every
+service module sits in a domain folder with an `index.ts`, and every job folder has one; a file
+directly in a backend's `src/` is `index.ts` or a command a package.json script runs (the
+workspace's or the root's); and no module is named `helpers`, `misc` or `common`, in the backend or
+the shared package. It reads `api/src`, then `worker/src` and `packages/shared/src` where they
+exist. An `api` project names its own folder, and a backend with more services names them all:
+
+```ts
+// an api project
+'architecture': { apiDir: 'src', serviceDirs: [], sharedDirs: [] },
+// a full-stack project with two services
+'architecture': { serviceDirs: ['worker/src', 'ingestor/src'] },
+```
+
+A folder named there that does not exist fails the gate.
+
+A hexagonal backend's layout is read too, from `packages/core/src` and `packages/adapters/src`
+(`coreDir` and `adaptersDir` move them). The core's `src/` holds `domain/`, `application/`, `utils/`
+and its `index.ts`; every domain of either half is a folder with an `index.ts`, beside which sit
+only `domain/errors.ts` and `application/ports.ts`, and every module of `application/` opens with
+`Owns:` and `Does NOT own:`, as a layered service does. The core's package.json names no framework,
+store client or database driver in any dependency list, and its `exports` is its entry alone; an
+import it doesn't list is the `dead-code` gate's. Each adapter folder is one outside system, with
+only the package's entry beside them, and the database's opens its connection in `<database>/db.ts`.
+A process's `src/` holds `adapters/` and `utils/`, and its loose files are `index.ts`, `config.ts`
+or a command a script runs.
+
+**A hexagonal backend is laid out like this**, and ESLint's api rules follow it there:
+
+| Path                                      | Holds                                                                             |
+| ----------------------------------------- | --------------------------------------------------------------------------------- |
+| `packages/core/src/domain/`               | types and pure rules; the errors in `domain/errors.ts`, `AppError(code, message)` |
+| `packages/core/src/application/`          | the use cases, and the ports they need                                            |
+| `packages/adapters/src/<system>/`         | one outside system each; the database's connection in `<database>/db.ts`          |
+| `<process>/src/adapters/http/routes/`     | the routes, held to the api's route rules                                         |
+| `<process>/src/adapters/http/middleware/` | the middleware, and `error-handler.ts` with each code's status                    |
+| `<process>/src/adapters/socket/`          | the websocket gateway                                                             |
+| `<process>/src/index.ts`, `src/config.ts` | the composition root, and the one module that reads `process.env`                 |
+
+The database's driver loads only in its adapter's folder (`packages/adapters/src/postgres/`), and
+`larry/no-caught-message-leak` reads AppError's message as its second argument, since the core's
+error has no status.
+
+`error-handling/fullstack` reads the same layout. The core's `AppError` takes `(code, message,
+options)` and has no `status` field. The error handler maps each code to its status in one
+`const …: Record<ErrorCode, number> = { … }` table, so a code without a status doesn't compile, and
+the gate holds each status in it to the policy. Throws are read in the api, the core and the driven
+adapters (`coreDirs` moves the last two), and a worker may throw AppError, since it runs the same
+use cases.
+
+**Its parts are gated by ESLint too**, and every arrow points at the core. `larry/import-within`
+holds each part's relative and `@/` imports to its folders, so another workspace is reached through
+its package name, never a path. Nothing lets `import type` into the core: a port that names a
+driver's type is that driver's port.
+
+| Part                        | Imports by path only from                                       | May not import                                                                                               |
+| --------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `packages/core/src/`        | itself                                                          | the database's drivers, `express`, `socket.io`, `mongodb`, `ioredis`, `bullmq`, `@aws-sdk/*`, types included |
+| `packages/core/src/domain/` | itself and the core's `utils/`                                  | the same, and it never waits: no `async`, `await`, `for await` or `Promise`                                  |
+| `packages/adapters/src/`    | itself, never another adapter folder                            | the database's drivers as values, outside the database's folder                                              |
+| `<process>/src/adapters/`   | itself and the process's `utils/`, never another adapter folder | `mongodb`, `ioredis`, `@aws-sdk/*` and the database's drivers, as values                                     |
+| `<process>/src/`            | itself                                                          | the database's drivers, as values                                                                            |
+| any of their `utils/`       | itself                                                          |                                                                                                              |
+
+In the core, `larry/domain-entry` holds `domain/` and `application/` to each domain's `index.ts`,
+and `larry/reexport-only` holds those to re-exports. A file directly in the adapters' `src/`, the
+package's entry, may import every adapter folder. A driving adapter loads its own technology (`bullmq` in
+`queue/`); a client it needs comes from the composition root, so only its type crosses.
 
 ## Response schemas
 
