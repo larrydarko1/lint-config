@@ -101,6 +101,8 @@ Run each step, then `npm run ci:check` at the end.
       the script that runs it;
     - a module named `helpers`, `misc` or `common`: split it by what each function does, and name
       each file after that.
+23. Where `npx larry check metrics` says `/healthz` awaits a dependency with no timeout and the
+    call passes `{ timeoutMS: 5000 }`, pass `{ signal: AbortSignal.timeout(5000) }` instead.
 
 ### Added
 
@@ -392,6 +394,9 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Fixed
 
+- The `metrics` gate fails a `/healthz` bounded with `timeoutMS`, and its advice names an
+  `AbortSignal` instead. The MongoDB driver ignores `timeoutMS` from 7.8, so a check the gate
+  passed as bounded waited on a hung database until kubelet gave up on it.
 - An api project whose `dbModule` sits outside `lib/` may import its driver there. ESLint refused
   `pg` in it, because a ban list from the rest of `src/` stayed on beside the db module's own.
 - `security-drift` fails a request sanitizer that refuses `__proto__` but not `constructor` and

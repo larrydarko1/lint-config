@@ -559,11 +559,11 @@ export function inspectMetrics(input: MetricsInput): MetricsInspection {
             );
             continue;
         }
-        if (/\bawait\b/.test(found) && !/timeoutMS|AbortSignal|timeout:/.test(found)) {
+        if (/\bawait\b/.test(found) && (/\btimeoutMS\b/.test(found) || !/AbortSignal|timeout:/.test(found))) {
             fail(
                 handler.file,
                 `${READINESS_PATH} awaits a dependency with no timeout`,
-                'A hung dependency then holds the probe open until kubelet times it out, so the pod reports a probe TIMEOUT rather than the 503 it meant to send — slower to react, and a different thing on every dashboard that counts readiness failures. The Mongo driver takes `timeoutMS` natively; no AbortController wrapper is needed.',
+                'A hung dependency then holds the probe open until kubelet times it out, so the pod reports a probe TIMEOUT rather than the 503 it meant to send — slower to react, and a different thing on every dashboard that counts readiness failures. Bound it with `signal: AbortSignal.timeout(5000)`: the MongoDB driver ignores `timeoutMS` from 7.8 (CVE-2026-119179), so it bounds nothing.',
             );
         }
     }

@@ -133,7 +133,7 @@ const API_INDEX = `app.get('/metrics', async (_req, res) => {
 
 app.get('/healthz', async (_req: Request, res: Response) => {
     try {
-        await getDb().command({ ping: 1 }, { timeoutMS: 5000 });
+        await getDb().command({ ping: 1 }, { signal: AbortSignal.timeout(5000) });
         res.json({ ok: true });
     } catch {
         res.status(503).json({ ok: false });
@@ -229,7 +229,7 @@ test('an empty manifest directory fails rather than passing vacuously', (t) => {
 
 test('with no manifest directory configured, the code is still graded', (t) => {
     const files = good({
-        'api/src/index.ts': API_INDEX.replace('{ ping: 1 }, { timeoutMS: 5000 }', '{ ping: 1 }'),
+        'api/src/index.ts': API_INDEX.replace('{ ping: 1 }, { signal: AbortSignal.timeout(5000) }', '{ ping: 1 }'),
     });
     for (const key of Object.keys(files)) {
         if (key.startsWith('k8s/')) delete files[key];
@@ -544,16 +544,23 @@ test('a /livez rewritten into an unrecognisable shape is reported, not skipped',
 });
 
 test('a /healthz whose dependency check has no timeout is reported', (t) => {
-    const root = tree(t, good({ 'api/src/index.ts': API_INDEX.replace(', { timeoutMS: 5000 }', '') }));
+    const root = tree(
+        t,
+        good({ 'api/src/index.ts': API_INDEX.replace(', { signal: AbortSignal.timeout(5000) }', '') }),
+    );
     assert.match(whats(root).join(' '), /awaits a dependency with no timeout/);
 });
 
 test('a /healthz bounded by an AbortSignal passes', (t) => {
+    assert.deepEqual(whats(tree(t, good())), []);
+});
+
+test('a /healthz bounded by timeoutMS is reported, because the MongoDB driver ignores it', (t) => {
     const root = tree(
         t,
-        good({ 'api/src/index.ts': API_INDEX.replace('{ timeoutMS: 5000 }', '{ signal: AbortSignal.timeout(5000) }') }),
+        good({ 'api/src/index.ts': API_INDEX.replace('{ signal: AbortSignal.timeout(5000) }', '{ timeoutMS: 5000 }') }),
     );
-    assert.deepEqual(whats(root), []);
+    assert.match(whats(root).join(' '), /awaits a dependency with no timeout/);
 });
 
 // ─── 13. Listening before slow init ──────────────────────────────────────────
