@@ -32,6 +32,7 @@ import { Server } from 'socket.io';
 
 import { config } from '@/lib/config.js';
 import { logger } from '@/lib/logger.js';
+import { setPusher } from '@/lib/push.js';
 import { consumeTokenBucket } from '@/lib/token-bucket.js';
 import { verifyAccessToken } from '@/middleware/auth.js';
 
@@ -84,11 +85,10 @@ export async function initSocket(httpServer) {
     io.on('connection', (socket) => {
         void socket.join(\`user:\${socket.userId}\`);
     });
-}
 
-export function emitNotification(userId, payload) {
-    if (io === undefined) return;
-    io.to(\`user:\${userId}\`).emit('notification:new', payload);
+    setPusher((userId, event, payload) => {
+        io.to(\`user:\${userId}\`).emit(event, payload);
+    });
 }
 
 async function consumeConnectionToken(ip) {
@@ -120,11 +120,22 @@ export function verifyAccessToken(token) {
 }
 `;
 
-const SERVICE = `import { emitNotification } from '@/gateway/socket.js';
+const PUSH = `let send = null;
+
+export function setPusher(fn) {
+    send = fn;
+}
+
+export function pushToUser(userId, event, payload) {
+    send?.(userId, event, payload);
+}
+`;
+
+const SERVICE = `import { pushToUser } from '@/lib/push.js';
 
 export async function notify(userId, payload) {
     await saveNotification(userId, payload);
-    emitNotification(userId, payload);
+    pushToUser(userId, 'notification:new', payload);
 }
 `;
 
@@ -185,6 +196,7 @@ export function useNotifications() {
 const FILES = {
     'api/src/gateway/socket.ts': GATEWAY,
     'api/src/middleware/auth.ts': AUTH,
+    'api/src/lib/push.ts': PUSH,
     'api/src/services/notify.ts': SERVICE,
     'frontend/src/api/socket.ts': CLIENT,
     'frontend/src/api/auth.ts': LOGOUT,
@@ -203,7 +215,6 @@ const OPTIONS = {
     authModule: { file: 'api/src/middleware/auth.ts', fn: 'verifyAccessToken' },
     redisAdapter: { mode: 'required' },
     rooms: { join: 'personal', prefix: 'user:' },
-    emitHelpers: true,
 };
 
 const run = (root, overrides = {}) => inspectWsStandards({ root, ...OPTIONS, ...overrides });
@@ -815,59 +826,76 @@ test('a service emitting on a socket directly is reported', (t) => {
     assert.ok(whats(root).some((what) => what === 'emits on a socket directly'));
 });
 
-test('a service awaiting an emit helper is reported', (t) => {
+test('a service awaiting a push is reported', (t) => {
     const root = tree(
         t,
         good({
-            'api/src/services/notify.ts': SERVICE.replace(
-                'emitNotification(userId, payload);',
-                'await emitNotification(userId, payload);',
-            ),
+            'api/src/services/notify.ts': SERVICE.replace('    pushToUser(', '    await pushToUser('),
         }),
     );
-    assert.ok(whats(root).some((what) => what === 'awaits emitNotification()'));
+    assert.ok(whats(root).some((what) => what === 'awaits pushToUser()'));
 });
 
 test('the awaited-emit finding says persist first then emit', (t) => {
     const root = tree(
         t,
         good({
-            'api/src/services/notify.ts': SERVICE.replace(
-                'emitNotification(userId, payload);',
-                'await emitNotification(userId, payload);',
-            ),
+            'api/src/services/notify.ts': SERVICE.replace('    pushToUser(', '    await pushToUser('),
         }),
     );
     assert.ok(whys(root).some((why) => why.includes('persist first, then emit')));
 });
 
-test('a gateway with no exported emit helper is reported where helpers are required', (t) => {
+test('a push whose event name is built at runtime is reported', (t) => {
     const root = tree(
         t,
-        good({
-            'api/src/gateway/socket.ts': GATEWAY.replace(
-                'export function emitNotification',
-                'function emitNotification',
-            ),
-        }),
+        good({ 'api/src/services/notify.ts': SERVICE.replace("'notification:new'", '`notification:${kind}`') }),
     );
-    assert.ok(whats(root).some((what) => what === 'no exported emit helper'));
+    // Unread, the event also leaves its header line looking unused.
+    assert.deepEqual(whats(root), [
+        'calls pushToUser() with an event name that is not written out',
+        'the header documents `notification:new`, which nothing sends or handles',
+    ]);
 });
 
-test('a repo that does not use emit helpers is not graded on them', (t) => {
+test('the declaration of pushToUser is not read as a push', (t) => {
+    const typed = PUSH.replace(
+        'pushToUser(userId, event, payload) {',
+        'pushToUser(userId: string, event: ServerEvent, payload: unknown): void {',
+    );
+    assert.notEqual(typed, PUSH);
+    assert.deepEqual(whats(tree(t, good({ 'api/src/lib/push.ts': typed }))), []);
+});
+
+test('a push in a comment or a test file is not read', (t) => {
     const root = tree(
         t,
         good({
-            'api/src/gateway/socket.ts': GATEWAY.replace(
-                'export function emitNotification',
-                'function emitNotification',
-            ),
+            'api/src/services/other.ts': '// pushToUser(id, `x:${y}`, {})\nexport const other = 1;\n',
+            'api/src/services/__tests__/notify.test.ts': "await pushToUser('u1', 'test:only', {});\n",
         }),
     );
-    assert.deepEqual(whats(root, { emitHelpers: false }), []);
+    assert.deepEqual(whats(root), []);
+});
+
+test('a gateway that emits its own events, with nothing pushed, reports nothing', (t) => {
+    const own = GATEWAY.replace(
+        '        io.to(`user:${userId}`).emit(event, payload);',
+        "        io.to(`user:${userId}`).emit('notification:new', payload);",
+    );
+    assert.notEqual(own, GATEWAY);
+    const root = tree(t, good({ 'api/src/gateway/socket.ts': own, 'api/src/services/notify.ts': 'export {};\n' }));
+    assert.deepEqual(whats(root), []);
+    assert.equal(run(root).counts.outbound, 1);
 });
 
 // ─── 8. The header contract ──────────────────────────────────────────────────
+
+test('a pushed event missing from the header is reported', (t) => {
+    const badge = `${SERVICE}export function award(userId) {\n    pushToUser(userId, 'badge:awarded', {});\n}\n`;
+    const root = tree(t, good({ 'api/src/services/notify.ts': badge }));
+    assert.deepEqual(whats(root), ['`badge:awarded` is on the wire but not in the header contract']);
+});
 
 test('an emitted event missing from the header is reported', (t) => {
     const root = tree(
@@ -944,8 +972,8 @@ test('a contract documented beside the helper instead of in the file header is r
         ' *     notification:new — NotificationPayload { _id, type, groupKey, count }.\n',
         '',
     ).replace(
-        'export function emitNotification',
-        '/**\n * Server → Client:\n *     notification:new — NotificationPayload.\n */\nexport function emitNotification',
+        'async function consumeConnectionToken',
+        '/**\n * Server → Client:\n *     notification:new — NotificationPayload.\n */\nasync function consumeConnectionToken',
     );
     const root = tree(t, good({ 'api/src/gateway/socket.ts': moved }));
     assert.ok(
@@ -958,8 +986,8 @@ test('an event named in a line comment does not satisfy the contract', (t) => {
         ' *     notification:new — NotificationPayload { _id, type, groupKey, count }.\n',
         '',
     ).replace(
-        'export function emitNotification',
-        '// emits notification:new to the personal room\nexport function emitNotification',
+        'async function consumeConnectionToken',
+        '// emits notification:new to the personal room\nasync function consumeConnectionToken',
     );
     const root = tree(t, good({ 'api/src/gateway/socket.ts': moved }));
     assert.ok(
@@ -1380,10 +1408,7 @@ export const SERVER_EVENTS = {
 `;
 
 /** The fixture gateway, parsing each push through the table before it emits. */
-const CHECKED_GATEWAY = GATEWAY.replace(
-    ".emit('notification:new', payload);",
-    ".emit('notification:new', SERVER_EVENTS['notification:new'].parse(payload));",
-);
+const CHECKED_GATEWAY = GATEWAY.replace('.emit(event, payload);', '.emit(event, SERVER_EVENTS[event].parse(payload));');
 const EVENT_OPTIONS = { events: { file: 'packages/shared/src/events.ts', table: 'SERVER_EVENTS' } };
 
 const evented = (overrides = {}) =>
@@ -1404,9 +1429,21 @@ test('an emitted event the table does not list is reported', (t) => {
         evented({ 'packages/shared/src/events.ts': EVENTS.replace("'notification:new'", "'notification:read'") }),
     );
     assert.deepEqual(whats(root, EVENT_OPTIONS), [
-        'emits `notification:new`, which SERVER_EVENTS does not list',
+        'pushes `notification:new`, which SERVER_EVENTS does not list',
         'SERVER_EVENTS lists `notification:read`, which the gateway never emits',
     ]);
+});
+
+test('a pushed event the table does not list is reported where it is pushed', (t) => {
+    const badge = `${SERVICE}export function award(userId) {\n    pushToUser(userId, 'badge:awarded', {});\n}\n`;
+    const root = tree(t, evented({ 'api/src/services/notify.ts': badge }));
+    const found = run(root, EVENT_OPTIONS).problems.filter((problem) =>
+        problem.what.includes('SERVER_EVENTS does not list'),
+    );
+    assert.deepEqual(
+        found.map(({ file, what }) => [file, what]),
+        [['api/src/services/notify.ts', 'pushes `badge:awarded`, which SERVER_EVENTS does not list']],
+    );
 });
 
 test('a gateway that never reads the table is reported', (t) => {

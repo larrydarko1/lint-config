@@ -667,6 +667,32 @@ test('upgrade deletes a moved option nothing needs carried over, with its commen
     assert.match(config, /'electron-security': \{ sanitizers: \[\] \},/);
 });
 
+test('upgrade deletes ws-standards emitHelpers with the comment explaining it', async (t) => {
+    const root = project(t, {
+        'larry.config.ts': [
+            'export default {',
+            "    family: 'api',",
+            '    gates: {',
+            "        'ws-standards': {",
+            "            gateway: 'src/gateway/socket.ts',",
+            '            // services import `emitNotification` and never hold an io handle',
+            '            emitHelpers: true,',
+            "            rooms: { join: 'personal', prefix: 'user:' },",
+            '        },',
+            '    },',
+            '};',
+            '',
+        ].join('\n'),
+    });
+    const tree = createTree(root);
+
+    await deleteMovedOptions(tree);
+
+    const config = tree.changes().get('larry.config.ts');
+    assert.doesNotMatch(config, /emitHelpers|emitNotification/);
+    assert.match(config, /gateway: 'src\/gateway\/socket\.ts',\n\s+rooms: \{ join: 'personal', prefix: 'user:' \},/);
+});
+
 test('upgrade leaves a config with no moved option untouched', async (t) => {
     const root = project(t, {
         'larry.config.ts': "export default { family: 'api', gates: { 'ws-standards': { authModule: 'x' } } };\n",

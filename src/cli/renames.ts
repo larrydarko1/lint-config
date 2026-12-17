@@ -52,6 +52,12 @@ export const MOVED_OPTIONS: readonly MovedOption[] = [
         from: 'drainOrder',
         to: 'each process in `services`, as `drain`: move its `stages` into the service whose `entry` is its `file`, and give every other service its own',
     },
+    {
+        gate: 'ws-standards',
+        from: 'emitHelpers',
+        to: 'the gate itself, which reads every `pushToUser(…)` call a service makes through lib/push.ts and refuses an awaited one, with no option to set',
+        upgradeDeletes: true,
+    },
     // `frontend: false` said the repository held no client; the family says so now.
     ...(['error-handling/fullstack', 'ws-standards'] as const).map((gate) => ({
         gate,
