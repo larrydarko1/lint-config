@@ -1456,8 +1456,8 @@ migrations) from the api, its services and `db/migrations/`, and no longer needs
 Each database's rules are a stack of groups: on a backend, the ones every backend database
 shares, then its own. ESLint,
 `db-drift` and `security-drift` run the groups of the database named here. The shared group holds the checks
-that name no database: every process drains on SIGTERM and SIGINT, a worker in dependency order, no
-migrate-down script, the ops scripts' safety, a test and a recorded checksum per migration, and the
+that name no database: every process drains on SIGTERM and SIGINT, in the order its `drain` lists
+in `services` (one stage per server, consumer and connection it opens), no migrate-down script, the ops scripts' safety, a test and a recorded checksum per migration, and the
 restore-drill log. ESLint's shared group bans `uuid`. Called directly rather than by `larry check`,
 `checkDbDrift()` takes the database as an option: `checkDbDrift({ database: 'mongo', … })`.
 `checkDeadCode()` takes it too, `null` for a project with no database: `dead-code` reports no
@@ -1503,7 +1503,16 @@ the schema they build, so nothing needs a running database:
     examplesDir: 'db/docs/examples',
     typesFile: 'db/types.generated.ts',
     dbModules: ['src/lib/db.ts'],
-    services: [{ name: 'api', entry: 'src/index.ts' }],
+    services: [
+        {
+            name: 'api',
+            entry: 'src/index.ts',
+            drain: [
+                { what: 'closing the server', pattern: /server\.close\(/ },
+                { what: 'closing the pool', pattern: /closeDb\(\)/ },
+            ],
+        },
+    ],
     backups: { drills: 'docs/ops/restore-drills.md', latest: 'backups/latest.json', dir: 'backups' },
     ops: { backup: { file: 'scripts/backup.ts' } },
 },

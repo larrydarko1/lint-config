@@ -16,7 +16,7 @@ export type RenamedOption = {
     since: string;
 };
 
-/** A gate option that left larry.config.ts for another file. */
+/** A gate option that left its place: for another file, or another spot in larry.config.ts. */
 export type MovedOption = {
     gate: GateName;
     from: string;
@@ -46,6 +46,11 @@ export const MOVED_OPTIONS: readonly MovedOption[] = [
         from: 'frontendDirs',
         to: 'ESLint, which checks the frontend’s HTML sinks now, on the paths fullstackStandards() already has',
         upgradeDeletes: true,
+    },
+    {
+        gate: 'db-drift',
+        from: 'drainOrder',
+        to: 'each process in `services`, as `drain`: move its `stages` into the service whose `entry` is its `file`, and give every other service its own',
     },
     // `frontend: false` said the repository held no client; the family says so now.
     ...(['error-handling/fullstack', 'ws-standards'] as const).map((gate) => ({
