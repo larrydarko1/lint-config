@@ -24,6 +24,7 @@ import path from 'node:path';
 import YAML from 'yaml';
 
 import { repoReader } from './lib/files.ts';
+import { healthzProblems, READINESS_PATH } from './lib/healthz.ts';
 import { isRecord } from './lib/json.ts';
 import { isK8sDoc, type Container, type K8sDoc, type Labels, type ScrapeEndpoint } from './lib/k8s-docs.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
@@ -152,11 +153,11 @@ const UNBOUNDED_LABELS = [
 /** Anything in a /livez handler that reaches outside this process. */
 const DEPENDENCY_CALLS = /\b(?:getDb|mongo|redis|Redis|queue|Queue|fetch|ping)\b/;
 
-/** Fixed, so the two probes cannot be pointed at one handler. */
+/** One check named in a kube-linter exclusion list. */
 const EXCLUSION_ENTRY = /^\s*-\s*'?([a-z0-9-]+)'?\s*$/;
 
+/** Fixed, so the two probes cannot be pointed at one handler. */
 const LIVENESS_PATH = '/livez';
-const READINESS_PATH = '/healthz';
 
 /** Every problem found, without printing. */
 export function inspectMetrics(input: MetricsInput): MetricsInspection {
@@ -539,73 +540,17 @@ export function inspectMetrics(input: MetricsInput): MetricsInspection {
         }
     }
 
-    // ── 11. The readiness check is bounded ──────────────────────────────────
-    /** The `/healthz` bounds in milliseconds, and whether one was a name rather than a number. */
-    const healthzBounds: number[] = [];
-    let unreadBound = false;
-    for (const handler of healthzHandlers) {
-        if (!exists(handler.file)) {
-            fail(
-                handler.file,
-                'is missing',
-                `Nothing serves ${READINESS_PATH}, so the readiness probe can never pass and the pod never enters service.`,
-            );
-            continue;
-        }
-        const found = (handler.pattern ?? /app\.get\(\s*['"`]\/healthz['"`][\s\S]*?\n\}\);/).exec(
-            code(handler.file),
-        )?.[0];
-        if (found === undefined) {
-            fail(
-                handler.file,
-                `has no recognisable ${READINESS_PATH} handler`,
-                'Either it is gone, or it was rewritten into a shape this rule no longer recognises.',
-            );
-            continue;
-        }
-        if (/\bawait\b/.test(found) && (/\btimeoutMS\b/.test(found) || !/AbortSignal|timeout:/.test(found))) {
-            fail(
-                handler.file,
-                `${READINESS_PATH} awaits a dependency with no timeout`,
-                'A hung dependency then holds the probe open until kubelet times it out, so the pod reports a probe TIMEOUT rather than the 503 it meant to send — slower to react, and a different thing on every dashboard that counts readiness failures. Bound it with `signal: AbortSignal.timeout(5000)`: the MongoDB driver ignores `timeoutMS` from 7.8 (CVE-2026-119179), so it bounds nothing.',
-            );
-            continue;
-        }
-        for (const [, value] of found.matchAll(/(?:AbortSignal\.timeout\(|\btimeout:)\s*([\w.]+)/g)) {
-            const ms = Number(value?.replaceAll('_', ''));
-            if (Number.isFinite(ms)) healthzBounds.push(ms);
-            else unreadBound = true;
-        }
-    }
-
-    // ── 19. The readiness probe outlasts the /healthz bound ─────────────────
-    const bound = healthzBounds.length > 0 ? Math.max(...healthzBounds) : undefined;
-    const readinessProbes = podContainers.filter(
-        ({ deployment, container }) =>
-            (ownWorkloads === undefined || ownWorkloads.test(deployment.name)) &&
-            container.readinessProbe?.httpGet?.path === READINESS_PATH,
+    // ── 11, 19. /healthz is bounded, and readiness outlasts the bound ──────
+    problems.push(
+        ...healthzProblems(
+            healthzHandlers.map(({ file, pattern }) => ({
+                file,
+                pattern,
+                code: exists(file) ? code(file) : undefined,
+            })),
+            podContainers.filter(({ deployment }) => ownWorkloads === undefined || ownWorkloads.test(deployment.name)),
+        ),
     );
-    for (const { deployment, container } of readinessProbes) {
-        const set = container.readinessProbe?.timeoutSeconds;
-        if (bound === undefined) {
-            if (unreadBound && set === undefined) {
-                fail(
-                    deployment.rel,
-                    `Deployment \`${deployment.name}\`'s readiness probe sets no timeoutSeconds, and ${READINESS_PATH}'s timeout is not a number this gate can read`,
-                    `Kubernetes gives up on a probe after 1 s unless told otherwise, likely before the handler's own timeout can answer 503, so a slow dependency shows up as a probe timeout instead. Set \`timeoutSeconds\` a second longer than that timeout.`,
-                );
-            }
-            continue;
-        }
-        // Kubernetes' default.
-        const seconds = set ?? 1;
-        if (seconds * 1000 > bound) continue;
-        fail(
-            deployment.rel,
-            `Deployment \`${deployment.name}\`'s readiness probe gives up after ${seconds} s${set === undefined ? ' (the default)' : ''}, before ${READINESS_PATH}'s ${bound} ms timeout`,
-            `Kubernetes stops waiting first, so a slow dependency shows up as a probe timeout instead of the 503 the handler sends. Set \`timeoutSeconds\` to ${Math.floor(bound / 1000) + 1} or more.`,
-        );
-    }
 
     // ── 13. The listener starts before slow init ────────────────────────────
     if (listenBeforeInit !== undefined && exists(listenBeforeInit.file)) {
