@@ -70,14 +70,19 @@ Run each step, then `npm run ci:check` at the end.
     `baseScss` to `baseStylesheet`, and deletes the options whose job the family or ESLint does now:
     `security-drift`'s `frontendDirs`, and `frontend` in `error-handling/fullstack` and
     `ws-standards`.
-17. In an API whose `eslint.config.js` passes `apiStandards({ mongo: false })`, delete `mongo` there
+17. In `larry.config.ts`, give each process in the `db-drift` gate's `services` a `drain`: its
+    shutdown stages in the order its entry file runs them, one `{ what, pattern }` for each server,
+    consumer and connection it opens. A `drainOrder` you already have moves into the service whose
+    `entry` is its `file`, as that service's `drain`. `npx larry check db-drift` names a stage the
+    shutdown is missing: close that connection there, or it stays open at exit.
+18. In an API whose `eslint.config.js` passes `apiStandards({ mongo: false })`, delete `mongo` there
     and add `database: 'none'` to `larry.config.ts`, then delete the `db-drift` entry from its
     `gates`. `npx eslint .` names the first, `npx larry check` the second.
-18. A script that calls `checkDeadCode` itself passes the database: `checkDeadCode({ database: null })`
+19. A script that calls `checkDeadCode` itself passes the database: `checkDeadCode({ database: null })`
     in a project without one, `'mongo'` in a MongoDB API.
-19. A script that calls `checkSecurityDrift` itself passes the database the same way:
+20. A script that calls `checkSecurityDrift` itself passes the database the same way:
     `checkSecurityDrift({ database: 'mongo', … })`, or `null` for a backend without one.
-20. In an api or a layered full-stack project, run `npx eslint .` and fix what the layered rules name:
+21. In an api or a layered full-stack project, run `npx eslint .` and fix what the layered rules name:
     - a route, a middleware or the gateway that imports `lib/` beyond its request plumbing, or a
       driver's value (`ObjectId`, `new Redis`): move the call into a service, and pass ids on as
       strings for the service to parse;
@@ -89,7 +94,7 @@ Run each step, then `npm run ci:check` at the end.
       or, inside the domain, import the file itself;
     - `larry/reexport-only`: move the code into one of the domain's files and re-export it;
     - `larry/connections-in-lib`: open the connection in a `lib/` module and hand it out from there.
-21. Run `npx larry check architecture` in an api or a layered full-stack project. An api project
+22. Run `npx larry check architecture` in an api or a layered full-stack project. An api project
     first names its folder under `gates` in `larry.config.ts`:
     `'architecture': { apiDir: 'src', serviceDirs: [], sharedDirs: [] }`, and a project with
     services beyond `worker/` names them all: `'architecture': { serviceDirs: ['worker/src', 'ingestor/src'] }`.
@@ -100,10 +105,12 @@ Run each step, then `npm run ci:check` at the end.
       the script that runs it;
     - a module named `helpers`, `misc` or `common`: split it by what each function does, and name
       each file after that.
-22. Where `npx larry check metrics` says `/healthz` awaits a dependency with no timeout and the
+23. Where `npx larry check metrics` says `/healthz` awaits a dependency with no timeout and the
     call passes `{ timeoutMS: 5000 }`, pass `{ signal: AbortSignal.timeout(5000) }` instead.
-23. Where `npx larry check metrics` says a readiness probe gives up before `/healthz`'s timeout,
+24. Where `npx larry check metrics` says a readiness probe gives up before `/healthz`'s timeout,
     set its `timeoutSeconds` one second longer than that timeout: `6` for `AbortSignal.timeout(5000)`.
+25. Where `npx larry check metrics` says a liveness probe gives up after less than 5 s, set its
+    `timeoutSeconds` to `5`.
 
 ### Added
 
@@ -318,6 +325,9 @@ Run each step, then `npm run ci:check` at the end.
 - **Breaking:** the `metrics` gate checks that a readiness probe on `/healthz` waits longer than
   the handler's own timeout. Kubernetes gives up after 1 s unless the probe sets `timeoutSeconds`,
   so a handler bounded at 5 s never got to answer 503: a slow database showed up as a probe timeout.
+- **Breaking:** the `metrics` gate checks that a liveness probe on `/livez` waits at least 5 s.
+  On the 1 s default, a pod slowed down by its CPU limit under load was restarted, and its
+  traffic moved to the pods that were already struggling.
 
 ### Changed
 
@@ -386,6 +396,11 @@ Run each step, then `npm run ci:check` at the end.
   app's is `base.css`. `larry check` stops on the old name, and `larry upgrade` renames it.
 - `lintStaged()` formats staged `.css` files with Prettier, and with `stylelint: true` lints them
   too. Before, a plain stylesheet reached CI unformatted and unlinted.
+
+- **Breaking:** `db-drift` holds every process in `services` to its own `drain`, the shutdown
+  stages in order, and refuses a process that lists none. `drainOrder` checked one file, so a
+  process that opened Redis, queues or a socket gateway and never closed them passed: an API
+  that left them open waited at exit on every connected client.
 
 ### Removed
 

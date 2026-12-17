@@ -171,7 +171,16 @@ const OPTIONS = {
     examplesDir: 'db/docs/examples',
     typesFile: 'db/types.generated.ts',
     dbModules: ['src/lib/db.ts'],
-    services: [{ name: 'api', entry: 'src/index.ts' }],
+    services: [
+        {
+            name: 'api',
+            entry: 'src/index.ts',
+            drain: [
+                { what: 'closing the server', pattern: /server\.close\(\)/ },
+                { what: 'closing the client', pattern: /closeDb\(\)/ },
+            ],
+        },
+    ],
     ops: { backup: { file: 'scripts/backup.ts' } },
 };
 
@@ -547,8 +556,16 @@ test('a timeout the migrations set on the role counts instead', async (t) => {
     assert.deepEqual(result.problems, []);
 });
 
-test('a shutdown that never closes the pool is reported', async (t) => {
-    const result = await run(t, good({ 'src/index.ts': ENTRY.replace('await closeDb();', 'await db.destroy();') }));
+test('a shutdown that never closes the pool is reported, even where its drain leaves the pool out', async (t) => {
+    const result = await run(t, good({ 'src/index.ts': ENTRY.replace('await closeDb();', 'await db.destroy();') }), {
+        services: [
+            {
+                name: 'api',
+                entry: 'src/index.ts',
+                drain: [{ what: 'closing the server', pattern: /server\.close\(\)/ }],
+            },
+        ],
+    });
     assert.deepEqual(whats(result), ['does not call closeDb() on shutdown']);
 });
 

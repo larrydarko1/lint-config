@@ -121,6 +121,12 @@ export async function connectDb() {
 }
 `;
 
+/** The fixture API's shutdown, in the order API_ENTRY runs it. */
+const API_DRAIN = [
+    { what: 'closing the server', pattern: /server\.close\(\)/ },
+    { what: 'closing the client', pattern: /closeDb\(\)/ },
+];
+
 const sha = (body) => crypto.createHash('sha256').update(body).digest('hex');
 
 /** A repo that passes every rule, with named files replaced (or removed with null). */
@@ -171,7 +177,7 @@ const OPTIONS = {
     testsDir: 'db/__tests__',
     checksums: 'db/migrations/.checksums.json',
     appDirs: ['api/src'],
-    services: [{ name: 'api', entry: 'api/src/index.ts' }],
+    services: [{ name: 'api', entry: 'api/src/index.ts', drain: API_DRAIN }],
     indexAppliers: [{ file: 'api/src/lib/db.ts', applies: ['INDEXES'] }],
     packageManifests: ['package.json'],
 };
@@ -699,8 +705,10 @@ test('a handler registered from an array of quoted signals counts', async (t) =>
     assert.deepEqual(result.problems, []);
 });
 
-test('a shutdown that never closes the client is reported', async (t) => {
-    const result = await run(t, good({ 'api/src/index.ts': API_ENTRY.replace('    await closeDb();\n', '') }));
+test('a shutdown that never closes the client is reported, even where its drain leaves the client out', async (t) => {
+    const result = await run(t, good({ 'api/src/index.ts': API_ENTRY.replace('    await closeDb();\n', '') }), {
+        services: [{ name: 'api', entry: 'api/src/index.ts', drain: [API_DRAIN[0]] }],
+    });
     assert.deepEqual(whats(result), ['does not call closeDb() on shutdown']);
 });
 
@@ -709,57 +717,65 @@ test('a service that closes its client another way can opt out', async (t) => {
         t,
         good({ 'api/src/index.ts': API_ENTRY.replace('    await closeDb();\n', '    await client.close();\n') }),
         {
-            services: [{ name: 'api', entry: 'api/src/index.ts', closes: false }],
+            services: [{ name: 'api', entry: 'api/src/index.ts', closes: false, drain: [API_DRAIN[0]] }],
         },
     );
     assert.deepEqual(result.problems, []);
 });
 
+/** A worker's three-stage shutdown: the consumers, then the queues, then the client. */
+const WORKER_DRAIN = [
+    { what: 'stopping the consumers', pattern: /workers\.close\(\)/ },
+    { what: 'closing the queues', pattern: /queues\.close\(\)/ },
+    { what: 'closing the client', pattern: /client\.close\(\)/ },
+];
+
+const withWorker = (drain) => ({
+    services: [
+        { name: 'api', entry: 'api/src/index.ts', drain: API_DRAIN },
+        { name: 'worker', entry: 'worker/src/index.ts', drain },
+    ],
+});
+
 test('a drain that runs out of order is reported', async (t) => {
     const worker = `${API_ENTRY}\nawait client.close();\nawait queues.close();\nawait workers.close();\n`;
-    const result = await run(t, good({ 'worker/src/index.ts': worker }), {
-        services: [{ name: 'api', entry: 'api/src/index.ts' }],
-        drainOrder: {
-            file: 'worker/src/index.ts',
-            stages: [
-                { what: 'stopping the consumers', pattern: /workers\.close\(\)/ },
-                { what: 'closing the queues', pattern: /queues\.close\(\)/ },
-                { what: 'closing the client', pattern: /client\.close\(\)/ },
-            ],
-        },
-    });
+    const result = await run(t, good({ 'worker/src/index.ts': worker }), withWorker(WORKER_DRAIN));
     assert.equal(result.problems.length, 2);
     assert.match(result.problems[0].what, /closing the queues happens before stopping the consumers/);
 });
 
 test('a drain missing a stage is reported once, naming what is gone', async (t) => {
     const worker = `${API_ENTRY}\nawait workers.close();\nawait client.close();\n`;
-    const result = await run(t, good({ 'worker/src/index.ts': worker }), {
-        drainOrder: {
-            file: 'worker/src/index.ts',
-            stages: [
-                { what: 'stopping the consumers', pattern: /workers\.close\(\)/ },
-                { what: 'closing the queues', pattern: /queues\.close\(\)/ },
-                { what: 'closing the client', pattern: /client\.close\(\)/ },
-            ],
-        },
-    });
+    const result = await run(t, good({ 'worker/src/index.ts': worker }), withWorker(WORKER_DRAIN));
     assert.deepEqual(whats(result), ['the shutdown is missing closing the queues']);
 });
 
 test('a drain in the right order is silent', async (t) => {
     const worker = `${API_ENTRY}\nawait workers.close();\nawait queues.close();\nawait client.close();\n`;
-    const result = await run(t, good({ 'worker/src/index.ts': worker }), {
-        drainOrder: {
-            file: 'worker/src/index.ts',
-            stages: [
-                { what: 'stopping the consumers', pattern: /workers\.close\(\)/ },
-                { what: 'closing the queues', pattern: /queues\.close\(\)/ },
-                { what: 'closing the client', pattern: /client\.close\(\)/ },
-            ],
-        },
-    });
+    const result = await run(t, good({ 'worker/src/index.ts': worker }), withWorker(WORKER_DRAIN));
     assert.deepEqual(result.problems, []);
+});
+
+test('a service that lists no drain is reported, so a new process cannot skip it', async (t) => {
+    const worker = `${API_ENTRY}\nawait workers.close();\n`;
+    for (const drain of [undefined, []]) {
+        const result = await run(t, good({ 'worker/src/index.ts': worker }), withWorker(drain));
+        assert.deepEqual(whats(result), ['lists no drain for `worker`']);
+    }
+});
+
+test('each service is held to its own drain', async (t) => {
+    // The API has no queues, so the worker's stages are never looked for in its entry
+    const worker = `${API_ENTRY}\nawait workers.close();\nawait queues.close();\nawait client.close();\n`;
+    const result = await run(
+        t,
+        good({ 'api/src/index.ts': API_ENTRY.replace('    await closeDb();\n', ''), 'worker/src/index.ts': worker }),
+        withWorker(WORKER_DRAIN),
+    );
+    assert.deepEqual(whats(result), [
+        'the shutdown is missing closing the client',
+        'does not call closeDb() on shutdown',
+    ]);
 });
 
 // ── 14. The manifest is applied ──────────────────────────────────────────────

@@ -128,7 +128,6 @@ const OPTION_NAMES = everyOption({
         'collectionTypes',
         'collectionsExport',
         'dbModules',
-        'drainOrder',
         'examplesDir',
         'indexAppliers',
         'indexExports',

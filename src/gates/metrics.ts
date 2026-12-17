@@ -17,6 +17,7 @@
  *   17.  The route label is looked up in the route table, never rebuilt from the request.
  *   18.  CI knows about every CRD the manifests use.
  *   19.  The readiness probe waits longer than the `/healthz` bound.
+ *   20.  The liveness probe waits long enough for a busy loop to answer.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,7 +27,15 @@ import YAML from 'yaml';
 import { repoReader } from './lib/files.ts';
 import { healthzProblems, READINESS_PATH } from './lib/healthz.ts';
 import { isRecord } from './lib/json.ts';
-import { isK8sDoc, type Container, type K8sDoc, type Labels, type ScrapeEndpoint } from './lib/k8s-docs.ts';
+import {
+    isK8sDoc,
+    type Container,
+    type K8sDoc,
+    type Labels,
+    type ProbeHandler,
+    type ScrapeEndpoint,
+} from './lib/k8s-docs.ts';
+import { LIVENESS_PATH, livezProblems } from './lib/livez.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, plural, type GateFailure } from './lib/report.ts';
 import { routeLabelProblems, type RouteLabel } from './lib/route-label.ts';
@@ -150,14 +159,8 @@ const UNBOUNDED_LABELS = [
     'sessionId',
 ];
 
-/** Anything in a /livez handler that reaches outside this process. */
-const DEPENDENCY_CALLS = /\b(?:getDb|mongo|redis|Redis|queue|Queue|fetch|ping)\b/;
-
 /** One check named in a kube-linter exclusion list. */
 const EXCLUSION_ENTRY = /^\s*-\s*'?([a-z0-9-]+)'?\s*$/;
-
-/** Fixed, so the two probes cannot be pointed at one handler. */
-const LIVENESS_PATH = '/livez';
 
 /** Every problem found, without printing. */
 export function inspectMetrics(input: MetricsInput): MetricsInspection {
@@ -502,54 +505,15 @@ export function inspectMetrics(input: MetricsInput): MetricsInspection {
         }
     }
 
-    // ── 10. /livez is dependency-free ───────────────────────────────────────
-    for (const handler of livezHandlers) {
-        if (!exists(handler.file)) {
-            fail(
-                handler.file,
-                'is missing',
-                `The ${LIVENESS_PATH} handler this rule reads is gone. If it moved, say so in the check script rather than leaving the rule unenforced.`,
-            );
-            continue;
-        }
-        const found = (handler.pattern ?? /app\.get\(\s*['"`]\/livez['"`][\s\S]*?\n\}\);/).exec(
-            code(handler.file),
-        )?.[0];
-        if (found === undefined) {
-            fail(
-                handler.file,
-                `has no recognisable ${LIVENESS_PATH} handler`,
-                'Either the endpoint was removed — in which case the liveness probes can never pass — or it was rewritten into a shape this rule no longer recognises. Both need a human.',
-            );
-            continue;
-        }
-        if (/\bawait\b/.test(found)) {
-            fail(
-                handler.file,
-                `${LIVENESS_PATH} awaits something`,
-                'Liveness must be answerable synchronously. Anything awaited is a dependency, and a dependency in liveness turns an outage into a restart storm. Dependencies belong in readiness, where the pod is merely pulled from the load balancer and recovers by itself.',
-            );
-        }
-        const dependency = DEPENDENCY_CALLS.exec(found)?.[0];
-        if (dependency !== undefined) {
-            fail(
-                handler.file,
-                `${LIVENESS_PATH} references a dependency (\`${dependency}\`)`,
-                'Same reason: the probe must prove only that this event loop is turning. Move the check to readiness.',
-            );
-        }
-    }
-
-    // ── 11, 19. /healthz is bounded, and readiness outlasts the bound ──────
+    // ── 10–11, 19–20. Both handlers, and how long each probe waits for its own ──
+    const handlerCode = (handlers: Handler[]): ProbeHandler[] =>
+        handlers.map(({ file, pattern }) => ({ file, pattern, code: exists(file) ? code(file) : undefined }));
+    const ownContainers = podContainers.filter(
+        ({ deployment }) => ownWorkloads === undefined || ownWorkloads.test(deployment.name),
+    );
     problems.push(
-        ...healthzProblems(
-            healthzHandlers.map(({ file, pattern }) => ({
-                file,
-                pattern,
-                code: exists(file) ? code(file) : undefined,
-            })),
-            podContainers.filter(({ deployment }) => ownWorkloads === undefined || ownWorkloads.test(deployment.name)),
-        ),
+        ...livezProblems(handlerCode(livezHandlers), ownContainers),
+        ...healthzProblems(handlerCode(healthzHandlers), ownContainers),
     );
 
     // ── 13. The listener starts before slow init ────────────────────────────
@@ -685,7 +649,7 @@ export function checkMetrics({ root = REPO_ROOT, ...rest }: MetricsOptions): voi
                   `${LIVENESS_PATH} dependency-free and listening before slow init, a bounded ${READINESS_PATH}, no unbounded metric label.`
                 : `${plural(counts.monitors, 'ServiceMonitor')} resolving through ${plural(counts.services, 'named Service port')} ` +
                   `to ${plural(counts.workloads, 'workload')}, each admitted from the monitoring namespace and scraped in step with the gauge refresh; ` +
-                  `probes by httpGet only, ${LIVENESS_PATH} dependency-free and listening before slow init, readiness outlasting ${READINESS_PATH}'s timeout, no unbounded metric label, ` +
+                  `probes by httpGet only, ${LIVENESS_PATH} dependency-free and listening before slow init, readiness outlasting ${READINESS_PATH}'s timeout and liveness a busy loop, no unbounded metric label, ` +
                   `and ${plural(counts.crdKinds.length, 'CRD kind')} registered for CI${counts.crdKinds.length > 0 ? ` (${counts.crdKinds.join(', ')})` : ''}.`,
         notMachineChecked:
             'Whether a metric is worth collecting, whether the histogram buckets suit the real latency distribution, or whether an alert threshold is the right one. Nor whether Prometheus is deployed at all — this proves the chain is wired, not that anything is listening at the far end of it.',

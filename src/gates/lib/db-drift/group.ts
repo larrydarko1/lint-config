@@ -4,11 +4,19 @@
  */
 import type { GateFailure } from '../report.ts';
 
+/** One step of a process's shutdown, found in its entry file by `pattern`. */
+type DrainStage = { what: string; pattern: RegExp };
+
 /** A deployable process that holds a database connection. */
 export type DbService = {
     name: string;
     /** Its entry file, which must handle SIGTERM/SIGINT. */
     entry: string;
+    /**
+     * Required. Its shutdown in `entry`, in order, from what takes in work to what stores it:
+     * one stage for each server, consumer and connection the process opens.
+     */
+    drain?: DrainStage[];
     /** Set false for a process that closes its client some other way. Default: true. */
     closes?: boolean;
 };

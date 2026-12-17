@@ -379,6 +379,9 @@ test('an option that moved out of larry.config.ts says where it went', () => {
     assert.deepEqual(unknownOptionProblems('security-drift', { frontendDirs: ['frontend/src'] }), [
         '"security-drift".frontendDirs moved to ESLint, which checks the frontend’s HTML sinks now, on the paths fullstackStandards() already has. `npx larry upgrade` deletes the line.',
     ]);
+    assert.deepEqual(unknownOptionProblems('db-drift', { drainOrder: { file: 'worker/src/index.ts', stages: [] } }), [
+        '"db-drift".drainOrder moved to each process in `services`, as `drain`: move its `stages` into the service whose `entry` is its `file`, and give every other service its own.',
+    ]);
     // The gates' own `frontend: false` said there was no client here; the family says so now.
     for (const gate of ['error-handling/fullstack', 'ws-standards']) {
         assert.deepEqual(unknownOptionProblems(gate, { frontend: false }), [

@@ -1,15 +1,9 @@
 /**
- * The drift checks no database changes: every process drains before it exits, a queue
- * worker in dependency order, no migrate-down script, and the ops scripts' safety.
+ * The drift checks no database changes: every process drains before it exits, in the
+ * order it lists, no migrate-down script, and the ops scripts' safety.
  */
 import { recordAt } from '../json.ts';
 import type { DbService, DriftGroup, DriftResult } from './group.ts';
-
-/** An ordered drain, from what produces work to what stores it. */
-type DrainOrder = {
-    file: string;
-    stages: { what: string; pattern: RegExp }[];
-};
 
 type SharedOps = {
     /** Destructive scripts that must refuse to run when NODE_ENV=production. */
@@ -31,8 +25,6 @@ type SharedOps = {
 export type SharedDriftOptions = {
     /** Every process that holds a connection. */
     services?: DbService[];
-    /** A queue worker's ordered shutdown. */
-    drainOrder?: DrainOrder;
     /** Manifests to check for a migrate-down script. */
     packageManifests?: string[];
     /** Operational script safety. Omit in a repo with no ops scripts. */
@@ -41,10 +33,7 @@ export type SharedDriftOptions = {
 
 export const sharedDrift: DriftGroup<SharedDriftOptions> = {
     anchors: (): string[] => [],
-    inspect: (
-        { services = [], drainOrder, packageManifests = [], ops },
-        { read, exists, fail },
-    ): Promise<DriftResult> => {
+    inspect: ({ services = [], packageManifests = [], ops }, { read, exists, fail }): Promise<DriftResult> => {
         // ── 12. Every service drains before it exits ─────────────────────────────
         for (const service of services) {
             const source = read(service.entry);
@@ -59,28 +48,37 @@ export const sharedDrift: DriftGroup<SharedDriftOptions> = {
             }
         }
 
-        // ── 13. A queue worker drains in dependency order ────────────────────────
-        // Consumers stop before the database client closes: active jobs are in-flight writes.
-        if (drainOrder !== undefined) {
-            const source = read(drainOrder.file);
-            const found = drainOrder.stages.map((stage) => ({ ...stage, at: source.search(stage.pattern) }));
+        // ── 13. Every service drains in the order it lists ───────────────────────
+        // What takes in work stops before what stores it: active requests and jobs are in-flight writes.
+        for (const service of services) {
+            const stages = service.drain ?? [];
+            if (stages.length === 0) {
+                fail(
+                    service.entry,
+                    `lists no drain for \`${service.name}\``,
+                    'Each server, consumer and connection the process opens is a stage of its shutdown. With none listed, one left open at exit, or closed under a write still running, passes unnoticed until a deploy. List them as `drain` on the service, in the order they close.',
+                );
+                continue;
+            }
+            const source = read(service.entry);
+            const found = stages.map((stage) => ({ ...stage, at: source.search(stage.pattern) }));
             const missing = found.filter((stage) => stage.at === -1);
 
             if (missing.length > 0) {
                 fail(
-                    drainOrder.file,
+                    service.entry,
                     `the shutdown is missing ${missing.map((stage) => stage.what).join(', ')}`,
-                    'Either the shutdown was restructured — in which case re-point this rule — or a stage was dropped. Both need a human, because neither shows up until a deploy.',
+                    'Either the shutdown was restructured — in which case re-point the stage — or a stage was dropped, and that connection stays open at exit. Both need a human, because neither shows up until a deploy.',
                 );
+                continue;
             }
-            const pairs =
-                missing.length > 0 ? [] : found.slice(1).map((current, i) => ({ previous: found[i], current }));
-            for (const { previous, current } of pairs) {
+            for (const [i, current] of found.entries()) {
+                const previous = found[i - 1];
                 if (previous === undefined || previous.at < current.at) continue;
                 fail(
-                    drainOrder.file,
+                    service.entry,
                     `${current.what} happens before ${previous.what}`,
-                    'The drain has to run in dependency order, from the thing that produces work to the thing that stores it. Any other order severs a write that was already in progress.',
+                    'The drain has to run in dependency order, from the thing that takes in work to the thing that stores it. Any other order severs a write that was already in progress.',
                 );
             }
         }

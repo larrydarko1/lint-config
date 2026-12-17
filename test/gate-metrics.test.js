@@ -68,6 +68,7 @@ spec:
             httpGet:
               path: /livez
               port: 9100
+            timeoutSeconds: 5
 `;
 
 const POLICY = `apiVersion: networking.k8s.io/v1
@@ -640,6 +641,39 @@ test('a bound named by a constant asks the probe to set timeoutSeconds', (t) => 
 test("a third-party workload's readiness probe keeps its own timeout", (t) => {
     const root = tree(t, good({ 'k8s/api/deployment.yaml': apiDeployment().replace('name: api\n', 'name: redis\n') }));
     assert.deepEqual(probeTimeouts(root), []);
+});
+
+// ─── 20. The liveness probe waits out a busy loop ────────────────────────────
+
+const livenessTimeouts = (root) => whats(root).filter((what) => /liveness probe gives up/.test(what));
+
+test('a liveness probe left on the 1 s default is reported', (t) => {
+    const root = tree(
+        t,
+        good({ 'k8s/worker/deployment.yaml': DEPLOYMENT.replace('            timeoutSeconds: 5\n', '') }),
+    );
+    assert.deepEqual(livenessTimeouts(root), ["Deployment `worker`'s liveness probe gives up after 1 s (the default)"]);
+});
+
+test('a liveness probe that gives up after 4 s is reported', (t) => {
+    const root = tree(
+        t,
+        good({ 'k8s/worker/deployment.yaml': DEPLOYMENT.replace('timeoutSeconds: 5', 'timeoutSeconds: 4') }),
+    );
+    assert.deepEqual(livenessTimeouts(root), ["Deployment `worker`'s liveness probe gives up after 4 s"]);
+});
+
+test('a liveness probe that waits 5 s passes', (t) => {
+    assert.deepEqual(livenessTimeouts(tree(t, good())), []);
+});
+
+test("a third-party workload's liveness probe keeps its own timeout", (t) => {
+    const chart = DEPLOYMENT.replace('name: worker\n', 'name: grafana\n').replace(
+        '            timeoutSeconds: 5\n',
+        '',
+    );
+    const root = tree(t, good({ 'k8s/grafana/deployment.yaml': chart }));
+    assert.deepEqual(livenessTimeouts(root), []);
 });
 
 // ─── 13. Listening before slow init ──────────────────────────────────────────
