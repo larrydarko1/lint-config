@@ -1,8 +1,8 @@
 /**
  * `larry upgrade`, run as a child process in invented repositories that set this package
  * up the way an older release did: one script per gate in scripts/checks. The renames
- * are tested on the functions, with a table of their own, since no option has been
- * renamed yet.
+ * are tested on the functions, with a table of their own, so a release that renames an
+ * option changes no test.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

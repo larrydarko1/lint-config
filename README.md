@@ -145,8 +145,9 @@ runs.
   checked the same way as before. Remove a skip to run that gate.
 - **Renamed options.** When a release renames a gate's option, `larry check` stops on the old name
   and says so, and `larry upgrade` renames it in `larry.config.ts`, keeping its value and comments.
-  Upgrade knows every rename ever made, so it catches up a project that skipped releases. No option
-  has been renamed yet.
+  Upgrade knows every rename ever made, so it catches up a project that skipped releases. An option
+  whose job moved out of `larry.config.ts` is refused the same way, with where it went; upgrade
+  deletes it when nothing in it needs carrying over.
 
 ## Config files
 
