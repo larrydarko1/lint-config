@@ -377,12 +377,12 @@ test('an option that moved out of larry.config.ts says where it went', () => {
         '"electron-security".sanitizers moved to ESLint, which checks the renderer’s HTML sinks now: pass the same list to electronStandards() as `security.sanitizers` in eslint.config.js.',
     ]);
     assert.deepEqual(unknownOptionProblems('security-drift', { frontendDirs: ['frontend/src'] }), [
-        '"security-drift".frontendDirs moved to ESLint, which checks the frontend’s HTML sinks now, on the paths fullstackStandards() already has: delete the line.',
+        '"security-drift".frontendDirs moved to ESLint, which checks the frontend’s HTML sinks now, on the paths fullstackStandards() already has. `npx larry upgrade` deletes the line.',
     ]);
     // The gates' own `frontend: false` said there was no client here; the family says so now.
     for (const gate of ['error-handling/fullstack', 'ws-standards']) {
         assert.deepEqual(unknownOptionProblems(gate, { frontend: false }), [
-            `"${gate}".frontend moved to the family, which says whether the frontend is in the repository: a fullstack project’s is, an api project’s is not. Delete the line.`,
+            `"${gate}".frontend moved to the family, which says whether the frontend is in the repository: a fullstack project’s is, an api project’s is not. \`npx larry upgrade\` deletes the line.`,
         ]);
     }
 });

@@ -17,6 +17,7 @@ type K8sPort = {
 type Probe = {
     exec?: { command?: string[] };
     httpGet?: { path?: string; port?: number | string };
+    timeoutSeconds?: number;
 };
 
 export type Container = {
@@ -97,7 +98,8 @@ const isProbe = (probe: unknown): boolean =>
     isOptional(
         probe['httpGet'],
         (value) => isRecord(value) && isOptional(value['path'], isString) && isOptional(value['port'], isPortRef),
-    );
+    ) &&
+    isOptional(probe['timeoutSeconds'], isNumber);
 
 const isPort = (port: unknown): boolean =>
     isRecord(port) &&

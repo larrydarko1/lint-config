@@ -1,8 +1,8 @@
 /**
  * `larry upgrade`, run as a child process in invented repositories that set this package
  * up the way an older release did: one script per gate in scripts/checks. The renames
- * are tested on the functions, with a table of their own, since no option has been
- * renamed yet.
+ * are tested on the functions, with a table of their own, so a release that renames an
+ * option changes no test.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,6 +15,7 @@ import { pathToFileURL } from 'node:url';
 
 import { loadConfig } from '../src/cli/load-config.ts';
 import { applyEdits, importEdits, parseSource } from '../src/cli/migrations/config-source.ts';
+import { deleteMovedOptions } from '../src/cli/migrations/moved-options.ts';
 import { renameOptions } from '../src/cli/migrations/renamed-options.ts';
 import { createTree } from '../src/cli/migrations/tree.ts';
 import { renamedOptionProblems } from '../src/cli/renames.ts';
@@ -630,4 +631,47 @@ test('upgrade renames an old option in larry.config.ts, keeping its value and co
     assert.match(config, /\/\/ Tests too\.\n\s+scan: \['src', 'test'\],/);
     assert.match(config, /'duplication': \{ minTokens: tokens \},/);
     assert.match(config, /'audit': \{ ignore: \[\], allowlist: \[\] \},/);
+});
+
+test('upgrade deletes a moved option nothing needs carried over, with its comments, and leaves one that must move', async (t) => {
+    const root = project(t, {
+        'larry.config.ts': [
+            "import { defineConfig } from '@larrydarko/lint-config/config';",
+            '',
+            'export default defineConfig({',
+            "    family: 'fullstack',",
+            '    gates: {',
+            "        'security-drift': {",
+            "            backendDirs: ['api/src'], // the API only",
+            "            // Where the frontend's sinks are.",
+            "            frontendDirs: ['frontend/src'], // checked by ESLint now",
+            "            config: 'api/src/lib/config.ts',",
+            '        },',
+            "        'ws-standards': { frontend: false },",
+            "        'error-handling/fullstack': { frontend: false, baseline: 3 },",
+            "        'electron-security': { sanitizers: [] },",
+            '    },',
+            '});',
+            '',
+        ].join('\n'),
+    });
+    const tree = createTree(root);
+
+    assert.deepEqual(await deleteMovedOptions(tree), []);
+
+    const config = tree.changes().get('larry.config.ts');
+    assert.match(config, /backendDirs: \['api\/src'\], \/\/ the API only\n\s+config: 'api\/src\/lib\/config\.ts',/);
+    assert.doesNotMatch(config, /frontendDirs|frontend's sinks|checked by ESLint|frontend: false/);
+    assert.match(config, /'ws-standards': \{\},/);
+    assert.match(config, /'error-handling\/fullstack': \{ baseline: 3 \},/);
+    assert.match(config, /'electron-security': \{ sanitizers: \[\] \},/);
+});
+
+test('upgrade leaves a config with no moved option untouched', async (t) => {
+    const root = project(t, {
+        'larry.config.ts': "export default { family: 'api', gates: { 'ws-standards': { authModule: 'x' } } };\n",
+    });
+    const tree = createTree(root);
+    await deleteMovedOptions(tree);
+    assert.equal(tree.changes().size, 0);
 });

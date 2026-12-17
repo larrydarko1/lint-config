@@ -55,17 +55,21 @@ list them yourself.
 ## Set up a project
 
 ```bash
-npx larry init spa --distribution closed   # the family, and whether the app's source is published
-npm install                                # `prepare` installs the git hooks
-npx larry doctor                           # checks the install
+npx --no larry init spa --distribution closed   # the family, and whether the app's source is published
+npm install                                     # `prepare` installs the git hooks
+npx --no larry doctor                           # checks the install
 ```
+
+`--no` stops npx from downloading what it can't find. The npm registry has an unrelated package
+called `larry`, so where the install above failed or `node_modules` is out of date, a plain
+`npx larry` offers to download that one and run it, and in a script or CI it does so without asking.
 
 The base family also needs `--runtime node`, `browser` or `both`, since nothing in the repository
 says where its source runs, and `--versioning semver` or `calver`, since no family decides how its
 releases are numbered (see [Versioning](#versioning)):
-`npx larry init base --distribution open --runtime node --versioning semver`.
+`npx --no larry init base --distribution open --runtime node --versioning semver`.
 
-At a terminal, `npx larry init` on its own asks for each of these: the family (starting on the one
+At a terminal, `npx --no larry init` on its own asks for each of these: the family (starting on the one
 package.json points at, such as spa for a project that depends on Vue), the distribution and, for
 base, the runtime and the versioning. A flag that is given is not asked again. When it finishes it prints the command
 that skips the questions. In CI or a pipe nothing is asked: a missing option is a usage error, as
@@ -118,8 +122,8 @@ text is the same without the colour, which a pipe, `NO_COLOR` or `FORCE_COLOR=0`
 
 ```bash
 npm i -D @larrydarko/lint-config
-npx larry upgrade --dry-run   # lists what it would change
-npx larry upgrade             # changes it; read the diff, then run `npm run ci:check`
+npx --no larry upgrade --dry-run   # lists what it would change
+npx --no larry upgrade             # changes it; read the diff, then run `npm run ci:check`
 ```
 
 Then follow the release's **Upgrading** steps in [CHANGELOG.md](CHANGELOG.md), for every release
@@ -145,8 +149,9 @@ runs.
   checked the same way as before. Remove a skip to run that gate.
 - **Renamed options.** When a release renames a gate's option, `larry check` stops on the old name
   and says so, and `larry upgrade` renames it in `larry.config.ts`, keeping its value and comments.
-  Upgrade knows every rename ever made, so it catches up a project that skipped releases. No option
-  has been renamed yet.
+  Upgrade knows every rename ever made, so it catches up a project that skipped releases. An option
+  whose job moved out of `larry.config.ts` is refused the same way, with where it went; upgrade
+  deletes it when nothing in it needs carrying over.
 
 ## Config files
 
@@ -2161,7 +2166,7 @@ npm uninstall @larrydarko/lint-config && npm i -D file:../lint-config
 
 This is for trying a change, not for committing. A `file:` dependency ties the project's lockfile
 to your folder layout, so CI and fresh clones cannot install it. Switch back to the published
-version, and remove `install-links` from `.npmrc`, before you commit. `npx larry doctor` in the
+version, and remove `install-links` from `.npmrc`, before you commit. `npx --no larry doctor` in the
 project notes the local copy, and fails on a symlinked one or a leftover `install-links`:
 
 ```bash

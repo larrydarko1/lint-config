@@ -16,6 +16,7 @@
  *   16.  No unbounded metric label.
  *   17.  The route label is looked up in the route table, never rebuilt from the request.
  *   18.  CI knows about every CRD the manifests use.
+ *   19.  The readiness probe waits longer than the `/healthz` bound.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,6 +24,7 @@ import path from 'node:path';
 import YAML from 'yaml';
 
 import { repoReader } from './lib/files.ts';
+import { healthzProblems, READINESS_PATH } from './lib/healthz.ts';
 import { isRecord } from './lib/json.ts';
 import { isK8sDoc, type Container, type K8sDoc, type Labels, type ScrapeEndpoint } from './lib/k8s-docs.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
@@ -81,9 +83,9 @@ type MetricsInput = {
     listenBeforeInit?: { file: string; listen: string; slowInit: RegExp };
     /** Every `/livez` handler — each must await nothing and touch no dependency. */
     livezHandlers?: Handler[];
-    /** Every `/healthz` handler — each dependency check must be bounded by a timeout. */
+    /** Every `/healthz` handler: each dependency check is bounded by a timeout the readiness probe outlasts. */
     healthzHandlers?: Handler[];
-    /** Deployments whose probe paths this repo owns. Others are third-party charts. */
+    /** Deployments whose probe paths and readiness timeout this repo owns. Others are third-party charts. */
     ownWorkloads?: RegExp;
     /** Deployments that pull their work, and so must have no readiness probe. */
     queueConsumers?: RegExp;
@@ -151,11 +153,11 @@ const UNBOUNDED_LABELS = [
 /** Anything in a /livez handler that reaches outside this process. */
 const DEPENDENCY_CALLS = /\b(?:getDb|mongo|redis|Redis|queue|Queue|fetch|ping)\b/;
 
-/** Fixed, so the two probes cannot be pointed at one handler. */
+/** One check named in a kube-linter exclusion list. */
 const EXCLUSION_ENTRY = /^\s*-\s*'?([a-z0-9-]+)'?\s*$/;
 
+/** Fixed, so the two probes cannot be pointed at one handler. */
 const LIVENESS_PATH = '/livez';
-const READINESS_PATH = '/healthz';
 
 /** Every problem found, without printing. */
 export function inspectMetrics(input: MetricsInput): MetricsInspection {
@@ -538,35 +540,17 @@ export function inspectMetrics(input: MetricsInput): MetricsInspection {
         }
     }
 
-    // ── 11. The readiness check is bounded ──────────────────────────────────
-    for (const handler of healthzHandlers) {
-        if (!exists(handler.file)) {
-            fail(
-                handler.file,
-                'is missing',
-                `Nothing serves ${READINESS_PATH}, so the readiness probe can never pass and the pod never enters service.`,
-            );
-            continue;
-        }
-        const found = (handler.pattern ?? /app\.get\(\s*['"`]\/healthz['"`][\s\S]*?\n\}\);/).exec(
-            code(handler.file),
-        )?.[0];
-        if (found === undefined) {
-            fail(
-                handler.file,
-                `has no recognisable ${READINESS_PATH} handler`,
-                'Either it is gone, or it was rewritten into a shape this rule no longer recognises.',
-            );
-            continue;
-        }
-        if (/\bawait\b/.test(found) && !/timeoutMS|AbortSignal|timeout:/.test(found)) {
-            fail(
-                handler.file,
-                `${READINESS_PATH} awaits a dependency with no timeout`,
-                'A hung dependency then holds the probe open until kubelet times it out, so the pod reports a probe TIMEOUT rather than the 503 it meant to send — slower to react, and a different thing on every dashboard that counts readiness failures. The Mongo driver takes `timeoutMS` natively; no AbortController wrapper is needed.',
-            );
-        }
-    }
+    // ── 11, 19. /healthz is bounded, and readiness outlasts the bound ──────
+    problems.push(
+        ...healthzProblems(
+            healthzHandlers.map(({ file, pattern }) => ({
+                file,
+                pattern,
+                code: exists(file) ? code(file) : undefined,
+            })),
+            podContainers.filter(({ deployment }) => ownWorkloads === undefined || ownWorkloads.test(deployment.name)),
+        ),
+    );
 
     // ── 13. The listener starts before slow init ────────────────────────────
     if (listenBeforeInit !== undefined && exists(listenBeforeInit.file)) {
@@ -701,7 +685,7 @@ export function checkMetrics({ root = REPO_ROOT, ...rest }: MetricsOptions): voi
                   `${LIVENESS_PATH} dependency-free and listening before slow init, a bounded ${READINESS_PATH}, no unbounded metric label.`
                 : `${plural(counts.monitors, 'ServiceMonitor')} resolving through ${plural(counts.services, 'named Service port')} ` +
                   `to ${plural(counts.workloads, 'workload')}, each admitted from the monitoring namespace and scraped in step with the gauge refresh; ` +
-                  `probes by httpGet only, ${LIVENESS_PATH} dependency-free and listening before slow init, no unbounded metric label, ` +
+                  `probes by httpGet only, ${LIVENESS_PATH} dependency-free and listening before slow init, readiness outlasting ${READINESS_PATH}'s timeout, no unbounded metric label, ` +
                   `and ${plural(counts.crdKinds.length, 'CRD kind')} registered for CI${counts.crdKinds.length > 0 ? ` (${counts.crdKinds.join(', ')})` : ''}.`,
         notMachineChecked:
             'Whether a metric is worth collecting, whether the histogram buckets suit the real latency distribution, or whether an alert threshold is the right one. Nor whether Prometheus is deployed at all — this proves the chain is wired, not that anything is listening at the far end of it.',
