@@ -17,6 +17,7 @@
  *   17.  The route label is looked up in the route table, never rebuilt from the request.
  *   18.  CI knows about every CRD the manifests use.
  *   19.  The readiness probe waits longer than the `/healthz` bound.
+ *   20.  The liveness probe waits long enough for a busy loop to answer.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,6 +28,7 @@ import { repoReader } from './lib/files.ts';
 import { healthzProblems, READINESS_PATH } from './lib/healthz.ts';
 import { isRecord } from './lib/json.ts';
 import { isK8sDoc, type Container, type K8sDoc, type Labels, type ScrapeEndpoint } from './lib/k8s-docs.ts';
+import { LIVENESS_PATH, livenessProblems } from './lib/livez.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, plural, type GateFailure } from './lib/report.ts';
 import { routeLabelProblems, type RouteLabel } from './lib/route-label.ts';
@@ -155,9 +157,6 @@ const DEPENDENCY_CALLS = /\b(?:getDb|mongo|redis|Redis|queue|Queue|fetch|ping)\b
 
 /** One check named in a kube-linter exclusion list. */
 const EXCLUSION_ENTRY = /^\s*-\s*'?([a-z0-9-]+)'?\s*$/;
-
-/** Fixed, so the two probes cannot be pointed at one handler. */
-const LIVENESS_PATH = '/livez';
 
 /** Every problem found, without printing. */
 export function inspectMetrics(input: MetricsInput): MetricsInspection {
@@ -540,7 +539,10 @@ export function inspectMetrics(input: MetricsInput): MetricsInspection {
         }
     }
 
-    // ── 11, 19. /healthz is bounded, and readiness outlasts the bound ──────
+    // ── 11, 19–20. /healthz is bounded, and each probe waits long enough ──
+    const ownContainers = podContainers.filter(
+        ({ deployment }) => ownWorkloads === undefined || ownWorkloads.test(deployment.name),
+    );
     problems.push(
         ...healthzProblems(
             healthzHandlers.map(({ file, pattern }) => ({
@@ -548,8 +550,9 @@ export function inspectMetrics(input: MetricsInput): MetricsInspection {
                 pattern,
                 code: exists(file) ? code(file) : undefined,
             })),
-            podContainers.filter(({ deployment }) => ownWorkloads === undefined || ownWorkloads.test(deployment.name)),
+            ownContainers,
         ),
+        ...livenessProblems(ownContainers),
     );
 
     // ── 13. The listener starts before slow init ────────────────────────────
@@ -685,7 +688,7 @@ export function checkMetrics({ root = REPO_ROOT, ...rest }: MetricsOptions): voi
                   `${LIVENESS_PATH} dependency-free and listening before slow init, a bounded ${READINESS_PATH}, no unbounded metric label.`
                 : `${plural(counts.monitors, 'ServiceMonitor')} resolving through ${plural(counts.services, 'named Service port')} ` +
                   `to ${plural(counts.workloads, 'workload')}, each admitted from the monitoring namespace and scraped in step with the gauge refresh; ` +
-                  `probes by httpGet only, ${LIVENESS_PATH} dependency-free and listening before slow init, readiness outlasting ${READINESS_PATH}'s timeout, no unbounded metric label, ` +
+                  `probes by httpGet only, ${LIVENESS_PATH} dependency-free and listening before slow init, readiness outlasting ${READINESS_PATH}'s timeout and liveness a busy loop, no unbounded metric label, ` +
                   `and ${plural(counts.crdKinds.length, 'CRD kind')} registered for CI${counts.crdKinds.length > 0 ? ` (${counts.crdKinds.join(', ')})` : ''}.`,
         notMachineChecked:
             'Whether a metric is worth collecting, whether the histogram buckets suit the real latency distribution, or whether an alert threshold is the right one. Nor whether Prometheus is deployed at all — this proves the chain is wired, not that anything is listening at the far end of it.',

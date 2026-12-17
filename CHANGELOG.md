@@ -104,6 +104,8 @@ Run each step, then `npm run ci:check` at the end.
     call passes `{ timeoutMS: 5000 }`, pass `{ signal: AbortSignal.timeout(5000) }` instead.
 23. Where `npx larry check metrics` says a readiness probe gives up before `/healthz`'s timeout,
     set its `timeoutSeconds` one second longer than that timeout: `6` for `AbortSignal.timeout(5000)`.
+24. Where `npx larry check metrics` says a liveness probe gives up after less than 5 s, set its
+    `timeoutSeconds` to `5`.
 
 ### Added
 
@@ -318,6 +320,9 @@ Run each step, then `npm run ci:check` at the end.
 - **Breaking:** the `metrics` gate checks that a readiness probe on `/healthz` waits longer than
   the handler's own timeout. Kubernetes gives up after 1 s unless the probe sets `timeoutSeconds`,
   so a handler bounded at 5 s never got to answer 503: a slow database showed up as a probe timeout.
+- **Breaking:** the `metrics` gate checks that a liveness probe on `/livez` waits at least 5 s.
+  On the 1 s default, a pod slowed down by its CPU limit under load was restarted, and its
+  traffic moved to the pods that were already struggling.
 
 ### Changed
 

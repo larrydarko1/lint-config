@@ -27,6 +27,9 @@ export type Container = {
     readinessProbe?: Probe;
 };
 
+/** A container of a Deployment this repository owns, with the Deployment it came from. */
+export type OwnContainer = { deployment: { rel: string; name: string }; container: Container };
+
 /** One endpoint a ServiceMonitor scrapes: a Service port by name. */
 export type ScrapeEndpoint = { port?: string; path?: string; interval?: string };
 
