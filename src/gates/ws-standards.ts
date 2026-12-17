@@ -26,7 +26,7 @@ import { walkFiles } from './lib/files.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, plural, type GateFailure } from './lib/report.ts';
 import { listenerTeardownProblems } from './lib/socket-listeners.ts';
-import { braceBlock, callSites, declaredBody, propertyValue } from './lib/source.ts';
+import { braceBlock, callSites, declaredBody, propertyValue, tryCatchPairs } from './lib/source.ts';
 import { stripComments } from './lib/strip-comments.ts';
 
 export type WsStandardsOptions = WsServerOptions & WsClientOptions;
@@ -649,27 +649,4 @@ export function checkWsStandards(options: WsStandardsOptions): void {
         notMachineChecked:
             'Whether a given feature should be a socket at all rather than REST, whether a payload is small enough to push, whether the connection bucket’s capacity is the right number, or whether a reconnect resubscribes to everything it was watching.',
     });
-}
-
-/** Every `try { … } catch { … }` pair in a file, brace-balanced. */
-function tryCatchPairs(source: string): { attempt: string; recovery: string }[] {
-    const pairs: { attempt: string; recovery: string }[] = [];
-
-    for (const match of source.matchAll(/\btry\s*\{/g)) {
-        const open = match.index + match[0].length - 1;
-        let depth = 0;
-        for (let j = open; j < source.length; j++) {
-            if (source[j] === '{') {
-                depth++;
-            } else if (source[j] === '}' && --depth === 0) {
-                const rest = source.slice(j + 1);
-                // Only a catch that immediately follows belongs to this try.
-                const recovery = /^\s*catch\b/.test(rest) ? braceBlock(rest, /catch\s*(?:\([^)]*\))?\s*\{/) : '';
-                pairs.push({ attempt: source.slice(open + 1, j), recovery });
-                break;
-            }
-        }
-    }
-
-    return pairs;
 }
