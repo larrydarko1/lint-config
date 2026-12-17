@@ -5,7 +5,7 @@
 import type { GateFailure } from '../report.ts';
 
 /** One step of a process's shutdown, found in its entry file by `pattern`. */
-export type DrainStage = { what: string; pattern: RegExp };
+type DrainStage = { what: string; pattern: RegExp };
 
 /** A deployable process that holds a database connection. */
 export type DbService = {
