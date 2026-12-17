@@ -7,6 +7,7 @@
  * all have run.
  */
 import { moveGateScripts } from './migrations/gate-scripts.ts';
+import { deleteMovedOptions } from './migrations/moved-options.ts';
 import { renameOptions } from './migrations/renamed-options.ts';
 import { commitTree, createTree, type Tree } from './migrations/tree.ts';
 
@@ -27,6 +28,7 @@ type UpgradeStep = {
 const MIGRATIONS: Migration[] = [
     { title: 'Gate scripts → larry.config.ts', run: moveGateScripts },
     { title: 'Renamed gate options in larry.config.ts', run: renameOptions },
+    { title: 'Moved gate options deleted from larry.config.ts', run: deleteMovedOptions },
 ];
 
 /**

@@ -314,7 +314,9 @@ export function unknownOptionProblems(
                 return `"${gate}".nodeMajor can't be set: the family fixes the Node major, or a base config's top-level \`nodeMajor\`.`;
             }
             const moved = MOVED_OPTIONS.find((option) => option.gate === gate && option.from === name);
-            if (moved !== undefined) return `"${gate}".${name} moved to ${moved.to}.`;
+            if (moved !== undefined) {
+                return `"${gate}".${name} moved to ${moved.to}.${moved.upgradeDeletes === true ? ' `npx larry upgrade` deletes the line.' : ''}`;
+            }
             if (name === 'frontend') {
                 return `"${gate}".frontend can't be set: the config's top-level \`frontend\` names the framework for every gate.`;
             }

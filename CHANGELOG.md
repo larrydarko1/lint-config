@@ -41,8 +41,8 @@ Run each step, then `npm run ci:check` at the end.
    `@types/node`. Last, `npx larry check pipeline docker` names each CI `node-version` and
    `FROM node:` still on the old major: move them to the new one.
 9. In an Electron project whose `larry.config.ts` gives `electron-security` a `sanitizers` list,
-   move the list to `eslint.config.js` as `electronStandards({ security: { sanitizers } })`. In a
-   full-stack project, delete `security-drift`'s `frontendDirs`. `npx larry check` names either one.
+   move the list to `eslint.config.js` as `electronStandards({ security: { sanitizers } })`.
+   `npx larry check` names it.
 10. Run `npx eslint .` and fix each `larry/no-unsanitized-html` problem. Text goes in `textContent`,
     or through `escapeHtml(…)` when it sits inside markup. A function of the project's own whose
     output is safe goes in `security.sanitizers` with its `why`. Markup the project writes itself
@@ -63,22 +63,21 @@ Run each step, then `npm run ci:check` at the end.
     RegExp goes through `RegExp.escape(…)`, which needs `es2025` in the tsconfig's `lib`, or the
     project's own `escapeRegex(…)`. Where the text is meant to be a pattern (a search box that takes
     a regex), the line gets `// eslint-disable-next-line larry/no-unescaped-regexp -- <reason>`.
-15. In an api project's `larry.config.ts`, delete `frontend: false` from `error-handling/fullstack`
-    and `ws-standards`: the family says its frontend is in another repository. `npx larry check`
-    names each line.
-16. Run `npx eslint .`. Where it refuses a UI framework's import in an Electron app's main process
+15. Run `npx eslint .`. Where it refuses a UI framework's import in an Electron app's main process
     or shared schemas (`vue-router`, `pinia`, `vue-i18n` were allowed in main), or in a full-stack
     app's backend or shared code, move the code that needs it into the frontend.
-17. Run `npx larry upgrade`. It renames the `html-standards` gate's `baseScss` to `baseStylesheet`
-    in `larry.config.ts`.
-18. In an API whose `eslint.config.js` passes `apiStandards({ mongo: false })`, delete `mongo` there
+16. Run `npx larry upgrade`. In `larry.config.ts`, it renames the `html-standards` gate's
+    `baseScss` to `baseStylesheet`, and deletes the options whose job the family or ESLint does now:
+    `security-drift`'s `frontendDirs`, and `frontend` in `error-handling/fullstack` and
+    `ws-standards`.
+17. In an API whose `eslint.config.js` passes `apiStandards({ mongo: false })`, delete `mongo` there
     and add `database: 'none'` to `larry.config.ts`, then delete the `db-drift` entry from its
     `gates`. `npx eslint .` names the first, `npx larry check` the second.
-19. A script that calls `checkDeadCode` itself passes the database: `checkDeadCode({ database: null })`
+18. A script that calls `checkDeadCode` itself passes the database: `checkDeadCode({ database: null })`
     in a project without one, `'mongo'` in a MongoDB API.
-20. A script that calls `checkSecurityDrift` itself passes the database the same way:
+19. A script that calls `checkSecurityDrift` itself passes the database the same way:
     `checkSecurityDrift({ database: 'mongo', … })`, or `null` for a backend without one.
-21. In an api or a layered full-stack project, run `npx eslint .` and fix what the layered rules name:
+20. In an api or a layered full-stack project, run `npx eslint .` and fix what the layered rules name:
     - a route, a middleware or the gateway that imports `lib/` beyond its request plumbing, or a
       driver's value (`ObjectId`, `new Redis`): move the call into a service, and pass ids on as
       strings for the service to parse;
@@ -90,7 +89,7 @@ Run each step, then `npm run ci:check` at the end.
       or, inside the domain, import the file itself;
     - `larry/reexport-only`: move the code into one of the domain's files and re-export it;
     - `larry/connections-in-lib`: open the connection in a `lib/` module and hand it out from there.
-22. Run `npx larry check architecture` in an api or a layered full-stack project. An api project
+21. Run `npx larry check architecture` in an api or a layered full-stack project. An api project
     first names its folder under `gates` in `larry.config.ts`:
     `'architecture': { apiDir: 'src', serviceDirs: [], sharedDirs: [] }`, and a project with
     services beyond `worker/` names them all: `'architecture': { serviceDirs: ['worker/src', 'ingestor/src'] }`.
@@ -101,7 +100,7 @@ Run each step, then `npm run ci:check` at the end.
       the script that runs it;
     - a module named `helpers`, `misc` or `common`: split it by what each function does, and name
       each file after that.
-23. Where `npx larry check metrics` says `/healthz` awaits a dependency with no timeout and the
+22. Where `npx larry check metrics` says `/healthz` awaits a dependency with no timeout and the
     call passes `{ timeoutMS: 5000 }`, pass `{ signal: AbortSignal.timeout(5000) }` instead.
 
 ### Added
@@ -387,7 +386,7 @@ Run each step, then `npm run ci:check` at the end.
 
 - `electron-security`'s `sanitizers`, now ESLint's `security.sanitizers`, and `security-drift`'s
   `frontendDirs`, which only told it where the frontend's sinks were. `larry check` says where each
-  went.
+  went, and `larry upgrade` deletes `frontendDirs`.
 - **Breaking:** the `frontend` option of `error-handling/fullstack` and `ws-standards`. The family
   says whether the frontend is in the repository: a fullstack project's is checked, an api
   project's is not. A second switch for the same fact could disagree with the first.

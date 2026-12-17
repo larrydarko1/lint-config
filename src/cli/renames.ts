@@ -1,8 +1,9 @@
 /**
  * Gate options renamed or moved in a release. Either takes effect in the release that
  * makes it, with no grace version: the options type drops the old name and `larry check`
- * stops on a config that still uses it. `larry upgrade` makes a rename; a move goes to a
- * file it cannot edit, so the message says where. Entries stay for good, so a project that
+ * stops on a config that still uses it. `larry upgrade` makes a rename, and deletes a moved
+ * option that nothing needs carried over; any other move goes to a file it cannot edit, so
+ * the message says where. Entries stay for good, so a project that
  * skips releases still hears about every change it missed.
  */
 import type { GateName } from '../gates/registry.ts';
@@ -16,11 +17,13 @@ export type RenamedOption = {
 };
 
 /** A gate option that left larry.config.ts for another file. */
-type MovedOption = {
+export type MovedOption = {
     gate: GateName;
     from: string;
     /** Where it is set now, as the end of a sentence. */
     to: string;
+    /** What it said is known elsewhere already, so `larry upgrade` deletes the line. */
+    upgradeDeletes?: true;
 };
 
 /** Every rename ever made, oldest first. */
@@ -41,13 +44,15 @@ export const MOVED_OPTIONS: readonly MovedOption[] = [
     {
         gate: 'security-drift',
         from: 'frontendDirs',
-        to: 'ESLint, which checks the frontend’s HTML sinks now, on the paths fullstackStandards() already has: delete the line',
+        to: 'ESLint, which checks the frontend’s HTML sinks now, on the paths fullstackStandards() already has',
+        upgradeDeletes: true,
     },
     // `frontend: false` said the repository held no client; the family says so now.
     ...(['error-handling/fullstack', 'ws-standards'] as const).map((gate) => ({
         gate,
         from: 'frontend',
-        to: 'the family, which says whether the frontend is in the repository: a fullstack project’s is, an api project’s is not. Delete the line',
+        to: 'the family, which says whether the frontend is in the repository: a fullstack project’s is, an api project’s is not',
+        upgradeDeletes: true as const,
     })),
 ];
 
