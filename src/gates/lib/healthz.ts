@@ -3,15 +3,8 @@
  * awaits, so a hung database answers 503, and a readiness probe on it waits longer
  * than that bound, or Kubernetes gives up before the 503 arrives.
  */
-import type { OwnContainer } from './k8s-docs.ts';
+import type { OwnContainer, ProbeHandler } from './k8s-docs.ts';
 import { collectFailures, type GateFailure } from './report.ts';
-
-type HealthzHandler = {
-    file: string;
-    /** The file's code with comments blanked, or undefined when the file is missing. */
-    code: string | undefined;
-    pattern?: RegExp | undefined;
-};
 
 /** Fixed, so the two probes cannot be pointed at one handler. */
 export const READINESS_PATH = '/healthz';
@@ -27,10 +20,7 @@ const BOUND = /(?:AbortSignal\.timeout\(|\btimeout:)\s*([\w.]+)/g;
  *
  * @param containers The pod containers of the Deployments this repository owns.
  */
-export function healthzProblems(
-    handlers: readonly HealthzHandler[],
-    containers: readonly OwnContainer[],
-): GateFailure[] {
+export function healthzProblems(handlers: readonly ProbeHandler[], containers: readonly OwnContainer[]): GateFailure[] {
     const { problems, fail } = collectFailures();
     const bounds: number[] = [];
     let unreadBound = false;

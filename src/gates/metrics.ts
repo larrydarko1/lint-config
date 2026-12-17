@@ -27,8 +27,15 @@ import YAML from 'yaml';
 import { repoReader } from './lib/files.ts';
 import { healthzProblems, READINESS_PATH } from './lib/healthz.ts';
 import { isRecord } from './lib/json.ts';
-import { isK8sDoc, type Container, type K8sDoc, type Labels, type ScrapeEndpoint } from './lib/k8s-docs.ts';
-import { LIVENESS_PATH, livenessProblems } from './lib/livez.ts';
+import {
+    isK8sDoc,
+    type Container,
+    type K8sDoc,
+    type Labels,
+    type ProbeHandler,
+    type ScrapeEndpoint,
+} from './lib/k8s-docs.ts';
+import { LIVENESS_PATH, livezProblems } from './lib/livez.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, plural, type GateFailure } from './lib/report.ts';
 import { routeLabelProblems, type RouteLabel } from './lib/route-label.ts';
@@ -151,9 +158,6 @@ const UNBOUNDED_LABELS = [
     'ip',
     'sessionId',
 ];
-
-/** Anything in a /livez handler that reaches outside this process. */
-const DEPENDENCY_CALLS = /\b(?:getDb|mongo|redis|Redis|queue|Queue|fetch|ping)\b/;
 
 /** One check named in a kube-linter exclusion list. */
 const EXCLUSION_ENTRY = /^\s*-\s*'?([a-z0-9-]+)'?\s*$/;
@@ -501,58 +505,15 @@ export function inspectMetrics(input: MetricsInput): MetricsInspection {
         }
     }
 
-    // ── 10. /livez is dependency-free ───────────────────────────────────────
-    for (const handler of livezHandlers) {
-        if (!exists(handler.file)) {
-            fail(
-                handler.file,
-                'is missing',
-                `The ${LIVENESS_PATH} handler this rule reads is gone. If it moved, say so in the check script rather than leaving the rule unenforced.`,
-            );
-            continue;
-        }
-        const found = (handler.pattern ?? /app\.get\(\s*['"`]\/livez['"`][\s\S]*?\n\}\);/).exec(
-            code(handler.file),
-        )?.[0];
-        if (found === undefined) {
-            fail(
-                handler.file,
-                `has no recognisable ${LIVENESS_PATH} handler`,
-                'Either the endpoint was removed — in which case the liveness probes can never pass — or it was rewritten into a shape this rule no longer recognises. Both need a human.',
-            );
-            continue;
-        }
-        if (/\bawait\b/.test(found)) {
-            fail(
-                handler.file,
-                `${LIVENESS_PATH} awaits something`,
-                'Liveness must be answerable synchronously. Anything awaited is a dependency, and a dependency in liveness turns an outage into a restart storm. Dependencies belong in readiness, where the pod is merely pulled from the load balancer and recovers by itself.',
-            );
-        }
-        const dependency = DEPENDENCY_CALLS.exec(found)?.[0];
-        if (dependency !== undefined) {
-            fail(
-                handler.file,
-                `${LIVENESS_PATH} references a dependency (\`${dependency}\`)`,
-                'Same reason: the probe must prove only that this event loop is turning. Move the check to readiness.',
-            );
-        }
-    }
-
-    // ── 11, 19–20. /healthz is bounded, and each probe waits long enough ──
+    // ── 10–11, 19–20. Both handlers, and how long each probe waits for its own ──
+    const handlerCode = (handlers: Handler[]): ProbeHandler[] =>
+        handlers.map(({ file, pattern }) => ({ file, pattern, code: exists(file) ? code(file) : undefined }));
     const ownContainers = podContainers.filter(
         ({ deployment }) => ownWorkloads === undefined || ownWorkloads.test(deployment.name),
     );
     problems.push(
-        ...healthzProblems(
-            healthzHandlers.map(({ file, pattern }) => ({
-                file,
-                pattern,
-                code: exists(file) ? code(file) : undefined,
-            })),
-            ownContainers,
-        ),
-        ...livenessProblems(ownContainers),
+        ...livezProblems(handlerCode(livezHandlers), ownContainers),
+        ...healthzProblems(handlerCode(healthzHandlers), ownContainers),
     );
 
     // ── 13. The listener starts before slow init ────────────────────────────

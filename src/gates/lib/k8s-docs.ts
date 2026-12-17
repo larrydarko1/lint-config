@@ -30,6 +30,14 @@ export type Container = {
 /** A container of a Deployment this repository owns, with the Deployment it came from. */
 export type OwnContainer = { deployment: { rel: string; name: string }; container: Container };
 
+/** The source file of the handler a probe calls. */
+export type ProbeHandler = {
+    file: string;
+    /** The file's code with comments blanked, or undefined when the file is missing. */
+    code: string | undefined;
+    pattern?: RegExp | undefined;
+};
+
 /** One endpoint a ServiceMonitor scrapes: a Service port by name. */
 export type ScrapeEndpoint = { port?: string; path?: string; interval?: string };
 

@@ -19,7 +19,7 @@ export default defineConfig({
                 'src/gates/extension-manifest.ts': 403,
                 'src/gates/ipc-standards.ts': 485,
                 'src/gates/lib/rust.ts': 439,
-                'src/gates/metrics.ts': 686,
+                'src/gates/metrics.ts': 653,
                 'src/gates/pipeline.ts': 667,
                 'src/gates/tauri-commands.ts': 520,
                 'src/gates/tauri-security.ts': 439,
