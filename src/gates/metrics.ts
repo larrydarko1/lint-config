@@ -16,6 +16,7 @@
  *   16.  No unbounded metric label.
  *   17.  The route label is looked up in the route table, never rebuilt from the request.
  *   18.  CI knows about every CRD the manifests use.
+ *   19.  The readiness probe waits longer than the `/healthz` bound.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -81,9 +82,9 @@ type MetricsInput = {
     listenBeforeInit?: { file: string; listen: string; slowInit: RegExp };
     /** Every `/livez` handler — each must await nothing and touch no dependency. */
     livezHandlers?: Handler[];
-    /** Every `/healthz` handler — each dependency check must be bounded by a timeout. */
+    /** Every `/healthz` handler: each dependency check is bounded by a timeout the readiness probe outlasts. */
     healthzHandlers?: Handler[];
-    /** Deployments whose probe paths this repo owns. Others are third-party charts. */
+    /** Deployments whose probe paths and readiness timeout this repo owns. Others are third-party charts. */
     ownWorkloads?: RegExp;
     /** Deployments that pull their work, and so must have no readiness probe. */
     queueConsumers?: RegExp;
@@ -539,6 +540,9 @@ export function inspectMetrics(input: MetricsInput): MetricsInspection {
     }
 
     // ── 11. The readiness check is bounded ──────────────────────────────────
+    /** The `/healthz` bounds in milliseconds, and whether one was a name rather than a number. */
+    const healthzBounds: number[] = [];
+    let unreadBound = false;
     for (const handler of healthzHandlers) {
         if (!exists(handler.file)) {
             fail(
@@ -565,7 +569,42 @@ export function inspectMetrics(input: MetricsInput): MetricsInspection {
                 `${READINESS_PATH} awaits a dependency with no timeout`,
                 'A hung dependency then holds the probe open until kubelet times it out, so the pod reports a probe TIMEOUT rather than the 503 it meant to send — slower to react, and a different thing on every dashboard that counts readiness failures. Bound it with `signal: AbortSignal.timeout(5000)`: the MongoDB driver ignores `timeoutMS` from 7.8 (CVE-2026-119179), so it bounds nothing.',
             );
+            continue;
         }
+        for (const [, value] of found.matchAll(/(?:AbortSignal\.timeout\(|\btimeout:)\s*([\w.]+)/g)) {
+            const ms = Number(value?.replaceAll('_', ''));
+            if (Number.isFinite(ms)) healthzBounds.push(ms);
+            else unreadBound = true;
+        }
+    }
+
+    // ── 19. The readiness probe outlasts the /healthz bound ─────────────────
+    const bound = healthzBounds.length > 0 ? Math.max(...healthzBounds) : undefined;
+    const readinessProbes = podContainers.filter(
+        ({ deployment, container }) =>
+            (ownWorkloads === undefined || ownWorkloads.test(deployment.name)) &&
+            container.readinessProbe?.httpGet?.path === READINESS_PATH,
+    );
+    for (const { deployment, container } of readinessProbes) {
+        const set = container.readinessProbe?.timeoutSeconds;
+        if (bound === undefined) {
+            if (unreadBound && set === undefined) {
+                fail(
+                    deployment.rel,
+                    `Deployment \`${deployment.name}\`'s readiness probe sets no timeoutSeconds, and ${READINESS_PATH}'s timeout is not a number this gate can read`,
+                    `Kubernetes gives up on a probe after 1 s unless told otherwise, likely before the handler's own timeout can answer 503, so a slow dependency shows up as a probe timeout instead. Set \`timeoutSeconds\` a second longer than that timeout.`,
+                );
+            }
+            continue;
+        }
+        // Kubernetes' default.
+        const seconds = set ?? 1;
+        if (seconds * 1000 > bound) continue;
+        fail(
+            deployment.rel,
+            `Deployment \`${deployment.name}\`'s readiness probe gives up after ${seconds} s${set === undefined ? ' (the default)' : ''}, before ${READINESS_PATH}'s ${bound} ms timeout`,
+            `Kubernetes stops waiting first, so a slow dependency shows up as a probe timeout instead of the 503 the handler sends. Set \`timeoutSeconds\` to ${Math.floor(bound / 1000) + 1} or more.`,
+        );
     }
 
     // ── 13. The listener starts before slow init ────────────────────────────
@@ -701,7 +740,7 @@ export function checkMetrics({ root = REPO_ROOT, ...rest }: MetricsOptions): voi
                   `${LIVENESS_PATH} dependency-free and listening before slow init, a bounded ${READINESS_PATH}, no unbounded metric label.`
                 : `${plural(counts.monitors, 'ServiceMonitor')} resolving through ${plural(counts.services, 'named Service port')} ` +
                   `to ${plural(counts.workloads, 'workload')}, each admitted from the monitoring namespace and scraped in step with the gauge refresh; ` +
-                  `probes by httpGet only, ${LIVENESS_PATH} dependency-free and listening before slow init, no unbounded metric label, ` +
+                  `probes by httpGet only, ${LIVENESS_PATH} dependency-free and listening before slow init, readiness outlasting ${READINESS_PATH}'s timeout, no unbounded metric label, ` +
                   `and ${plural(counts.crdKinds.length, 'CRD kind')} registered for CI${counts.crdKinds.length > 0 ? ` (${counts.crdKinds.join(', ')})` : ''}.`,
         notMachineChecked:
             'Whether a metric is worth collecting, whether the histogram buckets suit the real latency distribution, or whether an alert threshold is the right one. Nor whether Prometheus is deployed at all — this proves the chain is wired, not that anything is listening at the far end of it.',

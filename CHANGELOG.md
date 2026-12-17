@@ -102,6 +102,8 @@ Run each step, then `npm run ci:check` at the end.
       each file after that.
 22. Where `npx larry check metrics` says `/healthz` awaits a dependency with no timeout and the
     call passes `{ timeoutMS: 5000 }`, pass `{ signal: AbortSignal.timeout(5000) }` instead.
+23. Where `npx larry check metrics` says a readiness probe gives up before `/healthz`'s timeout,
+    set its `timeoutSeconds` one second longer than that timeout: `6` for `AbortSignal.timeout(5000)`.
 
 ### Added
 
@@ -313,6 +315,9 @@ Run each step, then `npm run ci:check` at the end.
 - Under `database: 'supabase'`, `db-drift` holds Auth's settings in `config.jsonc` to the
   security baseline: access tokens live at most 15 minutes, refresh tokens rotate, and passwords
   are at least 8 characters with all four character classes.
+- **Breaking:** the `metrics` gate checks that a readiness probe on `/healthz` waits longer than
+  the handler's own timeout. Kubernetes gives up after 1 s unless the probe sets `timeoutSeconds`,
+  so a handler bounded at 5 s never got to answer 503: a slow database showed up as a probe timeout.
 
 ### Changed
 

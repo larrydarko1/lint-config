@@ -563,6 +563,85 @@ test('a /healthz bounded by timeoutMS is reported, because the MongoDB driver ig
     assert.match(whats(root).join(' '), /awaits a dependency with no timeout/);
 });
 
+// ─── 19. The readiness probe outlasts the /healthz bound ─────────────────────
+
+/** An API Deployment whose readiness probe hits /healthz, with `probe` added to it. */
+const apiDeployment = (probe = '') => `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  template:
+    spec:
+      containers:
+        - name: api
+          ports:
+            - containerPort: 3000
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000${probe}
+`;
+
+const probeTimeouts = (root) =>
+    whats(root).filter((what) => /readiness probe (gives up|sets no timeoutSeconds)/.test(what));
+
+test('a readiness probe left on the 1 s default, under a 5000 ms /healthz bound, is reported', (t) => {
+    const root = tree(t, good({ 'k8s/api/deployment.yaml': apiDeployment() }));
+    assert.deepEqual(probeTimeouts(root), [
+        "Deployment `api`'s readiness probe gives up after 1 s (the default), before /healthz's 5000 ms timeout",
+    ]);
+});
+
+test('a readiness probe that gives up exactly at the bound is reported', (t) => {
+    const root = tree(t, good({ 'k8s/api/deployment.yaml': apiDeployment('\n            timeoutSeconds: 5') }));
+    assert.deepEqual(probeTimeouts(root), [
+        "Deployment `api`'s readiness probe gives up after 5 s, before /healthz's 5000 ms timeout",
+    ]);
+});
+
+test('a readiness probe that outlasts the bound passes, read from a number with separators', (t) => {
+    const root = tree(
+        t,
+        good({
+            'k8s/api/deployment.yaml': apiDeployment('\n            timeoutSeconds: 6'),
+            'api/src/index.ts': API_INDEX.replace('timeout(5000)', 'timeout(5_000)'),
+        }),
+    );
+    assert.deepEqual(probeTimeouts(root), []);
+});
+
+test('a bound under a second is outlasted by the default', (t) => {
+    const root = tree(
+        t,
+        good({
+            'k8s/api/deployment.yaml': apiDeployment(),
+            'api/src/index.ts': API_INDEX.replace('timeout(5000)', 'timeout(500)'),
+        }),
+    );
+    assert.deepEqual(probeTimeouts(root), []);
+});
+
+test('a bound named by a constant asks the probe to set timeoutSeconds', (t) => {
+    const index = API_INDEX.replace('timeout(5000)', 'timeout(HEALTHZ_TIMEOUT_MS)');
+    const unset = tree(t, good({ 'k8s/api/deployment.yaml': apiDeployment(), 'api/src/index.ts': index }));
+    assert.match(probeTimeouts(unset).join(' '), /sets no timeoutSeconds, and \/healthz's timeout is not a number/);
+
+    const set = tree(
+        t,
+        good({
+            'k8s/api/deployment.yaml': apiDeployment('\n            timeoutSeconds: 6'),
+            'api/src/index.ts': index,
+        }),
+    );
+    assert.deepEqual(probeTimeouts(set), []);
+});
+
+test("a third-party workload's readiness probe keeps its own timeout", (t) => {
+    const root = tree(t, good({ 'k8s/api/deployment.yaml': apiDeployment().replace('name: api\n', 'name: redis\n') }));
+    assert.deepEqual(probeTimeouts(root), []);
+});
+
 // ─── 13. Listening before slow init ──────────────────────────────────────────
 
 test('a listener started after slow init is reported', (t) => {
