@@ -25,7 +25,7 @@ import { testingStandards } from '../rules/testing.ts';
 import { typescriptStandards } from '../rules/typescript.ts';
 import { frontendAreas } from '../spa/areas.ts';
 import { apiClientRules, apiWorkspaceLayout, serviceAreas, sharedAreas, sharedShapes } from './areas.ts';
-import { hexagonalAreas, hexagonalConfigModules } from './hexagonal.ts';
+import { databaseAdapterDir, hexagonalAreas, hexagonalConfigModules } from './hexagonal.ts';
 
 export { bannedCryptoModules } from '../rules/security.ts';
 export { configModuleSelectors, noImportMetaEnv } from '../rules/env.ts';
@@ -159,7 +159,7 @@ export function fullstackStandards(options: FullstackStandardsOptions = {}): Ful
                   ]
                 : hexagonalAreas(layout, api, db, database)),
             ...workspaces.shared.flatMap(sharedAreas),
-            ...nodeRepoAreas(api, db),
+            ...nodeRepoAreas(api, db, databaseAdapterDir(layout, database) ?? api.database),
             ...(consoleAllowed.length > 0 ? [{ files: consoleAllowed, rules: { 'no-console': 'off' } }] : []),
         ];
     });

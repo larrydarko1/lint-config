@@ -1489,7 +1489,8 @@ node-pg-migrate running the migrations. ESLint, in the api and its services:
   `sql.ref()`, `sql.id()`, `sql.table()` or `db.dynamic` that isn't, and a value in `sql.lit()`.
   Values go in as parameters (`` sql`… ${value}` ``), and a column a request chooses is mapped to one
   the query builder knows, which refuses a plain string when it compiles;
-- refuses a `down` export in `db/migrations/`, and leaves `db/types.generated.ts` unlinted.
+- refuses a `down` export in `db/migrations/`, and leaves `db/types.generated.ts` unlinted (in a
+  hexagonal backend, the file beside its database adapter: `packages/adapters/src/postgres/`).
 
 `db-drift` parses every migration with Postgres's own parser (libpg-query) and replays them into
 the schema they build, so nothing needs a running database:

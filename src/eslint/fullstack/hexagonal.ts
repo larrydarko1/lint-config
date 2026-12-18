@@ -59,6 +59,12 @@ export const hexagonalConfigModules = (layout: FullstackLayout): string[] =>
         ? []
         : [layout.workspaces.api, ...layout.workspaces.services].map((dir) => `${dir}/src/config.ts`);
 
+/** The database's driven adapter, the only code that reads the types its tools generate, so they are written beside it. */
+export const databaseAdapterDir = (layout: FullstackLayout, database: Database | null): string | null =>
+    layout.workspaces.adapters === undefined || database === null
+        ? null
+        : `${layout.workspaces.adapters}/src/${database}`;
+
 /**
  * @param api The api's layout, whose `dbModule` is the database adapter's connection.
  * @param database Names the driven adapter folder that holds the database's driver.

@@ -424,6 +424,10 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Fixed
 
+- In a hexagonal full-stack backend on Postgres, ESLint leaves the generated Kysely types beside
+  the database adapter unlinted (`packages/adapters/src/postgres/types.generated.ts`), where the
+  only code that reads them lives. It skipped only `db/types.generated.ts`, so it reported each
+  `interface` kysely-codegen writes.
 - The `metrics` gate fails a `/healthz` bounded with `timeoutMS`, and its advice names an
   `AbortSignal` instead. The MongoDB driver ignores `timeoutMS` from 7.8, so a check the gate
   passed as bounded waited on a hung database until kubelet gave up on it.

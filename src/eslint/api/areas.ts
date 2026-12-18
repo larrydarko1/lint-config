@@ -134,12 +134,15 @@ export const apiAreas = (layout: ApiLayout, options: ApiAreaOptions): object[] =
  *
  * @param layout `database` holds the migrations.
  * @param db The rules of the database the migrations run against.
+ * @param generatedDir Where the database's tools write their files: `database` too, unless
+ *   the code reading them lives elsewhere, as a hexagonal backend's database adapter does.
  */
 export const nodeRepoAreas = (
     layout: Pick<ApiLayout, 'database' | 'indexManifest' | 'documentTypes'>,
     db: DatabaseRules,
+    generatedDir: string = layout.database,
 ): object[] => [
-    ...(db.generated.length > 0 ? [{ ignores: db.generated.map((file) => `${layout.database}/${file}`) }] : []),
+    ...(db.generated.length > 0 ? [{ ignores: db.generated.map((file) => `${generatedDir}/${file}`) }] : []),
     syntaxBlock(E2E, testCodeSelectors, []),
     syntaxBlock(['scripts/**/*.ts'], scriptEnvSelectors, []),
     ...(db.migrations.length > 0
