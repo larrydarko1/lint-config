@@ -452,6 +452,9 @@ Run each step, then `npm run ci:check` at the end.
   arrow property (`verify: (token) => …`). In a hexagonal backend the verify may use the secret it
   is handed (`options.secret`), and then the composition root must build the adapter from
   `config.jwt` (`createJwtAccessTokens(config.jwt)`).
+- `ws-standards` reads pushes made through a port. `pushFn` names the call a service pushes
+  through (default `pushToUser`); a hexagonal core sets `notifier.push`, reached through any
+  receiver (`deps.notifier.push(…)`), and an `await` before that receiver is still reported.
 - `error-handling/fullstack` finds an error handler a factory builds, such as a hexagonal backend's
   `app.use(createErrorHandler(deps.logger))`, and counts the arguments of the function it returns. It
   accepts a namespaced class in a branch (`err instanceof z.ZodError`) and a fallback sent through a

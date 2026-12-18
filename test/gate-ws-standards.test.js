@@ -895,6 +895,21 @@ test('a service emitting on a socket directly is reported', (t) => {
     assert.ok(whats(root).some((what) => what === 'emits on a socket directly'));
 });
 
+test('a core that pushes through its port is read through pushFn', (t) => {
+    const port = SERVICE.replace("import { pushToUser } from '@/lib/push.js';\n\n", '')
+        .replace('notify(userId, payload)', 'notify(deps, userId, payload)')
+        .replace('    pushToUser(', '    deps.notifier.push(');
+    const root = tree(t, good({ 'api/src/services/notify.ts': port }));
+    assert.deepEqual(whats(root, { pushFn: 'notifier.push' }), []);
+    // Under the default, the push is not seen, so the documented event is one nothing sends.
+    assert.ok(whats(root).some((what) => what.includes('nothing sends or handles')));
+    const awaited = tree(
+        t,
+        good({ 'api/src/services/notify.ts': port.replace('    deps.notifier', '    await deps.notifier') }),
+    );
+    assert.ok(whats(awaited, { pushFn: 'notifier.push' }).includes('awaits notifier.push()'));
+});
+
 test('a service awaiting a push is reported', (t) => {
     const root = tree(
         t,

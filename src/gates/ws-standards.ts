@@ -9,10 +9,11 @@
  *      in the middleware or in a same-file function it calls.
  *   6. The client IP mirrors the Express hop count. A hexagonal gateway is handed the origin
  *      and the hop count (`deps.corsOrigin`), and the composition root hands over `config`'s.
- *   7. Rooms, and emits confined to the gateway. A service pushes through
- *      `pushToUser(userId, 'event', payload)` from lib/push.ts, never awaited.
+ *   7. Rooms, and emits confined to the gateway. A service pushes through `pushFn`,
+ *      never awaited: `pushToUser(userId, 'event', payload)` from lib/push.ts, or a
+ *      hexagonal core's port, `notifier.push(…)`.
  *   8. The gateway header lists the events, both directions: those the gateway
- *      emits itself and those pushed through `pushToUser`.
+ *      emits itself and those pushed through `pushFn`.
  *   9. Inbound events are validated (a parse in the listener, or a schema named
  *      after the event) and rate limited.
  *  10. The frontend: one client, listeners torn down (`onScopeDispose` or
@@ -33,7 +34,7 @@ import { handshakeConfigFailures } from './lib/handshake-config.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, plural, type GateFailure } from './lib/report.ts';
 import { listenerTeardownProblems } from './lib/socket-listeners.ts';
-import { PUSH_FN, pushCalls } from './lib/socket-pushes.ts';
+import { PUSH_FN, pushCalls, pushFailures } from './lib/socket-pushes.ts';
 import { braceBlock, callSites, declaredBody, tryCatchPairs } from './lib/source.ts';
 import { stripComments } from './lib/strip-comments.ts';
 
@@ -77,6 +78,8 @@ type WsServerOptions = {
     messageKeyPrefix?: string;
     /** The function the client reads the access token through. Defaults to `findAccessToken`. */
     tokenAccessor?: string;
+    /** The call a service pushes through. Defaults to lib/push.ts's `pushToUser`; a hexagonal core pushes through its port, `notifier.push`. */
+    pushFn?: string;
     /** The client's teardown function. Defaults to `disconnectSocket`. */
     teardownFn?: string;
     /** The session hook the teardown registers with. Absent means "called from the sign-out path". */
@@ -128,6 +131,7 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
         messageKeyPrefix = 'rl:ws:',
         tokenAccessor = 'findAccessToken',
         teardownFn = 'disconnectSocket',
+        pushFn = PUSH_FN,
         sessionTeardown,
         events,
         architecture,
@@ -179,7 +183,7 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
             fail(
                 rel,
                 'imports `socket.io` outside the gateway',
-                `One Socket.IO server, owned by ${gatewayDir}. Push through \`${PUSH_FN}\` from lib/push.ts instead — a second server is a second listener with its own auth and its own reconnect loop.`,
+                `One Socket.IO server, owned by ${gatewayDir}. Push through \`${pushFn}\` instead — a second server is a second listener with its own auth and its own reconnect loop.`,
             );
         }
     }
@@ -340,28 +344,13 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
             fail(
                 rel,
                 'emits on a socket directly',
-                `Nothing outside ${gatewayDir} holds an \`io\` handle: call \`${PUSH_FN}\` from lib/push.ts. A service that can emit is a service that can await one, and then a socket failure fails the request that triggered it.`,
+                `Nothing outside ${gatewayDir} holds an \`io\` handle: call \`${pushFn}\`. A service that can emit is a service that can await one, and then a socket failure fails the request that triggered it.`,
             );
         }
     }
 
-    const pushes = serverFiles.flatMap((rel) => pushCalls(code(rel)).map((push) => ({ rel, ...push })));
-    for (const { rel, awaited, event } of pushes) {
-        if (awaited) {
-            fail(
-                rel,
-                `awaits ${PUSH_FN}()`,
-                "Socket emits are fire-and-forget. Awaiting one couples the request to the socket layer's latency and failures — persist first, then emit, and never wait for it.",
-            );
-        }
-        if (event === null) {
-            fail(
-                rel,
-                `calls ${PUSH_FN}() with an event name that is not written out`,
-                'The event contract is read from the call sites, so a name built at runtime is one nothing checks against the header or the event table. Pass the name as a string literal.',
-            );
-        }
-    }
+    const pushes = serverFiles.flatMap((rel) => pushCalls(code(rel), pushFn).map((push) => ({ rel, ...push })));
+    problems.push(...pushFailures(pushes, pushFn));
 
     // ── 8. The header contract matches the wire, in both directions ─────────
     // Each event sent, and the file that sends it: the gateway's own emits, then every push.

@@ -214,6 +214,7 @@ const OPTION_NAMES = everyOption({
         'gateway',
         'gatewayDir',
         'messageKeyPrefix',
+        'pushFn',
         'redisAdapter',
         'rooms',
         'serverDirs',

@@ -25,7 +25,7 @@ export default defineConfig({
                 'src/gates/tauri-security.ts': 439,
                 'src/gates/testing.ts': 410,
                 'src/gates/tsconfigs.ts': 519,
-                'src/gates/ws-standards.ts': 544,
+                'src/gates/ws-standards.ts': 533,
             },
         },
         'dead-code': { publicApi: packageEntries() },
