@@ -86,14 +86,15 @@ export const sharedSecurity: SecurityGroup<SharedSecurityOptions> = {
     ],
 };
 
-/** Where a reset token is redeemed, where it is issued when that is another file, and its store adapter. */
-function resetAnchors({ file, resetFn, requestFile, requestFn, store }: PasswordReset): SecurityAnchor[] {
+/** Where a reset token is redeemed, where it is issued when that is another file, its store adapter, and where its lifetime is set. */
+function resetAnchors({ file, resetFn, requestFile, requestFn, store, ttlFile }: PasswordReset): SecurityAnchor[] {
     return [
         { file, contains: [exported(resetFn ?? 'resetPassword')] },
         ...(requestFile === undefined
             ? []
             : [{ file: requestFile, contains: [exported(requestFn ?? 'forgotPassword')] }]),
         ...(store === undefined ? [] : [{ file: store, contains: [] }]),
+        ...(ttlFile === undefined ? [] : [{ file: ttlFile, contains: [] }]),
     ];
 }
 

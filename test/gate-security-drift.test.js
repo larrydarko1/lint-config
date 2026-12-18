@@ -2235,3 +2235,48 @@ test('a MongoDB reset store that inserts nothing, or keeps the user’s sessions
         ],
     );
 });
+
+// ─── A reset lifetime kept as a domain constant ──────────────────────────────
+
+const SESSION_POLICY = `export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
+
+export function resetExpiry(now: Date): Date {
+    return new Date(now.getTime() + RESET_TOKEN_TTL_MS);
+}
+`;
+const POLICY_FILE = 'packages/core/src/domain/auth/session.ts';
+const POLICY_OPTIONS = {
+    auth: {
+        ...FACTORY_OPTIONS.auth,
+        passwordReset: { ...FACTORY_OPTIONS.auth.passwordReset, ttlKey: 'RESET_TOKEN_TTL_MS', ttlFile: POLICY_FILE },
+    },
+};
+const policyProblems = (t, policy) =>
+    run(tree(t, good({ ...FACTORY_FILES, [POLICY_FILE]: policy })), POLICY_OPTIONS).problems.map((p) => [
+        p.file,
+        p.what,
+    ]);
+
+test('a reset lifetime kept as a domain constant is read from its own file', (t) => {
+    assert.deepEqual(policyProblems(t, SESSION_POLICY), []);
+});
+
+test('a domain constant longer than an hour is reported against its file', (t) => {
+    assert.deepEqual(policyProblems(t, SESSION_POLICY.replace('= 60 * 60 * 1000;', '= 24 * 60 * 60 * 1000;')), [
+        [POLICY_FILE, 'reset tokens live for 86400000 ms'],
+    ]);
+});
+
+test('a constant whose name only ends in the key is not the lifetime', (t) => {
+    const renamed = SESSION_POLICY.replaceAll('RESET_TOKEN_TTL_MS', 'MAX_RESET_TOKEN_TTL_MS');
+    assert.deepEqual(policyProblems(t, renamed), [[POLICY_FILE, 'RESET_TOKEN_TTL_MS is not set']]);
+});
+
+test('a lifetime file that is missing stops the gate', (t) => {
+    const { problems } = run(tree(t, good(FACTORY_FILES)), POLICY_OPTIONS);
+    assert.deepEqual(
+        problems.map((p) => [p.file, p.what]),
+        [[POLICY_FILE, 'not found (moved or renamed?)']],
+    );
+});

@@ -59,8 +59,10 @@ export type AuthSurface = {
 export type PasswordReset = {
     /** Where the token is redeemed. */
     file: string;
-    /** The config key holding the token's lifetime. */
+    /** The config key, or the constant, holding the token's lifetime. */
     ttlKey: string;
+    /** Where `ttlKey` is set, when not in `config`: a hexagonal core keeps it as a domain constant. */
+    ttlFile?: string;
     /** The redeeming function, declared or a `const` factory. Defaults to `resetPassword`. */
     resetFn?: string;
     /** Where the token is issued, when not in `file`. */

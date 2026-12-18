@@ -177,15 +177,17 @@ export function checkLogin(
     }
 }
 
-/** Rule 20's lifetime half: how long a reset token lives is config, whatever stores it. */
+/** Rule 20's lifetime half: how long a reset token lives, set in config or the domain, whatever stores it. */
 export function checkResetLifetime({ config, auth }: SharedSecurityOptions, { code, fail }: SecurityContext): void {
     if (auth.passwordReset === undefined) return;
-    const ttlEntry = new RegExp(String.raw`${RegExp.escape(auth.passwordReset.ttlKey)}:\s*([\d*\s]+?)\s*,`);
-    const ttl = evalProduct(ttlEntry.exec(code(config))?.[1]);
+    const { ttlKey, ttlFile = config } = auth.passwordReset;
+    // A config entry (`key: 60 * 60 * 1000,`) or a domain constant (`const KEY = 60 * 60 * 1000;`).
+    const ttlEntry = new RegExp(String.raw`(?<![\w$])${RegExp.escape(ttlKey)}\s*[:=]\s*([\d*\s]+?)\s*[,;]`);
+    const ttl = evalProduct(ttlEntry.exec(code(ttlFile))?.[1]);
     if (ttl <= 0 || ttl > 60 * 60 * 1000) {
         fail(
-            config,
-            ttl === 0 ? `${auth.passwordReset.ttlKey} is not set` : `reset tokens live for ${ttl} ms`,
+            ttlFile,
+            ttl === 0 ? `${ttlKey} is not set` : `reset tokens live for ${ttl} ms`,
             'An hour at most. A reset link sits in an inbox, and an inbox is exactly what gets read later by somebody else.',
         );
     }

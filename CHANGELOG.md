@@ -483,6 +483,9 @@ Run each step, then `npm run ci:check` at the end.
 - `security-drift` wants the reuse branch to delete by the family: `familyId` must be the filter's
   key (`deleteMany({ familyId })`, `.where('familyId', …)`). It accepted any delete that mentioned
   `familyId`, so `deleteMany({ tokenHash: familyId })`, which removes nothing of the family, passed.
+- `security-drift` reads a reset token's lifetime kept as a constant outside config, as a hexagonal
+  core keeps it in its domain (`const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;`): name the file with
+  `passwordReset.ttlFile`. A longer name ending in `ttlKey` no longer counts as the key.
 - `error-handling/fullstack` finds an error handler a factory builds, such as a hexagonal backend's
   `app.use(createErrorHandler(deps.logger))`, and counts the arguments of the function it returns. It
   accepts a namespaced class in a branch (`err instanceof z.ZodError`) and a fallback sent through a
