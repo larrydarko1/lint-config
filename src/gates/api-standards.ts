@@ -228,8 +228,8 @@ const VERB_SEGMENTS = new Set(['create', 'update', 'delete', 'remove', 'get', 'l
 /** Fixed-window counters wearing a token bucket's job. */
 const FIXED_WINDOW_LIBRARIES = ['express-rate-limit', 'rate-limiter-flexible'];
 
-/** Every `router.<verb>('<path>'` declaration, tolerant of the argument list wrapping. */
-const ROUTE_DECLARATION = /^router\.(get|post|put|patch|delete)\(\s*\n?\s*'([^']*)'/gm;
+/** Every `router.<verb>('<path>'` declaration, at any indentation (a factory builds the router) and tolerant of the argument list wrapping. */
+const ROUTE_DECLARATION = /^[ \t]*router\.(get|post|put|patch|delete)\(\s*\n?\s*'([^']*)'/gm;
 
 /** Route lines in a JSDoc header: ` * GET /videos/:id — one clause`. */
 const ROUTE_DOCUMENTATION = /^\s*\*\s+(GET|POST|PUT|PATCH|DELETE)\s+(\/\S*)/gm;

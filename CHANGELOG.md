@@ -436,6 +436,10 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Fixed
 
+- `api-standards` finds a route declared inside a function, such as a hexagonal backend's
+  `createAuthRouter(auth)`. It read only declarations at the start of a line, so every route a factory
+  builds went unseen: the header listed them as routes the file does not declare, and the contract as
+  routes nobody serves.
 - `db-drift` accepts a shutdown that passes the connection to `closeDb` (`closeDb(db)`), as a
   hexagonal composition root does, which holds the pool and hands it to the database adapter. It
   looked for the text `closeDb()`, which a comment also satisfied; a `closeDb()` left in a comment

@@ -285,6 +285,12 @@ test('a route declared with the path on the next line is still found', (t) => {
     assert.deepEqual(whats(root), ["1 route not in the file's JSDoc header: PATCH /:id"]);
 });
 
+test('a router built by a factory, its routes indented, is held to its header too', (t) => {
+    const factory = `${VIDEOS.replace('export const router = Router();\n', 'export function createVideosRouter() {\n    const router = Router();\n').replace(/^(router\.|\}\);|    res)/gm, '    $1')}    router.patch('/:id', handler);\n    return router;\n}\n`;
+    const root = tree(t, good({ 'api/src/routes/videos.ts': factory }));
+    assert.deepEqual(whats(root), ["1 route not in the file's JSDoc header: PATCH /:id"]);
+});
+
 test('the parity finding says why a stale map is worse than none', (t) => {
     const root = tree(t, good({ 'api/src/routes/videos.ts': `${VIDEOS}router.patch('/:id', handler);\n` }));
     assert.match(whys(root)[0], /invisible to anyone reading the file top-down/);
