@@ -13,27 +13,38 @@ type CorsFiles = {
     /** Where the app mounts `cors()`, and its source, comments stripped. */
     indexFile: string;
     index: string;
-    /** The composition root, and its source, or null when the file is missing. */
-    compositionRoot: string;
-    rootSource: string | null;
-    /** The frontend's shared HTTP client, its source (null when missing), and the call that builds it. */
+    /** A hexagonal backend's composition root, when not the default. */
+    compositionRoot: string | undefined;
+    /** The frontend's shared HTTP client, and the call that builds it. */
     apiClient: string | undefined;
-    clientSource: string | null;
     clientFactory: string;
+    /** A file's source, comments stripped, or null when it is missing. */
+    codeOf: (rel: string) => string | null;
 };
 
 /** Every CORS and credentials problem. */
 export function corsFailures(files: CorsFiles): GateFailure[] {
-    const { index, indexFile, apiClient, clientSource, clientFactory } = files;
+    const { index, indexFile, apiClient, clientFactory, compositionRoot, codeOf } = files;
     const failures = configUseFailures({
         architecture: files.architecture,
-        key: 'corsOrigin',
-        adapter: { file: indexFile, source: index, context: /\borigin:\s*/ },
-        root: { file: files.compositionRoot, source: files.rootSource },
-        unread: {
-            what: 'cors() origin is not `config.corsOrigin`',
-            why: 'The single allowed origin comes from the Zod-validated env schema. A literal or a wildcard here bypasses that validation and, with credentials:true, is a cross-origin credential leak.',
-        },
+        file: indexFile,
+        values: [
+            {
+                key: 'corsOrigin',
+                reads: [
+                    {
+                        source: index,
+                        context: /\borigin:\s*/,
+                        unread: {
+                            what: 'cors() origin is not `config.corsOrigin`',
+                            why: 'The single allowed origin comes from the Zod-validated env schema. A literal or a wildcard here bypasses that validation and, with credentials:true, is a cross-origin credential leak.',
+                        },
+                    },
+                ],
+            },
+        ],
+        compositionRoot,
+        codeOf,
     });
     const fail = (file: string, what: string, why: string): void => {
         failures.push({ file, what, why });
@@ -46,6 +57,7 @@ export function corsFailures(files: CorsFiles): GateFailure[] {
         );
     }
     if (apiClient === undefined) return failures;
+    const clientSource = codeOf(apiClient);
     if (clientSource === null) {
         fail(
             apiClient,

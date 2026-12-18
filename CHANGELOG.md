@@ -443,6 +443,10 @@ Run each step, then `npm run ci:check` at the end.
   the other half in the composition root, which must hand it `corsOrigin: config.corsOrigin`. Name
   the root with `compositionRoot` (default `api/src/index.ts`). Before, the adapter had to read
   `config` itself, which a hexagonal adapter never does.
+- `ws-standards` accepts a hexagonal gateway that is handed its origin and hop count
+  (`origin === deps.corsOrigin`, `parts.length - deps.trustProxyHops`), and checks that the
+  composition root hands over `config.corsOrigin` and `config.trustProxyHops`. It takes the same
+  `compositionRoot` option as `api-standards`.
 - `error-handling/fullstack` finds an error handler a factory builds, such as a hexagonal backend's
   `app.use(createErrorHandler(deps.logger))`, and counts the arguments of the function it returns. It
   accepts a namespaced class in a branch (`err instanceof z.ZodError`) and a fallback sent through a

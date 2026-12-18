@@ -9,17 +9,26 @@ import type { GateFailure } from './report.ts';
 
 type Finding = { what: string; why: string };
 
-/** One validated value: where an adapter uses it, and where a hexagonal root hands it over. */
+/** A read the adapter must hold: the text, what comes right before the read (`origin: `; none for anywhere), and the finding when it is not there. */
+export type ConfigRead = { source: string; context?: RegExp; unread: Finding };
+
+/** One validated value, by its config key, and each read of it the adapter must hold. */
+export type ConfigValue = { key: string; reads: ConfigRead[] };
+
+/** An adapter's config values, and the composition root that hands them over in a hexagonal backend. */
 type ConfigUse = {
     architecture: Architecture | null;
-    key: string;
-    /** The file reading the value, its source, and what comes right before the read (`origin: `). */
-    adapter: { file: string; source: string; context: RegExp };
-    /** The composition root, and its source, or null when the file is missing. */
-    root: { file: string; source: string | null };
-    /** The finding when the adapter does not read the value. */
-    unread: Finding;
+    /** The file reading the values. */
+    file: string;
+    values: ConfigValue[];
+    /** A hexagonal backend's composition root, when not the default. */
+    compositionRoot: string | undefined;
+    /** A file's source, comments stripped, or null when it is missing. */
+    codeOf: (rel: string) => string | null;
 };
+
+/** Where a hexagonal backend builds its adapters, unless a gate's `compositionRoot` names another file. */
+const COMPOSITION_ROOT = 'api/src/index.ts';
 
 /** The finding when the composition root itself is not where the gate looks. */
 const ROOT_MISSING = {
@@ -29,31 +38,52 @@ const ROOT_MISSING = {
 
 /** Both halves of a config value's path: the adapter reads it, and a hexagonal root fills it from config. */
 export function configUseFailures(use: ConfigUse): GateFailure[] {
-    const { architecture, key, adapter, root } = use;
-    if (!readsConfig(adapter.source, adapter.context, key, architecture)) {
-        return [{ file: adapter.file, ...use.unread }];
+    const { architecture } = use;
+    const failures: GateFailure[] = use.values.flatMap(({ key, reads }) =>
+        reads
+            .filter((read) => !readsConfig(read.source, read.context, key, architecture))
+            .map((read) => ({
+                file: use.file,
+                what: read.unread.what,
+                why:
+                    architecture === 'hexagonal'
+                        ? `${read.unread.why} A hexagonal adapter reads the value it is handed instead: \`deps.${key}\`.`
+                        : read.unread.why,
+            })),
+    );
+    if (architecture !== 'hexagonal' || use.values.length === 0) return failures;
+    const root = use.compositionRoot ?? COMPOSITION_ROOT;
+    const source = use.codeOf(root);
+    if (source === null) return [...failures, { file: root, ...ROOT_MISSING }];
+    for (const { key } of use.values) {
+        const handed = rootPassProblem(source, key);
+        if (handed !== null) failures.push({ file: root, ...handed });
     }
-    if (architecture !== 'hexagonal') return [];
-    const handed = root.source === null ? ROOT_MISSING : rootPassProblem(root.source, key);
-    return handed === null ? [] : [{ file: root.file, ...handed }];
+    return failures;
 }
 
 /**
- * Whether `source` reads `key` right after some match of `context`, such as `origin: `:
+ * Whether `source` reads `key`, right after some match of `context` when one is given:
  * `config.key`, or in a hexagonal adapter any `<deps>.key`.
  */
-function readsConfig(source: string, context: RegExp, key: string, architecture: Architecture | null): boolean {
+function readsConfig(
+    source: string,
+    context: RegExp | undefined,
+    key: string,
+    architecture: Architecture | null,
+): boolean {
+    const flags = context === undefined ? '' : 'y';
     const read =
         architecture === 'hexagonal'
-            ? new RegExp(String.raw`[A-Za-z_$][\w$]*\.${RegExp.escape(key)}\b`, 'y')
-            : new RegExp(String.raw`config\.${RegExp.escape(key)}\b`, 'y');
+            ? new RegExp(String.raw`(?<![\w$])[A-Za-z_$][\w$.]*\.${RegExp.escape(key)}\b`, flags)
+            : new RegExp(String.raw`(?<![\w$])config\.${RegExp.escape(key)}\b`, flags);
+    if (context === undefined) return read.test(source);
     for (const found of source.matchAll(new RegExp(context.source, 'g'))) {
         read.lastIndex = found.index + found[0].length;
         if (read.test(source)) return true;
     }
     return false;
 }
-
 /**
  * The composition root's half, null when it holds: it hands the adapters `key: config.key`.
  *

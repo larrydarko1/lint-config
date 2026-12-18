@@ -764,6 +764,28 @@ test('counting the trusted hop from the left is reported', (t) => {
     assert.ok(whats(root).some((what) => what.includes('not counted from the end')));
 });
 
+test('a hexagonal gateway reads the values it is handed, which the composition root fills from config', (t) => {
+    const handed = GATEWAY.replace(/config\.(corsOrigin|trustProxyHops)/g, 'deps.$1');
+    assert.notEqual(handed, GATEWAY);
+    const ROOT = 'api/src/index.ts';
+    const passes = 'createGateway({ corsOrigin: config.corsOrigin, trustProxyHops: config.trustProxyHops });\n';
+    const hexagonal = (root) =>
+        whats(tree(t, good({ 'api/src/gateway/socket.ts': handed, ...root })), { architecture: 'hexagonal' });
+    assert.deepEqual(hexagonal({ [ROOT]: passes }), []);
+    // Two reads of the origin in the gateway, one root that fails to hand it over: one finding.
+    assert.deepEqual(hexagonal({ [ROOT]: passes.replace('config.corsOrigin', "'https://example.com'") }), [
+        'does not hand the adapters `corsOrigin: config.corsOrigin`',
+    ]);
+    assert.deepEqual(hexagonal({}), ['does not exist, so nothing shows where the adapters get their config']);
+    // A layered gateway has no root to fill them: only config counts.
+    assert.deepEqual(whats(tree(t, good({ 'api/src/gateway/socket.ts': handed }))), [
+        '`allowRequest` does not compare against config.corsOrigin',
+        'the `cors` option is not `config.corsOrigin`',
+        'the hop count is not `config.trustProxyHops`',
+        'the trusted hop is not counted from the end of X-Forwarded-For',
+    ]);
+});
+
 test('the hop-direction finding says proxies append', (t) => {
     const root = tree(
         t,

@@ -7,7 +7,8 @@
  *   4. Handshake auth inside io.use(), checked in `authModule` when the verify is not inline.
  *   5. The connection rate limit is the first io.use(), recognised by its bucket key
  *      in the middleware or in a same-file function it calls.
- *   6. The client IP mirrors the Express hop count.
+ *   6. The client IP mirrors the Express hop count. A hexagonal gateway is handed the origin
+ *      and the hop count (`deps.corsOrigin`), and the composition root hands over `config`'s.
  *   7. Rooms, and emits confined to the gateway. A service pushes through
  *      `pushToUser(userId, 'event', payload)` from lib/push.ts, never awaited.
  *   8. The gateway header lists the events, both directions: those the gateway
@@ -23,13 +24,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import type { Architecture } from '../eslint/architecture.ts';
 import type { Frontend } from '../eslint/frontend.ts';
 import { walkFiles } from './lib/files.ts';
+import { handshakeConfigFailures } from './lib/handshake-config.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, plural, type GateFailure } from './lib/report.ts';
 import { listenerTeardownProblems } from './lib/socket-listeners.ts';
 import { PUSH_FN, pushCalls } from './lib/socket-pushes.ts';
-import { braceBlock, callSites, declaredBody, propertyValue, tryCatchPairs } from './lib/source.ts';
+import { braceBlock, callSites, declaredBody, tryCatchPairs } from './lib/source.ts';
 import { stripComments } from './lib/strip-comments.ts';
 
 export type WsStandardsOptions = WsServerOptions & WsClientOptions;
@@ -52,6 +55,10 @@ type WsServerOptions = {
     root?: string;
     /** The gateway module that constructs the Socket.IO server. */
     gateway: string;
+    /** How the backend is built, from larry.config.ts: a hexagonal gateway is handed its config. */
+    architecture: Architecture | null;
+    /** A hexagonal backend's composition root, which hands the gateway its config. Defaults to `api/src/index.ts`. */
+    compositionRoot?: string;
     /** The directory that owns the socket. Nothing outside it may import socket.io. */
     gatewayDir: string;
     /** Server directories swept for stray imports and stray emits. */
@@ -121,6 +128,8 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
         teardownFn = 'disconnectSocket',
         sessionTeardown,
         events,
+        architecture,
+        compositionRoot,
     } = input;
     const { frontend } = input;
     const { problems, fail } = collectFailures();
@@ -145,6 +154,7 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
     const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8');
     const exists = (rel: string): boolean => fs.existsSync(path.join(root, rel));
     const code = (rel: string): string => stripComments(read(rel));
+    const codeOf = (rel: string): string | null => (exists(rel) ? code(rel) : null);
 
     const source = read(gateway);
     const header = /^\/\*\*[\s\S]*?\*\//.exec(source)?.[0] ?? '';
@@ -231,28 +241,16 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
         }
     }
 
-    // ── 3. The origin check on the upgrade ──────────────────────────────────
-    const originCheck = propertyValue(body, 'allowRequest');
-    if (originCheck === null) {
-        fail(
+    // ── 3 and 6. The origin check on the upgrade, and the client IP's hop count
+    problems.push(
+        ...handshakeConfigFailures({
+            architecture,
             gateway,
-            'no `allowRequest` origin check',
-            'CORS does not govern a WebSocket upgrade. The `cors` option covers the polling transport only, so a client that opens with `transports: ["websocket"]` skips it entirely and any origin can hold a socket.',
-        );
-    } else if (!originCheck.includes('config.corsOrigin')) {
-        fail(
-            gateway,
-            '`allowRequest` does not compare against config.corsOrigin',
-            'The same single allowed origin as REST, from the same Zod-validated env value. Two sources for one origin is one that will disagree.',
-        );
-    }
-    if (!/cors:\s*\{[\s\S]{0,200}?origin:\s*config\.corsOrigin/.test(body)) {
-        fail(
-            gateway,
-            'the `cors` option is not `config.corsOrigin`',
-            'The polling-transport half of the same setting, and the same Zod-validated value the REST API uses.',
-        );
-    }
+            body,
+            compositionRoot,
+            codeOf,
+        }),
+    );
 
     // ── 4. Handshake auth: same secret, pinned algorithm, inside io.use() ───
     const inlineVerifyAt = body.indexOf('jwt.verify');
@@ -347,30 +345,6 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
                 gateway,
                 'no token-bucket options for the connection limit',
                 'Declare `{ capacity, refillPerMs }` so the burst and the sustained rate are both visible at the call site rather than buried in a default.',
-            );
-        }
-    }
-
-    // ── 6. The client IP mirrors the Express hop count ──────────────────────
-    if (!/headers\[['"]x-forwarded-for['"]\]/i.test(body)) {
-        fail(
-            gateway,
-            'X-Forwarded-For is not parsed',
-            'Socket.IO does not honour Express `trust proxy` — it has no such setting. Without parsing the header here, every rate limit keys off the proxy address and collapses to one shared bucket.',
-        );
-    } else {
-        if (!body.includes('config.trustProxyHops')) {
-            fail(
-                gateway,
-                'the hop count is not `config.trustProxyHops`',
-                'Mirror the Express setting from the same config value. Two hop counts that can disagree eventually will, and the one that is wrong is the one nothing tests.',
-            );
-        }
-        if (!/parts\.length\s*-\s*config\.trustProxyHops/.test(body)) {
-            fail(
-                gateway,
-                'the trusted hop is not counted from the end of X-Forwarded-For',
-                'Proxies append, so the trusted entries are the rightmost ones. Counting from the left takes a value the client prepended and controls.',
             );
         }
     }

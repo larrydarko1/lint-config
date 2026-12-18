@@ -208,6 +208,7 @@ const OPTION_NAMES = everyOption({
         'authModule',
         'client',
         'clientDirs',
+        'compositionRoot',
         'connectionKey',
         'events',
         'gateway',

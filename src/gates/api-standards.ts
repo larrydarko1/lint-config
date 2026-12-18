@@ -290,7 +290,7 @@ export function inspectApiStandards(input: ApiStandardsOptions): ApiStandardsIns
         routesDir,
         indexFile,
         architecture,
-        compositionRoot = 'api/src/index.ts',
+        compositionRoot,
         rateLimiters,
         tokenBucket,
         schemas,
@@ -310,6 +310,7 @@ export function inspectApiStandards(input: ApiStandardsOptions): ApiStandardsIns
     const { read, exists } = repoReader(root);
     /** Comments blanked: a commented-out route must not answer for a live one. */
     const code = (rel: string): string => stripComments(read(rel));
+    const codeOf = (rel: string): string | null => (exists(rel) ? code(rel) : null);
 
     const routeFiles = walkFiles(root, routesDir, {
         match: /\.ts$/,
@@ -612,10 +613,9 @@ export function inspectApiStandards(input: ApiStandardsOptions): ApiStandardsIns
             indexFile,
             index,
             compositionRoot,
-            rootSource: exists(compositionRoot) ? code(compositionRoot) : null,
             apiClient,
-            clientSource: apiClient !== undefined && exists(apiClient) ? code(apiClient) : null,
             clientFactory,
+            codeOf,
         }),
     );
 

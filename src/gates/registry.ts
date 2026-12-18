@@ -192,7 +192,7 @@ export const GATES = {
         facts: { database: true },
     }),
     'ws-standards': gate(BACKEND, async () => (await import('./ws-standards.ts')).checkWsStandards, {
-        facts: { frontend: true },
+        facts: { frontend: true, architecture: true },
     }),
 };
 
