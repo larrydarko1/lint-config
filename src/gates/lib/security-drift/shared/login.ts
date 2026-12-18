@@ -133,7 +133,14 @@ export function checkLogin(
         );
     }
 
-    const codes = new Set([...loginFn.matchAll(/new AppError\(\s*401\s*,\s*'([A-Z_]+)'/g)].map((m) => m[1]));
+    // A code-first AppError carries no status: it counts where a status map gives its code 401.
+    const unauthorized = new Set(
+        backend.flatMap((rel) => [...code(rel).matchAll(/\b([A-Z][A-Z0-9_]*)\s*:\s*401\b/g)].map((m) => m[1])),
+    );
+    const codes = new Set([
+        ...[...loginFn.matchAll(/new AppError\(\s*401\s*,\s*'([A-Z_]+)'/g)].map((m) => m[1]),
+        ...[...loginFn.matchAll(/new AppError\(\s*'([A-Z_]+)'/g)].map((m) => m[1]).filter((c) => unauthorized.has(c)),
+    ]);
     if (codes.size !== 1) {
         fail(
             auth.tokensFile,

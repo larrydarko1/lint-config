@@ -1724,3 +1724,37 @@ test('a dummy hash in the hasher made with other parameters is reported against 
     );
     assert.match(problems[0].what, /DUMMY_HASH is m=19456/);
 });
+
+// ─── A code-first AppError, its status mapped by the HTTP adapter ───────────
+
+const STATUS_MAP = `export const STATUS: Record<ErrorCode, number> = {
+    ACCOUNT_LOCKED: 429,
+    INVALID_CREDENTIALS: 401,
+    INVALID_REFRESH_TOKEN: 401,
+};
+`;
+const CODE_FIRST = TOKENS.replace(
+    "throw new AppError(401, 'INVALID_CREDENTIALS');",
+    "throw new AppError('INVALID_CREDENTIALS', 'Invalid email or password');",
+);
+const codeFirst = (t, tokens, map = STATUS_MAP) =>
+    whats(tree(t, good({ 'api/src/services/auth/auth-tokens.ts': tokens, 'api/src/http/error-status.ts': map })));
+
+test('a code-first AppError counts as a 401 where a status map gives its code 401', (t) => {
+    assert.deepEqual(codeFirst(t, CODE_FIRST), []);
+});
+
+test('a code-first AppError whose code maps to another status is not a 401', (t) => {
+    assert.deepEqual(
+        codeFirst(t, CODE_FIRST, STATUS_MAP.replace('INVALID_CREDENTIALS: 401', 'INVALID_CREDENTIALS: 400')),
+        ['login throws no 401'],
+    );
+});
+
+test('two code-first 401 codes from login are reported', (t) => {
+    const split = CODE_FIRST.replace(
+        '    if (user === null || !ok) {',
+        "    if (user === null) throw new AppError('INVALID_REFRESH_TOKEN');\n    if (user === null || !ok) {",
+    );
+    assert.match(codeFirst(t, split).join(' '), /login throws 2 different 401 codes/);
+});
