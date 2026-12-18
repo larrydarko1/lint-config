@@ -68,8 +68,8 @@ Run each step, then `npm run ci:check` at the end.
     app's backend or shared code, move the code that needs it into the frontend.
 16. Run `npx larry upgrade`. In `larry.config.ts`, it renames the `html-standards` gate's
     `baseScss` to `baseStylesheet`, and deletes the options whose job the family or ESLint does now:
-    `security-drift`'s `frontendDirs`, and `frontend` in `error-handling/fullstack` and
-    `ws-standards`.
+    `security-drift`'s `frontendDirs`, `frontend` in `error-handling/fullstack` and
+    `ws-standards`, and `ws-standards`' `emitHelpers`.
 17. In `larry.config.ts`, give each process in the `db-drift` gate's `services` a `drain`: its
     shutdown stages in the order its entry file runs them, one `{ what, pattern }` for each server,
     consumer and connection it opens. A `drainOrder` you already have moves into the service whose
@@ -87,7 +87,10 @@ Run each step, then `npm run ci:check` at the end.
       driver's value (`ObjectId`, `new Redis`): move the call into a service, and pass ids on as
       strings for the service to parse;
     - a service that imports a route, a middleware or the gateway: push to a socket through
-      `lib/push.ts`, which the gateway registers its send function with at startup;
+      `lib/push.ts`, which the gateway registers its send function with at startup
+      (`setPusher(send)`). The service calls `pushToUser(userId, 'event:name', payload)` without
+      `await`, with the event's name written out: `npx larry check ws-standards` reads the events
+      the socket sends from those calls as well as from the gateway's own `.emit('event:name'`;
     - a service that imports `express` or `socket.io`: read what it needs off the request in the
       route, and pass that in;
     - `larry/domain-entry`: export the name from the domain's `index.ts` and import it from there,
@@ -331,6 +334,14 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Changed
 
+- **Breaking:** the `ws-standards` gate reads a service's pushes through `lib/push.ts`, the design
+  the layered standard and its ESLint rules ask for, and drops `emitHelpers`, which required the
+  opposite: `emitX` helpers exported from the gateway for services to import. The events a socket
+  sends are those the gateway emits by name plus every `pushToUser(userId, 'event:name', payload)`,
+  each checked against the header and the event table. A push with an event name built at runtime
+  fails, as one awaited does. Before, a project that followed ESLint's advice failed the gate: the
+  gateway's one generic `.emit(event, payload)` named no events, so every event in the header and
+  the table read as unused.
 - **Breaking:** a module inside a `services/` directory owes an `Owns:` and a `Does NOT own:` line
   in its header in every project, whatever its `headers` rules say. A rule asking a service for less
   fails, as an entry in `larry.config.ts`. Before, the rules decided, and a service asked only for a

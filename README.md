@@ -1932,8 +1932,9 @@ contract: {
 
 Socket pushes have the same problem and the same fix: `ws-standards` takes
 `events: { file, table }`, the shared table of outbound events and their payload schemas, and fails
-when the gateway emits an event the table does not list, the table lists one nothing emits, or the
-gateway never reads the table.
+when an event is sent that the table does not list, the table lists one nothing sends, or the
+gateway never reads the table. An event is sent when the gateway emits it by name, or a service
+pushes it through `lib/push.ts` with `pushToUser(userId, 'event:name', payload)`.
 
 ## The job contract
 

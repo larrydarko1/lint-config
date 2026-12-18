@@ -8,8 +8,10 @@
  *   5. The connection rate limit is the first io.use(), recognised by its bucket key
  *      in the middleware or in a same-file function it calls.
  *   6. The client IP mirrors the Express hop count.
- *   7. Rooms, and emits confined to the gateway.
- *   8. The gateway header lists the events, both directions.
+ *   7. Rooms, and emits confined to the gateway. A service pushes through
+ *      `pushToUser(userId, 'event', payload)` from lib/push.ts, never awaited.
+ *   8. The gateway header lists the events, both directions: those the gateway
+ *      emits itself and those pushed through `pushToUser`.
  *   9. Inbound events are validated (a parse in the listener, or a schema named
  *      after the event) and rate limited.
  *  10. The frontend: one client, listeners torn down (`onScopeDispose` or
@@ -26,7 +28,8 @@ import { walkFiles } from './lib/files.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, plural, type GateFailure } from './lib/report.ts';
 import { listenerTeardownProblems } from './lib/socket-listeners.ts';
-import { braceBlock, callSites, declaredBody, propertyValue } from './lib/source.ts';
+import { PUSH_FN, pushCalls } from './lib/socket-pushes.ts';
+import { braceBlock, callSites, declaredBody, propertyValue, tryCatchPairs } from './lib/source.ts';
 import { stripComments } from './lib/strip-comments.ts';
 
 export type WsStandardsOptions = WsServerOptions & WsClientOptions;
@@ -59,8 +62,6 @@ type WsServerOptions = {
     redisAdapter?: RedisAdapterRule;
     /** How rooms are addressed. */
     rooms: RoomRule;
-    /** Require exported `emitX` helpers that nothing awaits. Defaults to false. */
-    emitHelpers?: boolean;
     /** The connection bucket key prefix. Defaults to `rl:ws:conn:`. */
     connectionKey?: string;
     /** The prefix every socket bucket key shares. Defaults to `rl:ws:`. */
@@ -114,7 +115,6 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
         authModule,
         redisAdapter = { mode: 'required' },
         rooms,
-        emitHelpers = false,
         connectionKey = 'rl:ws:conn:',
         messageKeyPrefix = 'rl:ws:',
         tokenAccessor = 'findAccessToken',
@@ -167,7 +167,7 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
             fail(
                 rel,
                 'imports `socket.io` outside the gateway',
-                `One Socket.IO server, owned by ${gatewayDir}. Import the gateway's helpers instead — a second server is a second listener with its own auth and its own reconnect loop.`,
+                `One Socket.IO server, owned by ${gatewayDir}. Push through \`${PUSH_FN}\` from lib/push.ts instead — a second server is a second listener with its own auth and its own reconnect loop.`,
             );
         }
     }
@@ -412,34 +412,36 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
             fail(
                 rel,
                 'emits on a socket directly',
-                `Nothing outside ${gatewayDir} holds an \`io\` handle. A service that can emit is a service that can await one, and then a socket failure fails the request that triggered it.`,
+                `Nothing outside ${gatewayDir} holds an \`io\` handle: call \`${PUSH_FN}\` from lib/push.ts. A service that can emit is a service that can await one, and then a socket failure fails the request that triggered it.`,
             );
         }
     }
 
-    if (emitHelpers) {
-        const helpers = [...body.matchAll(/export function (emit\w+)\(/g)].map((match) => match[1] ?? '');
-        if (helpers.length === 0) {
+    const pushes = serverFiles.flatMap((rel) => pushCalls(code(rel)).map((push) => ({ rel, ...push })));
+    for (const { rel, awaited, event } of pushes) {
+        if (awaited) {
             fail(
-                gateway,
-                'no exported emit helper',
-                'Expose thin `emitX(userId, payload)` helpers so services never hold an io handle of their own.',
+                rel,
+                `awaits ${PUSH_FN}()`,
+                "Socket emits are fire-and-forget. Awaiting one couples the request to the socket layer's latency and failures — persist first, then emit, and never wait for it.",
             );
         }
-        for (const rel of serverFiles) {
-            const src = code(rel);
-            for (const helper of helpers.filter((name) => new RegExp(`await\\s+${RegExp.escape(name)}\\(`).test(src))) {
-                fail(
-                    rel,
-                    `awaits ${helper}()`,
-                    "Socket emits are fire-and-forget. Awaiting one couples the request to the socket layer's latency and failures — persist first, then emit, and never wait for it.",
-                );
-            }
+        if (event === null) {
+            fail(
+                rel,
+                `calls ${PUSH_FN}() with an event name that is not written out`,
+                'The event contract is read from the call sites, so a name built at runtime is one nothing checks against the header or the event table. Pass the name as a string literal.',
+            );
         }
     }
 
     // ── 8. The header contract matches the wire, in both directions ─────────
-    const outbound = new Set([...body.matchAll(/\.emit\(\s*'([^']+)'/g)].map((match) => match[1] ?? ''));
+    // Each event sent, and the file that sends it: the gateway's own emits, then every push.
+    const outbound = new Map<string, string>();
+    for (const [, event = ''] of body.matchAll(/\.emit\(\s*'([^']+)'/g)) outbound.set(event, gateway);
+    for (const { rel, event } of pushes) {
+        if (event !== null && !outbound.has(event)) outbound.set(event, rel);
+    }
 
     // ── 11. Every outbound event has a payload schema ───────────────────────
     if (events !== undefined) {
@@ -456,10 +458,12 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
             const tabled = new Set(
                 [...block.matchAll(/['"]([a-z][\w-]*:[\w-]+)['"]\s*:/g)].map((match) => match[1] ?? ''),
             );
-            for (const event of [...outbound].filter((name) => !tabled.has(name)).sort()) {
+            for (const [event, file] of [...outbound]
+                .filter(([name]) => !tabled.has(name))
+                .sort(([a], [b]) => a.localeCompare(b))) {
                 fail(
-                    gateway,
-                    `emits \`${event}\`, which ${events.table} does not list`,
+                    file,
+                    `${file === gateway ? 'emits' : 'pushes'} \`${event}\`, which ${events.table} does not list`,
                     'Its payload goes out unchecked: no schema trims it, so a field the service added reaches every connected client, and the frontend types its listener by hand. Add the event and its payload schema to the table.',
                 );
             }
@@ -482,7 +486,7 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
     const inbound = [...body.matchAll(/socket\.on\(\s*'([^']+)'/g)]
         .map((match) => match[1] ?? '')
         .filter((event) => !LIFECYCLE.has(event));
-    const onTheWire = new Set([...outbound, ...inbound]);
+    const onTheWire = new Set([...outbound.keys(), ...inbound]);
     // An event line is a `resource:action` token that opens its line, so prose does not count.
     const documented = new Set(
         [...header.matchAll(/^\s*\*\s+([a-z][a-z0-9-]*:[a-z][a-z0-9-]*)\b/gm)].map((match) => match[1] ?? ''),
@@ -649,27 +653,4 @@ export function checkWsStandards(options: WsStandardsOptions): void {
         notMachineChecked:
             'Whether a given feature should be a socket at all rather than REST, whether a payload is small enough to push, whether the connection bucket’s capacity is the right number, or whether a reconnect resubscribes to everything it was watching.',
     });
-}
-
-/** Every `try { … } catch { … }` pair in a file, brace-balanced. */
-function tryCatchPairs(source: string): { attempt: string; recovery: string }[] {
-    const pairs: { attempt: string; recovery: string }[] = [];
-
-    for (const match of source.matchAll(/\btry\s*\{/g)) {
-        const open = match.index + match[0].length - 1;
-        let depth = 0;
-        for (let j = open; j < source.length; j++) {
-            if (source[j] === '{') {
-                depth++;
-            } else if (source[j] === '}' && --depth === 0) {
-                const rest = source.slice(j + 1);
-                // Only a catch that immediately follows belongs to this try.
-                const recovery = /^\s*catch\b/.test(rest) ? braceBlock(rest, /catch\s*(?:\([^)]*\))?\s*\{/) : '';
-                pairs.push({ attempt: source.slice(open + 1, j), recovery });
-                break;
-            }
-        }
-    }
-
-    return pairs;
 }

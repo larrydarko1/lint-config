@@ -208,7 +208,6 @@ const OPTION_NAMES = everyOption({
         'client',
         'clientDirs',
         'connectionKey',
-        'emitHelpers',
         'events',
         'gateway',
         'gatewayDir',
