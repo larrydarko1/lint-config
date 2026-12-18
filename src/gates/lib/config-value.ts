@@ -15,30 +15,50 @@ export type ConfigRead = { source: string; context?: RegExp; unread: Finding };
 /** One validated value, by its config key, and each read of it the adapter must hold. */
 export type ConfigValue = { key: string; reads: ConfigRead[] };
 
+/** A hexagonal backend's composition root, and its source, comments stripped. */
+export type CompositionRoot = { file: string; source: string };
+
 /** An adapter's config values, and the composition root that hands them over in a hexagonal backend. */
 type ConfigUse = {
     architecture: Architecture | null;
     /** The file reading the values. */
     file: string;
     values: ConfigValue[];
-    /** A hexagonal backend's composition root, when not the default. */
-    compositionRoot: string | undefined;
-    /** A file's source, comments stripped, or null when it is missing. */
-    codeOf: (rel: string) => string | null;
+    /** From `hexagonalRoot`: null in a layered backend, or when the root is missing (already reported). */
+    root: CompositionRoot | null;
 };
 
 /** Where a hexagonal backend builds its adapters, unless a gate's `compositionRoot` names another file. */
 const COMPOSITION_ROOT = 'api/src/index.ts';
 
-/** The finding when the composition root itself is not where the gate looks. */
-const ROOT_MISSING = {
-    what: 'does not exist, so nothing shows where the adapters get their config',
-    why: 'Name the file that builds the adapters with `compositionRoot`.',
-};
+/**
+ * A hexagonal backend's composition root, read once per gate. Null in a layered backend, and
+ * when the file is missing, which is then the one failure.
+ */
+export function hexagonalRoot(
+    architecture: Architecture | null,
+    named: string | undefined,
+    codeOf: (rel: string) => string | null,
+): { root: CompositionRoot | null; failures: GateFailure[] } {
+    if (architecture !== 'hexagonal') return { root: null, failures: [] };
+    const file = named ?? COMPOSITION_ROOT;
+    const source = codeOf(file);
+    if (source !== null) return { root: { file, source }, failures: [] };
+    return {
+        root: null,
+        failures: [
+            {
+                file,
+                what: 'does not exist, so nothing shows where the adapters get their config',
+                why: 'Name the file that builds the adapters with `compositionRoot`.',
+            },
+        ],
+    };
+}
 
 /** Both halves of a config value's path: the adapter reads it, and a hexagonal root fills it from config. */
 export function configUseFailures(use: ConfigUse): GateFailure[] {
-    const { architecture } = use;
+    const { architecture, root } = use;
     const failures: GateFailure[] = use.values.flatMap(({ key, reads }) =>
         reads
             .filter((read) => !readsConfig(read.source, read.context, key, architecture))
@@ -51,13 +71,10 @@ export function configUseFailures(use: ConfigUse): GateFailure[] {
                         : read.unread.why,
             })),
     );
-    if (architecture !== 'hexagonal' || use.values.length === 0) return failures;
-    const root = use.compositionRoot ?? COMPOSITION_ROOT;
-    const source = use.codeOf(root);
-    if (source === null) return [...failures, { file: root, ...ROOT_MISSING }];
+    if (root === null) return failures;
     for (const { key } of use.values) {
-        const handed = rootPassProblem(source, key);
-        if (handed !== null) failures.push({ file: root, ...handed });
+        const handed = rootPassProblem(root.source, key);
+        if (handed !== null) failures.push({ file: root.file, ...handed });
     }
     return failures;
 }
@@ -84,6 +101,7 @@ function readsConfig(
     }
     return false;
 }
+
 /**
  * The composition root's half, null when it holds: it hands the adapters `key: config.key`.
  *

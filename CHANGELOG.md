@@ -447,6 +447,11 @@ Run each step, then `npm run ci:check` at the end.
   (`origin === deps.corsOrigin`, `parts.length - deps.trustProxyHops`), and checks that the
   composition root hands over `config.corsOrigin` and `config.trustProxyHops`. It takes the same
   `compositionRoot` option as `api-standards`.
+- `ws-standards` follows a handshake verified through a port. `authModule` takes `call`, what the
+  gateway calls to reach the verify (`deps.authenticate`), and `fn` may be an object's method or
+  arrow property (`verify: (token) => …`). In a hexagonal backend the verify may use the secret it
+  is handed (`options.secret`), and then the composition root must build the adapter from
+  `config.jwt` (`createJwtAccessTokens(config.jwt)`).
 - `error-handling/fullstack` finds an error handler a factory builds, such as a hexagonal backend's
   `app.use(createErrorHandler(deps.logger))`, and counts the arguments of the function it returns. It
   accepts a namespaced class in a branch (`err instanceof z.ZodError`) and a fallback sent through a

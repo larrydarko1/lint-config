@@ -6,7 +6,7 @@
  * composition root hands over `config`'s.
  */
 import type { Architecture } from '../../eslint/architecture.ts';
-import { configUseFailures, type ConfigRead, type ConfigValue } from './config-value.ts';
+import { configUseFailures, type CompositionRoot, type ConfigRead, type ConfigValue } from './config-value.ts';
 import type { GateFailure } from './report.ts';
 import { propertyValue } from './source.ts';
 
@@ -15,15 +15,13 @@ type HandshakeFiles = {
     /** The gateway module, and its body, header and comments stripped. */
     gateway: string;
     body: string;
-    /** A hexagonal backend's composition root, when not the default. */
-    compositionRoot: string | undefined;
-    /** A file's source, comments stripped, or null when it is missing. */
-    codeOf: (rel: string) => string | null;
+    /** From `hexagonalRoot`: the composition root that hands the gateway its values. */
+    root: CompositionRoot | null;
 };
 
 /** Every origin and hop-count problem in the handshake. */
 export function handshakeConfigFailures(files: HandshakeFiles): GateFailure[] {
-    const { architecture, gateway, body, compositionRoot, codeOf } = files;
+    const { architecture, gateway, body, root } = files;
     const failures: GateFailure[] = [];
     const fail = (what: string, why: string): void => {
         failures.push({ file: gateway, what, why });
@@ -67,7 +65,7 @@ export function handshakeConfigFailures(files: HandshakeFiles): GateFailure[] {
         );
     }
 
-    return [...failures, ...configUseFailures({ architecture, file: gateway, values, compositionRoot, codeOf })];
+    return [...failures, ...configUseFailures({ architecture, file: gateway, values, root })];
 }
 
 /** The hop count is the config value, and it counts back from the end of the header. */

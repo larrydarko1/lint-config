@@ -576,6 +576,53 @@ test('the pinned-algorithm finding names the confusion attack', (t) => {
     assert.ok(whys(root).some((why) => why.includes('RS256-to-HS256')));
 });
 
+test('a hexagonal gateway verifies through the port it is handed, and the root builds the adapter from config', (t) => {
+    const ADAPTER = 'packages/adapters/src/jwt/access-tokens.ts';
+    const adapter = (secret) => `import jwt from 'jsonwebtoken';
+
+export function createJwtAccessTokens(options) {
+    return {
+        verify: (token) => {
+            try {
+                return jwt.verify(token, ${secret}, { algorithms: ['HS256'] }).sub;
+            } catch {
+                return null;
+            }
+        },
+    };
+}
+`;
+    const ROOT = 'api/src/index.ts';
+    const builds = 'const accessTokens = createJwtAccessTokens(config.jwt);\n';
+    const hexagonal = (files) =>
+        whats(
+            tree(
+                t,
+                good({
+                    'api/src/gateway/socket.ts': GATEWAY.replace(
+                        'verifyAccessToken(token)',
+                        'deps.authenticate(token)',
+                    ),
+                    [ADAPTER]: adapter('options.secret'),
+                    [ROOT]: builds,
+                    ...files,
+                }),
+            ),
+            { architecture: 'hexagonal', authModule: { file: ADAPTER, fn: 'verify', call: 'deps.authenticate' } },
+        ).filter((what) => !what.includes('hand the adapters'));
+    assert.deepEqual(hexagonal({}), []);
+    assert.deepEqual(
+        hexagonal({ [ROOT]: 'const accessTokens = createJwtAccessTokens({ secret: process.env.JWT });\n' }),
+        ['does not build the auth adapter from `config.jwt`'],
+    );
+    assert.deepEqual(hexagonal({ [ADAPTER]: adapter("'hard-coded'") }), [
+        'the handshake does not verify with `config.jwt.secret`',
+    ]);
+    assert.deepEqual(hexagonal({ [ADAPTER]: adapter('options.secret').replace(", { algorithms: ['HS256'] }", '') }), [
+        'jwt.verify() does not pin `algorithms`',
+    ]);
+});
+
 test('an inline jwt.verify is read in the gateway itself', (t) => {
     const inline = GATEWAY.replace(
         "        const userId = verifyAccessToken(token);\n        if (userId === null) return next(new Error('Invalid token'));\n        socket.userId = userId;",

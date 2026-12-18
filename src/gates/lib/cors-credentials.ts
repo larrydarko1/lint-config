@@ -4,7 +4,7 @@
  * them. A hexagonal HTTP adapter is handed the origin, so its half moves to the composition root.
  */
 import type { Architecture } from '../../eslint/architecture.ts';
-import { configUseFailures } from './config-value.ts';
+import { configUseFailures, hexagonalRoot } from './config-value.ts';
 import type { GateFailure } from './report.ts';
 import { callArgs } from './source.ts';
 
@@ -25,6 +25,7 @@ type CorsFiles = {
 /** Every CORS and credentials problem. */
 export function corsFailures(files: CorsFiles): GateFailure[] {
     const { index, indexFile, apiClient, clientFactory, compositionRoot, codeOf } = files;
+    const { root, failures: rootFailures } = hexagonalRoot(files.architecture, compositionRoot, codeOf);
     const failures = configUseFailures({
         architecture: files.architecture,
         file: indexFile,
@@ -43,9 +44,9 @@ export function corsFailures(files: CorsFiles): GateFailure[] {
                 ],
             },
         ],
-        compositionRoot,
-        codeOf,
+        root,
     });
+    failures.push(...rootFailures);
     const fail = (file: string, what: string, why: string): void => {
         failures.push({ file, what, why });
     };

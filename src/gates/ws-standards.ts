@@ -26,7 +26,9 @@ import path from 'node:path';
 
 import type { Architecture } from '../eslint/architecture.ts';
 import type { Frontend } from '../eslint/frontend.ts';
+import { hexagonalRoot } from './lib/config-value.ts';
 import { walkFiles } from './lib/files.ts';
+import { handshakeAuthFailures, type AuthModule } from './lib/handshake-auth.ts';
 import { handshakeConfigFailures } from './lib/handshake-config.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, plural, type GateFailure } from './lib/report.ts';
@@ -64,7 +66,7 @@ type WsServerOptions = {
     /** Server directories swept for stray imports and stray emits. */
     serverDirs: string | string[];
     /** Where the handshake verify really happens, when it is not inline. */
-    authModule?: { file: string; fn: string };
+    authModule?: AuthModule;
     /** Required here, forbidden there. Defaults to required. */
     redisAdapter?: RedisAdapterRule;
     /** How rooms are addressed. */
@@ -241,66 +243,18 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
         }
     }
 
+    // A hexagonal gateway is handed its config; the composition root, read once, hands it over.
+    const { root: handedBy, failures: rootFailures } = hexagonalRoot(architecture, compositionRoot, codeOf);
+    problems.push(...rootFailures);
+
     // ── 3 and 6. The origin check on the upgrade, and the client IP's hop count
-    problems.push(
-        ...handshakeConfigFailures({
-            architecture,
-            gateway,
-            body,
-            compositionRoot,
-            codeOf,
-        }),
-    );
+    problems.push(...handshakeConfigFailures({ architecture, gateway, body, root: handedBy }));
 
     // ── 4. Handshake auth: same secret, pinned algorithm, inside io.use() ───
-    const inlineVerifyAt = body.indexOf('jwt.verify');
-    const delegateAt = authModule === undefined ? -1 : body.indexOf(`${authModule.fn}(`);
-    const verifyAt = inlineVerifyAt !== -1 ? inlineVerifyAt : delegateAt;
-    const verifySource =
-        inlineVerifyAt !== -1
-            ? body
-            : authModule === undefined
-              ? ''
-              : braceBlock(code(authModule.file), new RegExp(`function\\s+${RegExp.escape(authModule.fn)}\\s*\\(`));
-
     const uses = callSites(body, 'io.use(');
-
-    if (verifyAt === -1) {
-        fail(
-            gateway,
-            'no jwt.verify() on the handshake',
-            `Verify the access token in an io.use() middleware${authModule === undefined ? '' : ` (inline, or through ${authModule.fn})`} and stash the user id on the socket. An unauthenticated socket must never reach a handler.`,
-        );
-    } else {
-        if (!uses.some((site) => verifyAt > site.index && verifyAt < site.end)) {
-            fail(
-                gateway,
-                'the handshake verify is not inside an io.use() middleware',
-                'Authentication belongs in io.use(), which runs before the connection is established. Anywhere else and an unauthenticated socket is already connected while it is being checked.',
-            );
-        }
-        if (!/jwt\.verify\([\s\S]{0,200}?config\.jwt\.secret/.test(verifySource)) {
-            fail(
-                gateway,
-                'the handshake does not verify with `config.jwt.secret`',
-                'The same secret as the REST API — a socket is not a separate trust domain, and a second secret is a second thing to rotate.',
-            );
-        }
-        if (!/jwt\.verify\([\s\S]{0,200}?algorithms:\s*\['HS256'\]/.test(verifySource)) {
-            fail(
-                gateway,
-                'jwt.verify() does not pin `algorithms`',
-                "Pin `{ algorithms: ['HS256'] }`. An unpinned verify accepts a token whose algorithm the attacker chose, which is how `alg: none` and the RS256-to-HS256 confusion both work.",
-            );
-        }
-        if (!body.includes('handshake.auth')) {
-            fail(
-                gateway,
-                'the handshake token is not read from `handshake.auth`',
-                'Never the query string — it is written verbatim into every proxy and access log along the way.',
-            );
-        }
-    }
+    const auth = handshakeAuthFailures({ architecture, gateway, body, uses, authModule, root: handedBy, codeOf });
+    problems.push(...auth.failures);
+    const { verifyAt } = auth;
 
     // ── 5. The rate limit is the FIRST io.use() ─────────────────────────────
     {

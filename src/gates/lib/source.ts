@@ -12,7 +12,7 @@ export type FunctionParts = {
     body: string;
 };
 
-type CallSite = {
+export type CallSite = {
     /** Byte offset of the first character of the call. */
     index: number;
     /** Byte offset of the matching `)`. */
