@@ -480,6 +480,9 @@ Run each step, then `npm run ci:check` at the end.
   is read with the body of the store's `claim`, so the atomic claim, the family revocation and the
   user's sessions deleted on a reset are checked where the adapter writes them, and a store that
   inserts a raw token is reported. Before, these had to be written in the use case itself.
+- `security-drift` wants the reuse branch to delete by the family: `familyId` must be the filter's
+  key (`deleteMany({ familyId })`, `.where('familyId', …)`). It accepted any delete that mentioned
+  `familyId`, so `deleteMany({ tokenHash: familyId })`, which removes nothing of the family, passed.
 - `error-handling/fullstack` finds an error handler a factory builds, such as a hexagonal backend's
   `app.use(createErrorHandler(deps.logger))`, and counts the arguments of the function it returns. It
   accepts a namespaced class in a branch (`err instanceof z.ZodError`) and a fallback sent through a

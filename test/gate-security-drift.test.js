@@ -942,6 +942,18 @@ test('a reuse branch that revokes only one token is reported', (t) => {
     assert.match(whats(root)[0], /does not revoke the whole token family/);
 });
 
+test('a reuse branch that deletes by another key, handed the family id, is reported', (t) => {
+    for (const filter of ['{ tokenHash: used?.familyId }', '{ userId, tokenHash: used?.familyId }']) {
+        const root = tree(
+            t,
+            good({
+                'api/src/services/auth/auth-tokens.ts': TOKENS.replace('{ familyId: used?.familyId }', filter),
+            }),
+        );
+        assert.match(whats(root)[0], /does not revoke the whole token family/, filter);
+    }
+});
+
 test('a rotation that mints a fresh expiry is reported', (t) => {
     const sliding = TOKENS.replace(
         '{ expiresAt: record.expiresAt }',
@@ -1481,6 +1493,12 @@ test('a Postgres claim missing any part of its conditional update is reported', 
 test('a Postgres reuse branch that deletes only the presented token is reported', (t) => {
     const one = PG_TOKENS.replace("where('familyId', '=', used?.familyId ?? '')", "where('tokenHash', '=', tokenHash)");
     const root = tree(t, pgFiles({ 'api/src/services/auth/auth-tokens.ts': one }));
+    assert.deepEqual(pgWhats(root), ['the reuse branch does not revoke the whole token family']);
+});
+
+test('a Postgres reuse branch that deletes by another column, handed the family id, is reported', (t) => {
+    const other = PG_TOKENS.replace("where('familyId', '=', used?.familyId", "where('tokenHash', '=', used?.familyId");
+    const root = tree(t, pgFiles({ 'api/src/services/auth/auth-tokens.ts': other }));
     assert.deepEqual(pgWhats(root), ['the reuse branch does not revoke the whole token family']);
 });
 
@@ -2118,6 +2136,17 @@ test('a token store that is missing stops the gate', (t) => {
         problems.map((p) => [p.file, p.what]),
         [['packages/adapters/src/postgres/refresh-token-store.ts', 'not found (moved or renamed?)']],
     );
+});
+
+test('a store whose revokeFamily deletes only the presented token is reported against rotation', (t) => {
+    const narrow = replacing(
+        'packages/adapters/src/postgres/refresh-token-store.ts',
+        ".where('familyId', '=', familyId)",
+        ".where('tokenHash', '=', familyId)",
+    );
+    assert.deepEqual(portProblems(t, narrow), [
+        ['packages/core/src/auth/rotate-refresh-token.ts', 'the reuse branch does not revoke the whole token family'],
+    ]);
 });
 
 test('a store call nested in another store call’s arguments is read too', (t) => {

@@ -18,7 +18,7 @@ const POSTGRES_STORE: TokenStore = {
     noun: 'table',
     claims: claimsInOneUpdate,
     reuseBranch: /if\s*\(\s*record\s*===?\s*undefined\s*\)\s*\{/,
-    revokesFamily: /deleteFrom\([^;]*familyId/,
+    revokesFamily: /deleteFrom\([^;]*?\.where\(\s*['"]familyId['"]/,
     rawInsert: /insertInto\([^)]*\)\s*\.values\(\s*\{[^}]*\braw[A-Z]\w*\b/,
     hashedInsert: /insertInto\([^)]*\)\s*\.values\(\s*\{[\s\S]{0,120}?tokenHash/,
     insert: 'insertInto',
