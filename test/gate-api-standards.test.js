@@ -425,7 +425,6 @@ for (const [what, removal] of [
                 .replace("const parseJson = express.json({ limit: '1mb' });\n", '')
                 .replace('app.use((req, res, next) => {\n    parseJson(req, res, next);\n});\n', ''),
     ],
-    ['errorHandler', (src) => src.replace('app.use(errorHandler);\n', '')],
 ]) {
     test(`removing ${what} from the stack is reported`, (t) => {
         const root = tree(t, good({ 'api/src/index.ts': removal(INDEX) }));
@@ -455,24 +454,6 @@ test('cors registered after express.json() is reported', (t) => {
     );
     const root = tree(t, good({ 'api/src/index.ts': moved }));
     assert.ok(whats(root).some((what) => what === 'registers cors() after express.json()'));
-});
-
-test('the error handler registered before the last mount is reported', (t) => {
-    const moved = INDEX.replace('app.use(errorHandler);\n', '').replace(
-        "app.use('/api/channels', strictLimiter, channelsRouter);",
-        "app.use(errorHandler);\napp.use('/api/channels', strictLimiter, channelsRouter);",
-    );
-    const root = tree(t, good({ 'api/src/index.ts': moved }));
-    assert.ok(whats(root).some((what) => what === 'registers errorHandler before the last route'));
-});
-
-test('the error-handler finding names the four-argument signature', (t) => {
-    const moved = INDEX.replace('app.use(errorHandler);\n', '').replace(
-        "app.use('/api/channels', strictLimiter, channelsRouter);",
-        "app.use(errorHandler);\napp.use('/api/channels', strictLimiter, channelsRouter);",
-    );
-    const root = tree(t, good({ 'api/src/index.ts': moved }));
-    assert.ok(whys(root).some((why) => why.includes('4-argument signature')));
 });
 
 test('the express.json() alias is resolved to the app.use() that installs it, not the factory call', (t) => {

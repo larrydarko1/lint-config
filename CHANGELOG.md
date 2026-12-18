@@ -340,6 +340,9 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Changed
 
+- `api-standards` no longer checks where the error handler is mounted: `error-handling/fullstack`
+  already does, more strictly (the last `app.use()`, not only after the last route), and the two
+  copies disagreed on what counts as the handler.
 - **Breaking:** the `env-drift` gate wants Node to load a service's env file, not its code. The
   entry and config module may not import `dotenv` or call `process.loadEnvFile()`, a script in the
   service's package.json must run the entry with `--env-file` (or `--env-file-if-exists`), and

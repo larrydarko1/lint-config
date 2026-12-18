@@ -11,7 +11,7 @@ export default defineConfig({
             // Over the softcap when this package first checked itself, plus the lines the brace rule added. Lower a number, never raise it.
             baseline: {
                 'src/eslint/presets.ts': 401,
-                'src/gates/api-standards.ts': 1604,
+                'src/gates/api-standards.ts': 1602,
                 'src/gates/declaration-order.ts': 531,
                 'src/gates/docker.ts': 574,
                 'src/gates/electron-security.ts': 451,

@@ -6,7 +6,8 @@
  *   3. Routes stay thin: no direct database access.
  *   4. No `/api/v<n>` prefix until a real v2 exists.
  *   5. Middleware order (positions via `callSites`, never indentation; an
- *      `express.json()` alias is resolved to where it is registered).
+ *      `express.json()` alias is resolved to where it is registered). The error
+ *      handler's mount is error-handling/fullstack's rule 3, not checked twice.
  *   6. Every mount carries a rate-limit tier.
  *   7. The token-bucket contract, and no fixed-window limiter library beside it.
  *   8. Pagination, where a request takes `limit` or `page`, is capped through the shared
@@ -423,20 +424,18 @@ export function inspectApiStandards(input: ApiStandardsOptions): ApiStandardsIns
     const jsonAlias = /const\s+([A-Za-z_$][\w$]*)\s*=\s*express\.json\(/.exec(index)?.[1];
     const jsonUseAt = jsonAlias === undefined ? -1 : installedAt(`${jsonAlias}(req`);
     const jsonAt = jsonUseAt !== -1 ? jsonUseAt : installedAt('express.json(');
-    const errorHandlerAt = index.indexOf('app.use(errorHandler)');
     const firstRouteAt = index.search(/app\.(use|get)\(\s*['"]\//);
 
     for (const [what, at] of [
         ['helmet()', helmetAt],
         ['cors()', corsAt],
         ['express.json()', jsonAt],
-        ['errorHandler', errorHandlerAt],
     ] as [string, number][]) {
         if (at === -1) {
             fail(
                 indexFile,
                 `no longer registers ${what}`,
-                'The middleware stack is load-bearing: helmet sets every security header, cors gates the origin, json parses bodies, errorHandler is the single response boundary.',
+                'The middleware stack is load-bearing: helmet sets every security header, cors gates the origin, json parses bodies.',
             );
         }
     }
@@ -474,15 +473,6 @@ export function inspectApiStandards(input: ApiStandardsOptions): ApiStandardsIns
 
     const prefixed = new RegExp(`^\\s*['"]${RegExp.escape(mountPrefix)}`);
     const mounts = callSites(index, 'app.use(').filter((site) => prefixed.test(site.args));
-    const lastMountAt = mounts.length === 0 ? -1 : (mounts.at(-1)?.index ?? -1);
-
-    if (errorHandlerAt !== -1 && lastMountAt !== -1 && errorHandlerAt < lastMountAt) {
-        fail(
-            indexFile,
-            'registers errorHandler before the last route',
-            'Express identifies the error handler by its 4-argument signature and only reaches it through routes registered BEFORE it. Registered early it never fires — and nothing fails loudly; every AppError degrades to an unhandled 500.',
-        );
-    }
 
     if (optionalAuth !== undefined) {
         const optionalAuthAt = index.indexOf(`app.use(${optionalAuth})`);
