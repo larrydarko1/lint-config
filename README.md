@@ -1161,6 +1161,11 @@ release, so one number names all of it, and the bump commit sets it in every `pa
 A published package's exports are used outside the repository, so with it the gate reports neither
 an entry export that only the tests import nor a public type that only its own file names.
 
+`/** @public */` is the only knip tag `dead-code` accepts for hiding an export. It fails an export,
+or an enum, class or namespace member, tagged `@internal` (which knip leaves out of its production
+run, so a test-only export goes unreported) or `@beta` (which knip leaves out of every run). Both
+are comments any export can carry, so code written for the tests is named by its folder instead.
+
 `dead-code` and `duplication` accept `--all`, which prints the tool's own full report instead of
 pass or fail. List `vue` in `.jscpd.json` and jscpd reports template markup as `html` on its own.
 Don't list `html` there, because jscpd rejects it.
@@ -1678,7 +1683,8 @@ only the package's entry beside them, and the database's opens its connection in
 A process's `src/` holds `adapters/` and `utils/`, and its loose files are `index.ts`, `config.ts`
 or a command a script runs. The in-memory adapters in `packages/adapters/src/memory/` exist for the
 tests, so `dead-code` never calls their exports "used only by tests" (its `adaptersDir` moves the
-folder); one that no test uses either is still reported.
+folder); one that no test uses either is still reported. The gate goes by the folder, not knip's
+`@internal` tag, because any export can carry a tag.
 
 **A hexagonal backend is laid out like this**, and ESLint's api rules follow it there:
 

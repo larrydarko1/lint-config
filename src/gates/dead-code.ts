@@ -9,7 +9,9 @@
  * resolves to nothing, and circular imports. Only pnpm `catalog` findings are not
  * gated (`--all` shows them). An export in a file the database's tools write is not the
  * project's to drop, so no pass reports one. A hexagonal backend's in-memory adapters exist for
- * the tests, so the test-only pass leaves them alone; the first pass still reports one nothing uses.
+ * the tests, so the test-only pass leaves them alone by their folder; the first pass still reports
+ * one nothing uses. A fourth pass refuses the knip tags that would hide a finding without a folder
+ * (`@internal`, `@beta`): a tag is a comment any export can carry, so `@public` is the only one.
  * `budgets` is for clearing a backlog and should be zero; never raise one to land a change.
  */
 import { execFileSync } from 'node:child_process';
@@ -22,6 +24,7 @@ import { databaseTools, type Database } from '../eslint/database.ts';
 import { packageBin } from './lib/bin.ts';
 import { isRecord, listAt, stringAt } from './lib/json.ts';
 import { findLocalOnlyTypes } from './lib/local-only-types.ts';
+import { findRefusedTags } from './lib/refused-tags.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { createGateReport } from './lib/report.ts';
 
@@ -143,6 +146,13 @@ export const LOCAL_ONLY_TYPES: DeadCodeCategory & { key: string } = {
     fix: "No other file writes this type's name. knip counts it as used because it sits in the signature of an export that is used, but a caller receiving a shape is not a caller naming it. Drop the `export` (and any barrel line re-exporting it): the function stays callable, and TypeScript still checks every caller against the shape. If another file does need the name, import it there; if it is public by design, tag it `/** @public */`.",
 };
 
+/** The fourth pass. knip honours these tags; this gate does not. */
+export const REFUSED_TAGS: DeadCodeCategory & { key: string } = {
+    key: 'refusedTags',
+    label: 'Exports hidden by a knip tag other than @public',
+    fix: "knip leaves an export tagged `@beta` out of every run, as it does `@public`, and one tagged `@internal` out of the production run, so an export only tests import is never reported. Either is a comment any export can carry, so this gate accepts one, `@public`, for an export used outside the repository. Delete the tag and fix what the gate reports next; tag it `@public` only if it is public by design. A hexagonal backend's in-memory adapters need no tag: the test-only pass leaves `packages/adapters/src/memory/` alone by its folder.",
+};
+
 /** Only exports: under `--production` test helpers and test deps would all read as unused. */
 const PROD_INCLUDE = ['exports', 'types', 'nsExports', 'nsTypes', 'namespaceMembers', 'enumMembers'];
 const PROD_ARGS = ['--production', '--include-entry-exports'];
@@ -159,6 +169,7 @@ const ALL_CATEGORIES: [string, DeadCodeCategory][] = [
     ...Object.entries(CATEGORIES),
     [TEST_ONLY.key, TEST_ONLY],
     [LOCAL_ONLY_TYPES.key, LOCAL_ONLY_TYPES],
+    [REFUSED_TAGS.key, REFUSED_TAGS],
 ];
 
 /** knip's JSON report, bucketed. Separate from the run so it is testable. */
@@ -195,6 +206,7 @@ export function collectHits(report: KnipReport, include: string[]): Record<strin
  * files' exports are the package's API: entry exports stay out of pass two, and its
  * types out of pass three. An export in a `generated` file is dropped from every pass; the
  * file itself unused is still reported. One in a `testSupport` file is dropped from pass two.
+ * The refused tags are reported on their own: each hides a finding rather than being one.
  */
 export function inspectDeadCode(
     knip: (include: string[], extra?: string[]) => Record<string, DeadCodeHit[]>,
@@ -202,6 +214,7 @@ export function inspectDeadCode(
     publicApi: string[] = [],
     generated: string[] = [],
     testSupport: string[] = [],
+    refusedTags: () => DeadCodeHit[] = (): DeadCodeHit[] => [],
 ): Record<string, DeadCodeHit[]> {
     const found = knip(Object.keys(CATEGORIES));
     const isPublic = (hit: DeadCodeHit): boolean => publicApi.some((pattern) => path.matchesGlob(hit.file, pattern));
@@ -217,6 +230,7 @@ export function inspectDeadCode(
     found[LOCAL_ONLY_TYPES.key] = localOnlyTypes().filter(
         (hit) => !alreadyReported.has(identity(hit)) && !isPublic(hit),
     );
+    found[REFUSED_TAGS.key] = refusedTags();
 
     const isGenerated = (hit: DeadCodeHit): boolean =>
         hit.name !== hit.file && generated.some((pattern) => path.matchesGlob(hit.file, pattern));
@@ -328,6 +342,7 @@ export function checkDeadCode(options: DeadCodeOptions): void {
             publicApi,
             [...databaseRules(database).generated.map((file) => `**/${file}`), ...databaseTools(database).written],
             testSupport(options),
+            () => findRefusedTags(root),
         );
     } catch (error) {
         console.error(`✗ Dead code check failed — ${error instanceof Error ? error.message : String(error)}`);

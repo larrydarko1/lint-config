@@ -120,6 +120,9 @@ Run each step, then `npm run ci:check` at the end.
     `"dev": "node --env-file=.env --watch src/index.ts"` (`tsx --env-file=.env watch src/index.ts`
     under tsx). Leave `start` without the flag. Then `npm uninstall dotenv` in that workspace if
     nothing else imports it.
+27. Where `npx larry check dead-code` lists an export hidden by a knip tag, delete the `@internal`
+    or `@beta` from its comment and run the gate again. Fix what it reports then, as its message
+    says; tag the export `/** @public */` only if code outside the repository uses it.
 
 ### Added
 
@@ -340,6 +343,12 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Changed
 
+- **Breaking:** `dead-code` fails an export, or an enum, class or namespace member, tagged
+  `@internal` or `@beta`. knip leaves an `@internal` export out of its production run, so one only
+  tests import was never reported, and a `@beta` one out of every run, as it does `@public`. Either
+  tag could sit on any export, so `@public` is now the only way to tell the gate an export is used
+  elsewhere. `@alias` stays allowed, and a TSDoc `@internal` on a type's property, which knip never
+  reads, is not reported.
 - `api-standards` no longer checks where the error handler is mounted: `error-handling/fullstack`
   already does, more strictly (the last `app.use()`, not only after the last route), and the two
   copies disagreed on what counts as the handler.

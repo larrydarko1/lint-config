@@ -16,6 +16,7 @@ import { test } from 'node:test';
 import {
     CATEGORIES,
     LOCAL_ONLY_TYPES,
+    REFUSED_TAGS,
     TEST_ONLY,
     collectHits,
     deadCodeProblems,
@@ -266,7 +267,17 @@ test('a type the --production pass named is not reported again as local-only', (
     assert.deepEqual(found[LOCAL_ONLY_TYPES.key], []);
 });
 
-test('the local-only pass is reported last, and budgeted like any other category', () => {
+test('the refused tags land in their own bucket, after every pass', () => {
+    const tag = { file: 'src/a.ts', name: '@internal createClock', line: 2 };
+    const found = inspectDeadCode(knipStub({}), undefined, [], [], [], () => [tag]);
+    assert.deepEqual(names(found[REFUSED_TAGS.key]), ['src/a.ts:2 @internal createClock']);
+    assert.deepEqual(inspectDeadCode(knipStub({}))[REFUSED_TAGS.key], []);
+
+    const problems = deadCodeProblems({ [LOCAL_ONLY_TYPES.key]: [hit('src/b.ts', 'B', 1)], [REFUSED_TAGS.key]: [tag] });
+    assert.match(problems.at(-1)?.what ?? '', /^Exports hidden by a knip tag other than @public: 1 exceeds/);
+});
+
+test('the local-only pass is reported after the test-only pass, and budgeted like any other category', () => {
     const found = { [TEST_ONLY.key]: [hit('src/b.ts', 'b', 1)], [LOCAL_ONLY_TYPES.key]: [hit('src/a.ts', 'Shape', 1)] };
     assert.match(deadCodeProblems(found).at(-1)?.what ?? '', /^Exported types only their own file names: 1 exceeds/);
     assert.equal(deadCodeProblems(found, { [TEST_ONLY.key]: 1, [LOCAL_ONLY_TYPES.key]: 1 }).length, 0);
@@ -347,14 +358,14 @@ test('a budget naming no category is reported, not ignored', () => {
 
 // ── deadCodeSummary ─────────────────────────────────────────────────────────
 test('the summary says all at 0 only when every category is', () => {
-    assert.equal(deadCodeSummary({}), 'No dead code or import-graph drift — 17 categories, all at 0.');
+    assert.equal(deadCodeSummary({}), 'No dead code or import-graph drift — 18 categories, all at 0.');
 });
 
 test('the summary names a budget still in use', () => {
     const found = { cycles: [hit('src/a.ts', 'a', 1), hit('src/b.ts', 'b', 1), hit('src/c.ts', 'c', 1)] };
     assert.equal(
         deadCodeSummary(found, { cycles: 4 }),
-        'No dead code or import-graph drift — 17 categories, 16 at 0; within budget: circular imports 3 of 4.',
+        'No dead code or import-graph drift — 18 categories, 17 at 0; within budget: circular imports 3 of 4.',
     );
 });
 
@@ -377,10 +388,11 @@ test('every category has a label and a fix', () => {
     }
 });
 
-test('testOnlyExports and localOnlyTypes are not knip issue types', () => {
-    assert.ok(!Object.keys(CATEGORIES).includes(TEST_ONLY.key));
-    assert.ok(!Object.keys(CATEGORIES).includes(LOCAL_ONLY_TYPES.key));
-    assert.ok(LOCAL_ONLY_TYPES.fix.length > 20);
+test('testOnlyExports, localOnlyTypes and refusedTags are not knip issue types', () => {
+    for (const { key, fix } of [TEST_ONLY, LOCAL_ONLY_TYPES, REFUSED_TAGS]) {
+        assert.ok(!Object.keys(CATEGORIES).includes(key));
+        assert.ok(fix.length > 20);
+    }
 });
 
 test('the three dependency categories are all gated', () => {
