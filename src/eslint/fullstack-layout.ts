@@ -10,7 +10,7 @@ import type { Architecture } from './architecture.ts';
  * every rule for its role reaches it. Each is a directory holding a `src/`.
  */
 export type FullstackWorkspaces = {
-    /** The Vue app. */
+    /** The browser app: Vue, React or Angular. */
     frontend: string;
     /** The HTTP service: routes, middleware, the websocket gateway. */
     api: string;

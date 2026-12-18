@@ -1,5 +1,5 @@
 /**
- * The SPA family: one Vue app built by Vite, in one package, with no server of its own.
+ * The SPA family: one browser app (Vue, React or Angular), in one package, with no server of its own.
  * Its rules are the shared ones in ../rules and the app's areas in ./areas.ts, given
  * this layout's folders; the full-stack family gives the same areas its frontend, with
  * the rules for a client of its own API on top. The selectors a project composes into
