@@ -4,8 +4,8 @@
  * the shared group alone.
  */
 
-/** A file a group reads, and the text that has to be in it for its rules to mean anything. */
-export type SecurityAnchor = { file: string; contains: string[] };
+/** A file a group reads, and the text that has to be in it for its rules to mean anything: a list is any one of its forms. */
+export type SecurityAnchor = { file: string; contains: (string | string[])[] };
 
 /** What the summary line counts, so a green tick says how much was looked at. */
 export type SecurityCounts = { backend: number; locations: number; throttleCalls: number };

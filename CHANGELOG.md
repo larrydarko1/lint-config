@@ -455,6 +455,11 @@ Run each step, then `npm run ci:check` at the end.
 - `ws-standards` reads pushes made through a port. `pushFn` names the call a service pushes
   through (default `pushToUser`); a hexagonal core sets `notifier.push`, reached through any
   receiver (`deps.notifier.push(…)`), and an `await` before that receiver is still reported.
+- `security-drift` reads login, rotation and the reset flow written as exported factories
+  (`export const makeLoginUser = (ports) => async (…) => …`), each in its own file: name them with
+  `auth.rotateFile`, and `passwordReset`'s `resetFn`, `requestFile` and `requestFn`. A missing
+  landmark names each form it looked for. Before, it found only `export async function` declarations
+  in one file.
 - `error-handling/fullstack` finds an error handler a factory builds, such as a hexagonal backend's
   `app.use(createErrorHandler(deps.logger))`, and counts the arguments of the function it returns. It
   accepts a namespaced class in a branch (`err instanceof z.ZodError`) and a fallback sent through a

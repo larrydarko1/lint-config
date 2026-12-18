@@ -1563,3 +1563,95 @@ test('a backend with no database runs the shared rules alone', (t) => {
     const root = tree(t, files);
     assert.deepEqual(pgWhats(root, { database: null }), ['calls jwt.verify() without pinning `algorithms`']);
 });
+
+// ─── Use cases written as factories, each in its own file ───────────────────
+
+const ROTATE_HEADER = 'export async function rotateRefreshToken(rawToken: string): Promise<Session> {';
+const FACTORY_LOGIN = TOKENS.slice(0, TOKENS.indexOf(ROTATE_HEADER)).replace(
+    'export async function loginUser(email: string, password: string): Promise<Session> {',
+    'export const makeLoginUser =\n    (deps: LoginDeps) =>\n    async (email: string, password: string): Promise<Session> => {',
+);
+const FACTORY_ROTATE = `import crypto from 'node:crypto';\n\n${TOKENS.slice(TOKENS.indexOf(ROTATE_HEADER)).replace(
+    ROTATE_HEADER,
+    'export const makeRotateRefreshToken =\n    (deps: RotateDeps) =>\n    async (rawToken: string): Promise<Session> => {',
+)}`;
+const [FORGOT, REDEEM] = RESET.split('\n\n');
+const FACTORY_REQUEST = FORGOT.replace(
+    'export async function forgotPassword(email: string): Promise<void> {',
+    'export const makeRequestReset =\n    (deps: RequestDeps) =>\n    async (email: string): Promise<void> => {',
+);
+const FACTORY_REDEEM = REDEEM.replace(
+    'export async function resetPassword(token: string, password: string): Promise<void> {',
+    'export const makeResetPassword =\n    (deps: ResetDeps) =>\n    async (token: string, password: string): Promise<void> => {',
+);
+
+const FACTORY_FILES = {
+    'api/src/services/auth/auth-tokens.ts': FACTORY_LOGIN,
+    'api/src/services/auth/rotate-refresh-token.ts': FACTORY_ROTATE,
+    'api/src/services/auth/request-reset.ts': FACTORY_REQUEST,
+    'api/src/services/auth/auth-verification.ts': FACTORY_REDEEM,
+};
+const FACTORY_OPTIONS = {
+    auth: {
+        ...OPTIONS.auth,
+        loginFn: 'makeLoginUser',
+        rotateFile: 'api/src/services/auth/rotate-refresh-token.ts',
+        rotateFn: 'makeRotateRefreshToken',
+        passwordReset: {
+            ...OPTIONS.auth.passwordReset,
+            resetFn: 'makeResetPassword',
+            requestFile: 'api/src/services/auth/request-reset.ts',
+            requestFn: 'makeRequestReset',
+        },
+    },
+};
+const factoryProblems = (t, overrides = {}) =>
+    run(tree(t, good({ ...FACTORY_FILES, ...overrides })), FACTORY_OPTIONS).problems;
+
+test('use cases written as exported factories, each in its own file, are read like declared functions', (t) => {
+    assert.deepEqual(factoryProblems(t), []);
+});
+
+test('a factory rotation that mints a fresh expiry is reported against its own file', (t) => {
+    const sliding = FACTORY_ROTATE.replace(
+        '{ expiresAt: record.expiresAt }',
+        '{ expiresAt: new Date(Date.now() + 7 * 86400000) }',
+    );
+    const problems = factoryProblems(t, { 'api/src/services/auth/rotate-refresh-token.ts': sliding });
+    assert.deepEqual(
+        problems.map((p) => [p.file, p.what]),
+        [['api/src/services/auth/rotate-refresh-token.ts', 'rotation does not carry `record.expiresAt` forward']],
+    );
+});
+
+test('a factory login that branches before the verify is reported', (t) => {
+    const early = FACTORY_LOGIN.replace(
+        'const ok = await argon2.verify(user?.passwordHash ?? DUMMY_HASH, password);\n    if (user === null || !ok) {',
+        "if (user === null) throw new AppError(401, 'INVALID_CREDENTIALS');\n    const ok = await argon2.verify(user?.passwordHash ?? DUMMY_HASH, password);\n    if (!ok) {",
+    );
+    const problems = factoryProblems(t, { 'api/src/services/auth/auth-tokens.ts': early });
+    assert.match(problems.map((p) => p.what).join(' '), /branches on user existence/);
+});
+
+test('a reset split across two files reports each half against its own file', (t) => {
+    const problems = factoryProblems(t, {
+        'api/src/services/auth/request-reset.ts': FACTORY_REQUEST.replace(
+            "await resets.insertOne({ tokenHash: crypto.createHash('sha256').update(rawToken).digest('hex') });",
+            'await resets.insertOne({ token: rawToken });',
+        ),
+        'api/src/services/auth/auth-verification.ts': FACTORY_REDEEM.replace('await revokeAllUserTokens(userId);', ''),
+    });
+    assert.deepEqual(
+        problems.map((p) => p.file),
+        ['api/src/services/auth/request-reset.ts', 'api/src/services/auth/auth-verification.ts'],
+    );
+});
+
+test('a rotation factory that was renamed stops the gate, naming both forms it looked for', (t) => {
+    const renamed = FACTORY_ROTATE.replace('makeRotateRefreshToken', 'makeRefresh');
+    const problems = factoryProblems(t, { 'api/src/services/auth/rotate-refresh-token.ts': renamed });
+    assert.deepEqual(
+        problems.map((p) => p.what),
+        ['missing landmark `export async function makeRotateRefreshToken` or `export const makeRotateRefreshToken =`'],
+    );
+});

@@ -3,6 +3,7 @@
  * session ceiling through rotation and the reset token's lifetime. How a token is claimed,
  * revoked and stored is the database's own (mongo.ts, postgres.ts).
  */
+import { exportedFn } from '../../function-body.ts';
 import { callArgs, callsOnly, catchBodies, evalProduct, fnBody } from '../../source.ts';
 import type { SecurityContext } from '../group.ts';
 import { THROTTLE_FNS, type SharedSecurityOptions } from './options.ts';
@@ -107,7 +108,7 @@ export function checkLogin(
 
     // ── 16. Login is timing-uniform and answers with ONE error ───────────────
     const tokensSource = code(auth.tokensFile);
-    const loginFn = fnBody(tokensSource, `export async function ${auth.loginFn ?? 'loginUser'}`);
+    const loginFn = exportedFn(tokensSource, auth.loginFn ?? 'loginUser');
     const verifyAt = loginFn.search(/argon2\.verify\(/);
     // The driver says "no row" with null (MongoDB) or undefined (Kysely).
     const branchAt = loginFn.search(/if\s*\(\s*user\s*===?\s*(?:null|undefined)/);
@@ -132,7 +133,7 @@ export function checkLogin(
     }
 
     // ── 17. Refresh rotation keeps the session ceiling ───────────────────────
-    const rotateFn = fnBody(tokensSource, `export async function ${auth.rotateFn ?? 'rotateRefreshToken'}`);
+    const rotateFn = exportedFn(code(auth.rotateFile ?? auth.tokensFile), auth.rotateFn ?? 'rotateRefreshToken');
     const issued = callArgs(rotateFn, `${auth.issueFn ?? 'issueRefreshToken'}(`);
     if (
         issued.length === 0 ||
@@ -140,7 +141,7 @@ export function checkLogin(
         /new Date\(\s*Date\.now\(\)\s*\+/.test(rotateFn)
     ) {
         fail(
-            auth.tokensFile,
+            auth.rotateFile ?? auth.tokensFile,
             'rotation does not carry `record.expiresAt` forward',
             'This is the quietest way to lose the absolute session ceiling: minting a fresh expiry on every refresh turns a seven-day limit into a sliding window, so a session never ends. Nothing errors and no test fails.',
         );

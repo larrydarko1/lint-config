@@ -10,9 +10,11 @@ export type AuthSurface = {
     cookiePath?: string;
     /** Login, rotation and `DUMMY_HASH`. */
     tokensFile: string;
-    /** Exported login function name. Defaults to `loginUser`. */
+    /** Exported login function, declared or a `const` factory. Defaults to `loginUser`. */
     loginFn?: string;
-    /** Exported rotation function name. Defaults to `rotateRefreshToken`. */
+    /** Where rotation lives, when not in `tokensFile`: a hexagonal core keeps each use case in its own file. */
+    rotateFile?: string;
+    /** Exported rotation function, declared or a `const` factory. Defaults to `rotateRefreshToken`. */
     rotateFn?: string;
     /** The call rotation issues the replacement through. Defaults to `issueRefreshToken`. */
     issueFn?: string;
@@ -32,7 +34,21 @@ export type AuthSurface = {
     /** Where `escapeHtml` lives. Omit where the server renders no HTML. */
     escapeHtmlFile?: string;
     /** Password reset, and the config key holding its TTL. Omit where there is no reset flow. */
-    passwordReset?: { file: string; ttlKey: string };
+    passwordReset?: PasswordReset;
+};
+
+/** The reset flow: where a token is redeemed and where it is issued, and how long it lives. */
+export type PasswordReset = {
+    /** Where the token is redeemed. */
+    file: string;
+    /** The config key holding the token's lifetime. */
+    ttlKey: string;
+    /** The redeeming function, declared or a `const` factory. Defaults to `resetPassword`. */
+    resetFn?: string;
+    /** Where the token is issued, when not in `file`. */
+    requestFile?: string;
+    /** The issuing function. Defaults to `forgotPassword`. */
+    requestFn?: string;
 };
 
 /** An unauthenticated `sendFile` route and the controls that stand in for its authentication. */

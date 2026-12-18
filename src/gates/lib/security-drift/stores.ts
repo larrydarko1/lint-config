@@ -4,7 +4,8 @@
  * pattern a request wrote. What differs is the call that does each, so a database's group
  * names those calls and these rules read them.
  */
-import { braceBlock, fnBody } from '../source.ts';
+import { exportedFn } from '../function-body.ts';
+import { braceBlock } from '../source.ts';
 import type { SecurityContext } from './group.ts';
 import type { AuthSurface } from './shared/options.ts';
 
@@ -28,12 +29,15 @@ export type TokenStore = {
 
 /** Rule 17's claim, reuse and storage halves. */
 export function checkTokenStore(store: TokenStore, auth: AuthSurface, { code, fail }: SecurityContext): void {
-    const tokensSource = code(auth.tokensFile);
-    const rotateFn = fnBody(tokensSource, `export async function ${auth.rotateFn ?? 'rotateRefreshToken'}`);
+    const rotateFile = auth.rotateFile ?? auth.tokensFile;
+    const rotateSource = code(rotateFile);
+    const rotateFn = exportedFn(rotateSource, auth.rotateFn ?? 'rotateRefreshToken');
+    // Login, rotation and whatever they issue through: a hexagonal core keeps each in its own file.
+    const tokensSource = rotateFile === auth.tokensFile ? rotateSource : `${code(auth.tokensFile)}\n${rotateSource}`;
 
     if (!store.claims(rotateFn)) {
         fail(
-            auth.tokensFile,
+            rotateFile,
             'rotation does not claim the old token atomically',
             'Without a conditional claim, two refreshes arriving together both succeed, and the session quietly forks into two live token families.',
         );
@@ -42,7 +46,7 @@ export function checkTokenStore(store: TokenStore, auth: AuthSurface, { code, fa
     const reuseBranch = braceBlock(rotateFn, store.reuseBranch);
     if (reuseBranch === '' || !store.revokesFamily.test(reuseBranch)) {
         fail(
-            auth.tokensFile,
+            rotateFile,
             'the reuse branch does not revoke the whole token family',
             'A token that was already rotated out coming back means it was stolen. Revoking only that one leaves the thief holding the newer one they took it from.',
         );
@@ -64,13 +68,13 @@ export function checkTokenStore(store: TokenStore, auth: AuthSurface, { code, fa
 /** Rule 20's storage halves, where there is a reset flow. */
 export function checkResetStore(store: TokenStore, auth: AuthSurface, { code, fail }: SecurityContext): void {
     if (auth.passwordReset === undefined) return;
-    const resetSource = code(auth.passwordReset.file);
-    const forgot = fnBody(resetSource, 'export async function forgotPassword');
-    const reset = fnBody(resetSource, 'export async function resetPassword');
+    const { file, resetFn, requestFile = file, requestFn } = auth.passwordReset;
+    const forgot = exportedFn(code(requestFile), requestFn ?? 'forgotPassword');
+    const reset = exportedFn(code(file), resetFn ?? 'resetPassword');
 
     if (!/createHash\(\s*['"]sha256['"]\s*\)/.test(forgot) || !store.hashedInsert.test(forgot)) {
         fail(
-            auth.passwordReset.file,
+            requestFile,
             'reset tokens are not hashed at rest',
             `The raw token should exist only in the emailed link. Stored raw, reading the ${store.noun} is enough to take over any account with a pending reset.`,
         );
@@ -78,7 +82,7 @@ export function checkResetStore(store: TokenStore, auth: AuthSurface, { code, fa
 
     if (!reset.includes(`${store.consume}(`) || !reset.includes('revokeAllUserTokens(')) {
         fail(
-            auth.passwordReset.file,
+            file,
             'completing a reset is not single-use, or does not revoke the sessions',
             'A password reset is the user saying "someone else may be in here". It has to consume its own token and log every existing session out.',
         );

@@ -9,7 +9,7 @@ import { checkCredentials, checkJwtCalls, checkPlaceholders } from './credential
 import { checkEdge, checkEscapeHtml } from './edge.ts';
 import { checkEntry } from './entry.ts';
 import { checkLogin, checkResetLifetime } from './login.ts';
-import { THROTTLE_FNS, type SharedSecurityOptions } from './options.ts';
+import { THROTTLE_FNS, type PasswordReset, type SharedSecurityOptions } from './options.ts';
 import { checkSanitizer } from './sanitizer.ts';
 
 export const sharedSecurity: SecurityGroup<SharedSecurityOptions> = {
@@ -18,16 +18,15 @@ export const sharedSecurity: SecurityGroup<SharedSecurityOptions> = {
         { file: config, contains: ['argon2:', 'memoryCost'] },
         { file: envModule, contains: ['DEV_PLACEHOLDERS'] },
         { file: auth.cookieFile, contains: [auth.cookieFn ?? 'function setRefreshCookie'] },
-        { file: auth.tokensFile, contains: ['DUMMY_HASH', `export async function ${auth.loginFn ?? 'loginUser'}`] },
+        { file: auth.tokensFile, contains: ['DUMMY_HASH', exported(auth.loginFn ?? 'loginUser')] },
+        { file: auth.rotateFile ?? auth.tokensFile, contains: [exported(auth.rotateFn ?? 'rotateRefreshToken')] },
         { file: auth.throttleFile, contains: [`export async function ${THROTTLE_FNS[0]}`] },
         { file: auth.schemasFile, contains: [auth.passwordSchema ?? 'passwordSchema'] },
         { file: auth.sanitizer.file, contains: [`export function ${auth.sanitizer.fn}`] },
         ...(auth.escapeHtmlFile === undefined
             ? []
             : [{ file: auth.escapeHtmlFile, contains: ['function escapeHtml'] }]),
-        ...(auth.passwordReset === undefined
-            ? []
-            : [{ file: auth.passwordReset.file, contains: ['export async function resetPassword'] }]),
+        ...(auth.passwordReset === undefined ? [] : resetAnchors(auth.passwordReset)),
         ...(nginx === undefined ? [] : [{ file: nginx, contains: ['location'] }]),
         ...(traefik === undefined
             ? []
@@ -65,3 +64,15 @@ export const sharedSecurity: SecurityGroup<SharedSecurityOptions> = {
         'rotation ceilinged',
     ],
 };
+
+/** Where a reset token is redeemed, and where it is issued when that is another file. */
+function resetAnchors({ file, resetFn, requestFile, requestFn }: PasswordReset): SecurityAnchor[] {
+    const redeem = { file, contains: [exported(resetFn ?? 'resetPassword')] };
+    if (requestFile === undefined) return [redeem];
+    return [redeem, { file: requestFile, contains: [exported(requestFn ?? 'forgotPassword')] }];
+}
+
+/** A function's landmark as it is exported: declared, or a `const` factory. */
+function exported(name: string): string[] {
+    return [`export async function ${name}`, `export const ${name} =`];
+}
