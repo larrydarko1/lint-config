@@ -569,6 +569,23 @@ test('a shutdown that never closes the pool is reported, even where its drain le
     assert.deepEqual(whats(result), ['does not call closeDb() on shutdown']);
 });
 
+test('a pool handed in is closed with it, and a closeDb() left in a comment closes nothing', async (t) => {
+    const services = [
+        { name: 'api', entry: 'src/index.ts', drain: [{ what: 'closing the server', pattern: /server\.close\(\)/ }] },
+    ];
+    // A hexagonal composition root holds the pool and passes it to the adapter's closeDb.
+    const injected = await run(t, good({ 'src/index.ts': ENTRY.replace('await closeDb();', 'await closeDb(db);') }), {
+        services,
+    });
+    assert.deepEqual(whats(injected), []);
+    const commented = await run(
+        t,
+        good({ 'src/index.ts': ENTRY.replace('await closeDb();', 'await db.destroy(); // was closeDb()') }),
+        { services },
+    );
+    assert.deepEqual(whats(commented), ['does not call closeDb() on shutdown']);
+});
+
 // ── The backup script ────────────────────────────────────────────────────────
 
 for (const [step, from, to] of [

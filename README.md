@@ -1535,7 +1535,7 @@ the schema they build, so nothing needs a running database:
   `examples/<table>.json` with exactly its columns, and kysely-codegen's `typesFile` with exactly
   its tables and their camelCased columns.
 - **Each pool** in `dbModules` sets `statement_timeout` and `idle_in_transaction_session_timeout`,
-  unless a migration sets them on the role or the database, and each service calls `closeDb()`.
+  unless a migration sets them on the role or the database, and each service calls `closeDb()` (or `closeDb(db)`, where it holds the pool and hands it in).
 - **The backup script** dumps in the custom format, counts rows in the dump's own snapshot, records
   the server's version, writes `manifest.json` and `latest.json`, and fails on zero rows.
 

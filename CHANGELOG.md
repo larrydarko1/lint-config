@@ -424,6 +424,10 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Fixed
 
+- `db-drift` accepts a shutdown that passes the connection to `closeDb` (`closeDb(db)`), as a
+  hexagonal composition root does, which holds the pool and hands it to the database adapter. It
+  looked for the text `closeDb()`, which a comment also satisfied; a `closeDb()` left in a comment
+  no longer counts.
 - `dead-code` no longer reports a hexagonal backend's in-memory adapters
   (`packages/adapters/src/memory/`) as "used only by tests". They exist for the tests: every driven
   port has one, and no process wires it in. One that no test uses is still reported.

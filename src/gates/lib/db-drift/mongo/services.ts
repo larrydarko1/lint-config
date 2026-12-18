@@ -1,12 +1,12 @@
 /** Each process that holds a connection: it closes the client on shutdown and never migrates at startup. */
-import type { DriftContext } from '../group.ts';
+import { callsCloseDb, type DriftContext } from '../group.ts';
 import type { MongoState } from './options.ts';
 
 export function checkClientsClose({ services }: MongoState, { read, fail }: DriftContext): void {
     // ── 12. Every service closes its client ─────────────────────────────────
     for (const service of services) {
         const source = read(service.entry);
-        if (service.closes !== false && !source.includes('closeDb()')) {
+        if (service.closes !== false && !callsCloseDb(source)) {
             fail(
                 service.entry,
                 'does not call closeDb() on shutdown',

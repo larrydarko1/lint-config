@@ -3,6 +3,7 @@
  * groups a database names, `shared` first, as ESLint stacks their rules.
  */
 import type { GateFailure } from '../report.ts';
+import { stripComments } from '../strip-comments.ts';
 
 /** One step of a process's shutdown, found in its entry file by `pattern`. */
 type DrainStage = { what: string; pattern: RegExp };
@@ -20,6 +21,12 @@ export type DbService = {
     /** Set false for a process that closes its client some other way. Default: true. */
     closes?: boolean;
 };
+
+/**
+ * Whether an entry file calls the db module's `closeDb`, with whatever it passes: a composition
+ * root that holds the connection hands it in (`closeDb(db)`). A mention in a comment closes nothing.
+ */
+export const callsCloseDb = (source: string): boolean => /(?<![\w$])closeDb\(/.test(stripComments(source));
 
 /** The gate's state, which every group's checks read from and report into. */
 export type DriftContext = {

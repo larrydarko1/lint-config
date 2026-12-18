@@ -1,5 +1,5 @@
 /** Each process that holds a pool: it bounds every query, closes the pool on shutdown, and never migrates at startup. */
-import type { DriftContext } from '../group.ts';
+import { callsCloseDb, type DriftContext } from '../group.ts';
 import type { ParsedMigration } from './migrations.ts';
 import type { PostgresState } from './options.ts';
 
@@ -41,7 +41,7 @@ export function checkServices({ services }: PostgresState, { read, fail }: Drift
         const source = read(service.entry);
 
         // ── 16. Every service closes its pool ───────────────────────────────
-        if (service.closes !== false && !source.includes('closeDb()')) {
+        if (service.closes !== false && !callsCloseDb(source)) {
             fail(
                 service.entry,
                 'does not call closeDb() on shutdown',
