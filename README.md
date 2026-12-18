@@ -1475,6 +1475,10 @@ token's lifetime, and the edge (nginx, Traefik, the open mounts, the file routes
 writes as the driver makes them (a `findOneAndUpdate` claim, `deleteMany` of the family on reuse,
 hashed `insertOne`s, `deleteOne` of a used reset token) and no `$regex` built from input. Called
 directly, `checkSecurityDrift()` takes the database: `checkSecurityDrift({ database: 'mongo', … })`.
+A hexagonal backend makes these writes in store adapters: name them with `auth.tokenStore` and
+`passwordReset.store`, and each method a use case calls on one (`deps.refreshTokens.claim(…)`) is
+read as though it were written at the call. The reuse branch is then `if (record === null)` or
+`=== undefined`, whichever the port returns, and the request hands its store `tokenHash: sha256(…)`.
 
 #### PostgreSQL
 

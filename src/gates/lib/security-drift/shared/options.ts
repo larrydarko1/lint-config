@@ -23,6 +23,12 @@ export type AuthSurface = {
     rotateFile?: string;
     /** Exported rotation function, declared or a `const` factory. Defaults to `rotateRefreshToken`. */
     rotateFn?: string;
+    /**
+     * The adapter that stores refresh tokens, in a hexagonal backend. Rotation's calls into it
+     * (`refreshTokens.claim(…)`) are read with the method's body at the call, and none of its
+     * inserts may write a raw token.
+     */
+    tokenStore?: string;
     /** The call rotation issues the replacement through. Defaults to `issueRefreshToken`. */
     issueFn?: string;
     /** The throttle's functions. Its own call sites are exempt from the derived-key rule. */
@@ -61,6 +67,12 @@ export type PasswordReset = {
     requestFile?: string;
     /** The issuing function. Defaults to `forgotPassword`. */
     requestFn?: string;
+    /**
+     * The adapter that stores reset tokens, in a hexagonal backend. The reset's calls into it are
+     * read with the method's body at the call, and the issuing function must hand it `tokenHash`
+     * already hashed.
+     */
+    store?: string;
 };
 
 /** An unauthenticated `sendFile` route and the controls that stand in for its authentication. */

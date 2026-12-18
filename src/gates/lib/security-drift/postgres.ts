@@ -21,7 +21,9 @@ const POSTGRES_STORE: TokenStore = {
     revokesFamily: /deleteFrom\([^;]*familyId/,
     rawInsert: /insertInto\([^)]*\)\s*\.values\(\s*\{[^}]*\braw[A-Z]\w*\b/,
     hashedInsert: /insertInto\([^)]*\)\s*\.values\(\s*\{[\s\S]{0,120}?tokenHash/,
+    insert: 'insertInto',
     consume: 'deleteFrom',
+    revokesUser: /deleteFrom\([^)]*\)\s*\.where\(\s*['"]userId['"]/,
 };
 
 /** A `(column, operator, value)` call whose operator reads the value as a regex. */

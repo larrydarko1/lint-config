@@ -40,6 +40,7 @@ export const sharedSecurity: SecurityGroup<SharedSecurityOptions> = {
                   { file: auth.hasherFile, contains: ['DUMMY_HASH'] },
               ]),
         { file: auth.rotateFile ?? auth.tokensFile, contains: [exported(auth.rotateFn ?? 'rotateRefreshToken')] },
+        ...(auth.tokenStore === undefined ? [] : [{ file: auth.tokenStore, contains: [] }]),
         { file: auth.throttleFile, contains: [throttleLandmark(auth.throttleFns?.[0] ?? THROTTLE_FNS[0] ?? '')] },
         { file: auth.schemasFile, contains: [auth.passwordSchema ?? 'passwordSchema'] },
         { file: auth.sanitizer.file, contains: [`export function ${auth.sanitizer.fn}`] },
@@ -85,11 +86,15 @@ export const sharedSecurity: SecurityGroup<SharedSecurityOptions> = {
     ],
 };
 
-/** Where a reset token is redeemed, and where it is issued when that is another file. */
-function resetAnchors({ file, resetFn, requestFile, requestFn }: PasswordReset): SecurityAnchor[] {
-    const redeem = { file, contains: [exported(resetFn ?? 'resetPassword')] };
-    if (requestFile === undefined) return [redeem];
-    return [redeem, { file: requestFile, contains: [exported(requestFn ?? 'forgotPassword')] }];
+/** Where a reset token is redeemed, where it is issued when that is another file, and its store adapter. */
+function resetAnchors({ file, resetFn, requestFile, requestFn, store }: PasswordReset): SecurityAnchor[] {
+    return [
+        { file, contains: [exported(resetFn ?? 'resetPassword')] },
+        ...(requestFile === undefined
+            ? []
+            : [{ file: requestFile, contains: [exported(requestFn ?? 'forgotPassword')] }]),
+        ...(store === undefined ? [] : [{ file: store, contains: [] }]),
+    ];
 }
 
 /** A function's landmark as it is exported: declared, or a `const` factory. */

@@ -21,7 +21,9 @@ const MONGO_STORE: TokenStore = {
     revokesFamily: /deleteMany\([^;]*familyId/,
     rawInsert: /insertOne\(\s*\{[^}]*\braw[A-Z]\w*\b/,
     hashedInsert: /insertOne\(\s*\{[\s\S]{0,120}?tokenHash/,
+    insert: 'insertOne',
     consume: 'deleteOne',
+    revokesUser: /deleteMany\(\s*\{\s*userId\b/,
 };
 
 export const mongoSecurity: SecurityGroup<Options> = {

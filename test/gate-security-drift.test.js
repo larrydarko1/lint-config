@@ -1938,3 +1938,271 @@ test('a hexagonal root that is missing stops the gate', (t) => {
     const problems = hexEntry(t, {}, { compositionRoot: 'api/src/main.ts' });
     assert.deepEqual(problems, [['api/src/main.ts', 'not found (moved or renamed?)']]);
 });
+
+// ─── Token writes behind a hexagonal store adapter ───────────────────────────
+
+const PORT_ROTATE = `export const makeRotateRefreshToken =
+    (deps: RotateDeps) =>
+    async (rawToken: string): Promise<Session> => {
+        const tokenHash = sha256(rawToken);
+        const record = await deps.refreshTokens.claim(tokenHash);
+        if (record === null) {
+            const family = await deps.refreshTokens.familyOf(tokenHash);
+            if (family !== null) await deps.refreshTokens.revokeFamily(family.familyId);
+            throw new AppError('INVALID_REFRESH_TOKEN');
+        }
+        return issueRefreshToken(record.userId, { expiresAt: record.expiresAt });
+    };
+`;
+const TOKEN_STORE = `export function createPostgresRefreshTokenStore(db: Database): RefreshTokenStore {
+    return {
+        issue: async (record): Promise<void> => {
+            await db.insertInto('refreshTokens').values(record).execute();
+        },
+        claim: async (tokenHash): Promise<RefreshTokenRecord | null> =>
+            (await db
+                .updateTable('refreshTokens')
+                .set({ used: true })
+                .where('tokenHash', '=', tokenHash)
+                .where('used', '=', false)
+                .returning(['userId', 'familyId', 'expiresAt'])
+                .executeTakeFirst()) ?? null,
+        familyOf: async (tokenHash): Promise<TokenFamily | null> =>
+            (await db.selectFrom('refreshTokens').select(['familyId']).where('tokenHash', '=', tokenHash).executeTakeFirst()) ?? null,
+        revokeFamily: async (familyId): Promise<void> => {
+            await db.deleteFrom('refreshTokens').where('familyId', '=', familyId).execute();
+        },
+    };
+}
+`;
+const PORT_REQUEST = `export const makeRequestPasswordReset =
+    (deps: RequestDeps) =>
+    async (email: string): Promise<void> => {
+        const rawToken = crypto.randomBytes(32).toString('hex');
+        await deps.resets.replace({ tokenHash: sha256(rawToken), userId, expiresAt });
+    };
+`;
+const PORT_REDEEM = `export const makeResetPassword =
+    (deps: ResetDeps) =>
+    async (token: string, newPassword: string): Promise<void> => {
+        const passwordHash = await deps.hasher.hash(newPassword);
+        const userId = await deps.resets.redeem({ tokenHash: sha256(token), passwordHash });
+        if (userId === null) throw new AppError('RESET_TOKEN_INVALID');
+    };
+`;
+const RESET_STORE = `export function createPostgresPasswordResetStore(db: Database): PasswordResetStore {
+    return {
+        replace: async (reset): Promise<void> => {
+            await db.transaction().execute(async (trx) => {
+                await trx.deleteFrom('passwordResets').where('userId', '=', reset.userId).execute();
+                await trx.insertInto('passwordResets').values(reset).execute();
+            });
+        },
+        redeem: ({ tokenHash, passwordHash }): Promise<string | null> =>
+            db.transaction().execute(async (trx) => {
+                const reset = await trx.deleteFrom('passwordResets').where('tokenHash', '=', tokenHash).returning('userId').executeTakeFirst();
+                if (reset === undefined) return null;
+                await trx.updateTable('users').set({ passwordHash }).where('id', '=', reset.userId).execute();
+                await trx.deleteFrom('refreshTokens').where('userId', '=', reset.userId).execute();
+                return reset.userId;
+            }),
+    };
+}
+`;
+const PORT_FILES = {
+    'api/src/services/auth/auth-tokens.ts': PG_TOKENS.slice(
+        0,
+        PG_TOKENS.indexOf('export async function rotateRefreshToken'),
+    ),
+    'packages/core/src/auth/rotate-refresh-token.ts': PORT_ROTATE,
+    'packages/core/src/auth/request-password-reset.ts': PORT_REQUEST,
+    'packages/core/src/auth/reset-password.ts': PORT_REDEEM,
+    'packages/adapters/src/postgres/refresh-token-store.ts': TOKEN_STORE,
+    'packages/adapters/src/postgres/password-reset-store.ts': RESET_STORE,
+};
+const PORT_OPTIONS = {
+    auth: {
+        ...PG_OPTIONS.auth,
+        rotateFile: 'packages/core/src/auth/rotate-refresh-token.ts',
+        rotateFn: 'makeRotateRefreshToken',
+        tokenStore: 'packages/adapters/src/postgres/refresh-token-store.ts',
+        passwordReset: {
+            ...PG_OPTIONS.auth.passwordReset,
+            file: 'packages/core/src/auth/reset-password.ts',
+            resetFn: 'makeResetPassword',
+            requestFile: 'packages/core/src/auth/request-password-reset.ts',
+            requestFn: 'makeRequestPasswordReset',
+            store: 'packages/adapters/src/postgres/password-reset-store.ts',
+        },
+    },
+};
+const portProblems = (t, overrides = {}) =>
+    inspectSecurityDrift({
+        root: tree(t, pgFiles({ ...PORT_FILES, ...overrides })),
+        ...PG_OPTIONS,
+        ...PORT_OPTIONS,
+    }).problems.map((p) => [p.file, p.what]);
+const replacing = (rel, from, to) => {
+    const source = PORT_FILES[rel];
+    assert.ok(source.includes(from), `fixture ${rel} has ${from}`);
+    return { [rel]: source.replace(from, to) };
+};
+
+test('token writes behind store adapters are read through the use cases’ calls into them', (t) => {
+    assert.deepEqual(portProblems(t), []);
+});
+
+test('a store claim missing its used = false condition is reported against rotation', (t) => {
+    const loose = replacing(
+        'packages/adapters/src/postgres/refresh-token-store.ts',
+        "\n                .where('used', '=', false)",
+        '',
+    );
+    assert.deepEqual(portProblems(t, loose), [
+        ['packages/core/src/auth/rotate-refresh-token.ts', 'rotation does not claim the old token atomically'],
+    ]);
+});
+
+test('a rotation that stops calling the claiming method is reported, though the store still has it', (t) => {
+    const unclaimed = replacing(
+        'packages/core/src/auth/rotate-refresh-token.ts',
+        'deps.refreshTokens.claim(tokenHash)',
+        'deps.refreshTokens.familyOf(tokenHash)',
+    );
+    assert.deepEqual(portProblems(t, unclaimed), [
+        ['packages/core/src/auth/rotate-refresh-token.ts', 'rotation does not claim the old token atomically'],
+    ]);
+});
+
+test('a token store that inserts a raw token is reported', (t) => {
+    const raw = replacing(
+        'packages/adapters/src/postgres/refresh-token-store.ts',
+        '.values(record)',
+        '.values({ userId: record.userId, rawToken })',
+    );
+    assert.deepEqual(portProblems(t, raw), [
+        ['api/src/services/auth/auth-tokens.ts', 'refresh tokens are not stored hashed'],
+    ]);
+});
+
+test('a reset token handed to its store unhashed is reported', (t) => {
+    const raw = replacing(
+        'packages/core/src/auth/request-password-reset.ts',
+        'tokenHash: sha256(rawToken)',
+        'tokenHash: rawToken',
+    );
+    assert.deepEqual(portProblems(t, raw), [
+        ['packages/core/src/auth/request-password-reset.ts', 'reset tokens are not hashed at rest'],
+    ]);
+});
+
+test('a reset store that no longer deletes the user’s refresh tokens is reported against the reset', (t) => {
+    const kept = replacing(
+        'packages/adapters/src/postgres/password-reset-store.ts',
+        "\n                await trx.deleteFrom('refreshTokens').where('userId', '=', reset.userId).execute();",
+        '',
+    );
+    assert.deepEqual(portProblems(t, kept), [
+        [
+            'packages/core/src/auth/reset-password.ts',
+            'completing a reset is not single-use, or does not revoke the sessions',
+        ],
+    ]);
+});
+
+test('a token store that is missing stops the gate', (t) => {
+    const root = tree(t, pgFiles(PORT_FILES));
+    fs.rmSync(path.join(root, 'packages/adapters/src/postgres/refresh-token-store.ts'));
+    const { problems } = inspectSecurityDrift({ root, ...PG_OPTIONS, ...PORT_OPTIONS });
+    assert.deepEqual(
+        problems.map((p) => [p.file, p.what]),
+        [['packages/adapters/src/postgres/refresh-token-store.ts', 'not found (moved or renamed?)']],
+    );
+});
+
+test('a store call nested in another store call’s arguments is read too', (t) => {
+    const nested = {
+        ...replacing(
+            'packages/core/src/auth/rotate-refresh-token.ts',
+            'if (family !== null) await deps.refreshTokens.revokeFamily(family.familyId);',
+            'if (family !== null) await deps.refreshTokens.logReplay(await deps.refreshTokens.revokeFamily(family.familyId));',
+        ),
+        ...replacing(
+            'packages/adapters/src/postgres/refresh-token-store.ts',
+            '        revokeFamily:',
+            "        logReplay: async (familyId): Promise<void> => {\n            await db.insertInto('replays').values({ familyId }).execute();\n        },\n        revokeFamily:",
+        ),
+    };
+    assert.deepEqual(portProblems(t, nested), []);
+});
+
+const MONGO_TOKEN_STORE = `export function createMongoRefreshTokenStore(tokens: Collection<RefreshTokenDoc>): RefreshTokenStore {
+    return {
+        claim: (tokenHash) =>
+            tokens.findOneAndUpdate({ tokenHash, usedAt: { $exists: false } }, { $set: { usedAt: new Date() } }),
+        familyOf: (tokenHash) => tokens.findOne({ tokenHash }, { projection: { familyId: 1 } }),
+        revokeFamily: async (familyId) => {
+            await tokens.deleteMany({ familyId });
+        },
+    };
+}
+`;
+const MONGO_RESET_STORE = `export function createMongoPasswordResetStore(resets: Collection<ResetDoc>, tokens: Collection<RefreshTokenDoc>): PasswordResetStore {
+    return {
+        replace: async (reset) => {
+            await resets.deleteMany({ userId: reset.userId });
+            await resets.insertOne(reset);
+        },
+        redeem: async ({ tokenHash }) => {
+            const reset = await resets.findOne({ tokenHash });
+            if (reset === null) return null;
+            const { deletedCount } = await resets.deleteOne({ tokenHash });
+            if (deletedCount === 0) return null;
+            await tokens.deleteMany({ userId: reset.userId });
+            return reset.userId;
+        },
+    };
+}
+`;
+const MONGO_PORT_FILES = {
+    'packages/core/src/auth/rotate-refresh-token.ts': PORT_ROTATE,
+    'packages/core/src/auth/request-password-reset.ts': PORT_REQUEST,
+    'packages/core/src/auth/reset-password.ts': PORT_REDEEM,
+    'packages/adapters/src/mongo/refresh-token-store.ts': MONGO_TOKEN_STORE,
+    'packages/adapters/src/mongo/password-reset-store.ts': MONGO_RESET_STORE,
+};
+const MONGO_PORT_OPTIONS = {
+    auth: {
+        ...PORT_OPTIONS.auth,
+        tokenStore: 'packages/adapters/src/mongo/refresh-token-store.ts',
+        passwordReset: {
+            ...PORT_OPTIONS.auth.passwordReset,
+            store: 'packages/adapters/src/mongo/password-reset-store.ts',
+        },
+    },
+};
+const mongoPortProblems = (t, overrides = {}) =>
+    run(tree(t, good({ ...MONGO_PORT_FILES, ...overrides })), MONGO_PORT_OPTIONS).problems.map((p) => [p.file, p.what]);
+
+test('MongoDB store adapters are read through the use cases’ calls into them', (t) => {
+    assert.deepEqual(mongoPortProblems(t), []);
+});
+
+test('a MongoDB reset store that inserts nothing, or keeps the user’s sessions, is reported', (t) => {
+    const store = 'packages/adapters/src/mongo/password-reset-store.ts';
+    assert.deepEqual(
+        mongoPortProblems(t, { [store]: MONGO_RESET_STORE.replace('await resets.insertOne(reset);', '') }),
+        [['packages/core/src/auth/request-password-reset.ts', 'reset tokens are not hashed at rest']],
+    );
+    assert.deepEqual(
+        mongoPortProblems(t, {
+            [store]: MONGO_RESET_STORE.replace('await tokens.deleteMany({ userId: reset.userId });', ''),
+        }),
+        [
+            [
+                'packages/core/src/auth/reset-password.ts',
+                'completing a reset is not single-use, or does not revoke the sessions',
+            ],
+        ],
+    );
+});

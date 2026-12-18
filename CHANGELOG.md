@@ -475,6 +475,11 @@ Run each step, then `npm run ci:check` at the end.
   `app.set('trust proxy', deps.trustProxyHops)`, and checks the composition root hands over
   `config.corsOrigin` and `config.trustProxyHops`. It reads the server timeouts from the root, which
   creates the server. It takes `compositionRoot` like `api-standards` and `ws-standards`.
+- `security-drift` follows a use case into the store adapters it writes tokens through, named with
+  `auth.tokenStore` and `passwordReset.store`. A call such as `deps.refreshTokens.claim(tokenHash)`
+  is read with the body of the store's `claim`, so the atomic claim, the family revocation and the
+  user's sessions deleted on a reset are checked where the adapter writes them, and a store that
+  inserts a raw token is reported. Before, these had to be written in the use case itself.
 - `error-handling/fullstack` finds an error handler a factory builds, such as a hexagonal backend's
   `app.use(createErrorHandler(deps.logger))`, and counts the arguments of the function it returns. It
   accepts a namespaced class in a branch (`err instanceof z.ZodError`) and a fallback sent through a
