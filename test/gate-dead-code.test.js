@@ -21,6 +21,7 @@ import {
     deadCodeProblems,
     deadCodeSummary,
     inspectDeadCode,
+    testSupport,
 } from '../src/gates/dead-code.ts';
 
 /** A knip JSON report with the given per-file issue buckets. */
@@ -167,6 +168,27 @@ test('an export in a file a tool writes is reported by no pass, but the file unu
     assert.deepEqual(names(found[TEST_ONLY.key]), []);
     assert.deepEqual(names(found[LOCAL_ONLY_TYPES.key]), ['src/lib/db.ts:3 Pool']);
     assert.equal(found.files?.length, 1);
+});
+
+test("a hexagonal backend's in-memory adapters are test support: never test-only, still reported when nothing uses them", () => {
+    const memory = 'packages/adapters/src/memory';
+    const knip = knipStub(
+        { exports: [{ file: `${memory}/clock.ts`, name: 'createFrozenClock', line: 3 }] },
+        {
+            exports: [
+                { file: `${memory}/video-store.ts`, name: 'createMemoryVideoStore', line: 8 },
+                { file: 'packages/adapters/src/s3/object-store.ts', name: 'bucketName', line: 12 },
+            ],
+        },
+    );
+    const found = inspectDeadCode(knip, undefined, [], [], testSupport({ architecture: 'hexagonal' }));
+    assert.deepEqual(names(found[TEST_ONLY.key]), ['packages/adapters/src/s3/object-store.ts:12 bucketName']);
+    assert.deepEqual(names(found.exports), [`${memory}/clock.ts:3 createFrozenClock`]);
+
+    assert.deepEqual(testSupport({ architecture: 'layered' }), []);
+    assert.deepEqual(testSupport({ architecture: 'hexagonal', adaptersDir: 'adapters/src' }), [
+        'adapters/src/memory/**',
+    ]);
 });
 
 test('an export only a test imports lands in testOnlyExports', () => {

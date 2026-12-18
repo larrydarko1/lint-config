@@ -1672,7 +1672,9 @@ store client or database driver in any dependency list, and its `exports` is its
 import it doesn't list is the `dead-code` gate's. Each adapter folder is one outside system, with
 only the package's entry beside them, and the database's opens its connection in `<database>/db.ts`.
 A process's `src/` holds `adapters/` and `utils/`, and its loose files are `index.ts`, `config.ts`
-or a command a script runs.
+or a command a script runs. The in-memory adapters in `packages/adapters/src/memory/` exist for the
+tests, so `dead-code` never calls their exports "used only by tests" (its `adaptersDir` moves the
+folder); one that no test uses either is still reported.
 
 **A hexagonal backend is laid out like this**, and ESLint's api rules follow it there:
 

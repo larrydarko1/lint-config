@@ -25,7 +25,7 @@ const OPTION_NAMES = everyOption({
         'styleExplanations',
     ],
     'contrast': ['backgrounds', 'minRatio', 'scan', 'text', 'textAliases', 'themes'],
-    'dead-code': ['budgets', 'checksDir', 'notMachineChecked', 'publicApi'],
+    'dead-code': ['adaptersDir', 'budgets', 'checksDir', 'notMachineChecked', 'publicApi'],
     'declaration-order': ['exclude', 'importOrder', 'sourceRoots'],
     'duplication': ['ceilings', 'config', 'crossCloneAllowed', 'ignoreDirs', 'maxCloneTokens', 'perRoot', 'scan'],
     'html-standards': ['baseStylesheet', 'csp', 'indexHtml', 'placeholderOrigin', 'require'],

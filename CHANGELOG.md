@@ -424,6 +424,9 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Fixed
 
+- `dead-code` no longer reports a hexagonal backend's in-memory adapters
+  (`packages/adapters/src/memory/`) as "used only by tests". They exist for the tests: every driven
+  port has one, and no process wires it in. One that no test uses is still reported.
 - `larry init fullstack` sets up a hexagonal backend: it writes `architecture: 'hexagonal'` when
   there is a `packages/core/src/`, finds the database driver in any workspace `package.json` lists
   (a hexagonal backend's is in `packages/adapters`), and lists the generated Kysely types beside

@@ -127,7 +127,7 @@ export const GATES = {
     }),
     'contrast': gate(UI, async () => (await import('./contrast.ts')).checkContrast),
     'dead-code': gate(ALL, async () => (await import('./dead-code.ts')).checkDeadCode, {
-        facts: { database: true },
+        facts: { database: true, architecture: true },
     }),
     'declaration-order': gate(ALL, async () => (await import('./declaration-order.ts')).checkDeclarationOrder),
     'duplication': gate(ALL, async () => (await import('./duplication.ts')).checkDuplication),

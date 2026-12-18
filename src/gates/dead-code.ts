@@ -8,7 +8,8 @@
  * import the manifest does not declare, a binary nothing installs, an import that
  * resolves to nothing, and circular imports. Only pnpm `catalog` findings are not
  * gated (`--all` shows them). An export in a file the database's tools write is not the
- * project's to drop, so no pass reports one.
+ * project's to drop, so no pass reports one. A hexagonal backend's in-memory adapters exist for
+ * the tests, so the test-only pass leaves them alone; the first pass still reports one nothing uses.
  * `budgets` is for clearing a backlog and should be zero; never raise one to land a change.
  */
 import { execFileSync } from 'node:child_process';
@@ -16,6 +17,7 @@ import path from 'node:path';
 
 import { CONFIG_FILES } from '../config.ts';
 import { databaseRules } from '../eslint/api/database-rules.ts';
+import type { Architecture } from '../eslint/architecture.ts';
 import { databaseTools, type Database } from '../eslint/database.ts';
 import { packageBin } from './lib/bin.ts';
 import { isRecord, listAt, stringAt } from './lib/json.ts';
@@ -39,6 +41,10 @@ export type DeadCodeOptions = {
     publicApi?: string[];
     /** The database the backend stores its data in, whose tools write files this gate leaves alone. */
     database: Database | null;
+    /** How the backend is built: a hexagonal one's in-memory adapters are for its tests. */
+    architecture: Architecture | null;
+    /** A hexagonal backend's driven adapters' sources, holding `memory/`. Defaults to `packages/adapters/src`. */
+    adaptersDir?: string;
 };
 
 type DeadCodeCategory = { label: string; fix: string };
@@ -188,13 +194,14 @@ export function collectHits(report: KnipReport, include: string[]): Record<strin
  * knip's `types` finding, and one dead type is reported once. With a `publicApi`, its
  * files' exports are the package's API: entry exports stay out of pass two, and its
  * types out of pass three. An export in a `generated` file is dropped from every pass; the
- * file itself unused is still reported.
+ * file itself unused is still reported. One in a `testSupport` file is dropped from pass two.
  */
 export function inspectDeadCode(
     knip: (include: string[], extra?: string[]) => Record<string, DeadCodeHit[]>,
     localOnlyTypes: () => DeadCodeHit[] = (): DeadCodeHit[] => [],
     publicApi: string[] = [],
     generated: string[] = [],
+    testSupport: string[] = [],
 ): Record<string, DeadCodeHit[]> {
     const found = knip(Object.keys(CATEGORIES));
     const isPublic = (hit: DeadCodeHit): boolean => publicApi.some((pattern) => path.matchesGlob(hit.file, pattern));
@@ -202,7 +209,8 @@ export function inspectDeadCode(
     const alreadyReported = new Set(Object.values(found).flat().map(identity));
     const testOnly = Object.values(knip(PROD_INCLUDE, publicApi.length > 0 ? LIBRARY_PROD_ARGS : PROD_ARGS))
         .flat()
-        .filter((hit) => !alreadyReported.has(identity(hit)) && !isLarryConfig(hit));
+        .filter((hit) => !alreadyReported.has(identity(hit)) && !isLarryConfig(hit))
+        .filter((hit) => !testSupport.some((pattern) => path.matchesGlob(hit.file, pattern)));
     found[TEST_ONLY.key] = testOnly;
 
     for (const hit of testOnly) alreadyReported.add(identity(hit));
@@ -215,6 +223,12 @@ export function inspectDeadCode(
     return Object.fromEntries(
         Object.entries(found).map(([category, hits]) => [category, hits.filter((hit) => !isGenerated(hit))]),
     );
+}
+
+/** The files written for the tests to use, whose exports production never imports by design. */
+export function testSupport(options: Pick<DeadCodeOptions, 'architecture' | 'adaptersDir'>): string[] {
+    const { architecture, adaptersDir = 'packages/adapters/src' } = options;
+    return architecture === 'hexagonal' ? [`${adaptersDir}/memory/**`] : [];
 }
 
 /**
@@ -313,6 +327,7 @@ export function checkDeadCode(options: DeadCodeOptions): void {
             () => findLocalOnlyTypes(root),
             publicApi,
             [...databaseRules(database).generated.map((file) => `**/${file}`), ...databaseTools(database).written],
+            testSupport(options),
         );
     } catch (error) {
         console.error(`✗ Dead code check failed — ${error instanceof Error ? error.message : String(error)}`);
