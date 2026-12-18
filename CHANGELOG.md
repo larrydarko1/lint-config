@@ -114,6 +114,12 @@ Run each step, then `npm run ci:check` at the end.
     set its `timeoutSeconds` one second longer than that timeout: `6` for `AbortSignal.timeout(5000)`.
 25. Where `npx larry check metrics` says a liveness probe gives up after less than 5 s, set its
     `timeoutSeconds` to `5`.
+26. Where `npx larry check env-drift` says a service loads its env file itself, delete the
+    `import 'dotenv/config'` (or `dotenv.config()`, `process.loadEnvFile()`) from its entry and
+    config module, and run the entry with Node's flag in its dev script:
+    `"dev": "node --env-file=.env --watch src/index.ts"` (`tsx --env-file=.env watch src/index.ts`
+    under tsx). Leave `start` without the flag. Then `npm uninstall dotenv` in that workspace if
+    nothing else imports it.
 
 ### Added
 
@@ -334,6 +340,12 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Changed
 
+- **Breaking:** the `env-drift` gate wants Node to load a service's env file, not its code. The
+  entry and config module may not import `dotenv` or call `process.loadEnvFile()`, a script in the
+  service's package.json must run the entry with `--env-file` (or `--env-file-if-exists`), and
+  `start` may not pass either. Before, it wanted `dotenv/config` as the entry's first import, which
+  held only while nobody moved an import above it, and loaded whatever `.env` sat in the working
+  folder in production too, filling the keys a deploy forgot instead of failing on them.
 - **Breaking:** the `ws-standards` gate reads a service's pushes through `lib/push.ts`, the design
   the layered standard and its ESLint rules ask for, and drops `emitHelpers`, which required the
   opposite: `emitX` helpers exported from the gateway for services to import. The events a socket

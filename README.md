@@ -924,7 +924,7 @@ its source roots, its services, and exceptions it has approved, each with a stat
 | `architecture`             | api, fullstack           | the backend's folder layout, entry points, names; a hexagonal core's package.json  |
 | `db-drift`                 | api, fullstack, spa      | schema against its docs and types, indexes, migrations, drain order, ops scripts   |
 | `docker`                   | api, fullstack           | image rules that need no Docker daemon, including no secrets in layers             |
-| `env-drift`                | api, fullstack           | the env schema and `.env.example` files agree; secrets have no default             |
+| `env-drift`                | api, fullstack           | schema and `.env.example` agree, no secret defaults, Node loads `.env` (dev only)  |
 | `error-handling/fullstack` | api, fullstack           | the status policy, error codes and their translations                              |
 | `metrics`                  | api, fullstack           | scrape config, probes, metric cardinality                                          |
 | `security-drift`           | api, fullstack           | security controls whose failure is silent                                          |
