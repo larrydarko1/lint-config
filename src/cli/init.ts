@@ -7,15 +7,24 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import type { Architecture } from '../eslint/architecture.ts';
 import { DATABASES, defaultDatabase, type Database } from '../eslint/database.ts';
 import { isAppFamily, type Frontend, type Styling } from '../eslint/frontend.ts';
+import { HEXAGONAL_WORKSPACES } from '../eslint/fullstack-layout.ts';
+import { declaredWorkspaces } from '../eslint/layout-guard.ts';
 import { FULLSTACK_WORKSPACES, type BasePaths, type PresetName } from '../eslint/presets.ts';
 import { isRecord, readJson, stringAt } from '../gates/lib/json.ts';
 import { FAMILY_NODE_MAJOR, NEWEST_LTS, firstMajor, isFloorOf, isNodeMajor } from '../gates/lib/node-major.ts';
 import { CALVER_VERSION, FAMILY_VERSIONING, UNRELEASED_VERSION, type Versioning } from '../gates/lib/versioning.ts';
 import { CANONICAL_ORDER } from '../gates/package-json.ts';
 import { FORMATTED, prettify } from './format.ts';
-import { scaffoldFiles, unconfiguredGates, type Distribution, type Runtime } from './templates.ts';
+import {
+    scaffoldFiles,
+    unconfiguredGates,
+    type Distribution,
+    type FoundRoles,
+    type Runtime,
+} from './templates.ts';
 
 type Manifest = Record<string, unknown>;
 
@@ -69,12 +78,13 @@ export async function init(root: string, options: InitOptions): Promise<InitResu
     }
     const scheme = family === 'base' ? versioning : FAMILY_VERSIONING[family];
     if (scheme === null) throw new Error('the base family needs a versioning scheme: how its releases are numbered.');
-    const { scan, sources } = sourceFolders(root, family, manifest);
+    const { scan, sources } = sourceFolders(root, family);
     const engines = isRecord(manifest['engines']) ? manifest['engines'] : {};
     const nodeMajor = nodeMajorOf(family, stringAt(engines, 'node'));
     const lists = dependencyLister(root, family, manifest);
     const styling: Styling | null = isAppFamily(family) ? (lists('tailwindcss') ? 'tailwind' : 'scss') : null;
     const database = detectDatabase(family, lists);
+    const architecture = detectArchitecture(root, family);
     const files = scaffoldFiles({
         family,
         distribution,
@@ -86,6 +96,8 @@ export async function init(root: string, options: InitOptions): Promise<InitResu
         frontend: isAppFamily(family) ? frontendOf(lists) : null,
         styling,
         database,
+        architecture,
+        ...(family === 'fullstack' ? { roles: foundRoles(root) } : {}),
         ...(family === 'base' && runtime !== null ? { basePaths: basePaths(root, sources, runtime) } : {}),
     });
 
@@ -145,12 +157,14 @@ export function readManifest(root: string): Manifest {
 }
 
 /**
- * Whether the project depends on a package. A full-stack app's frontend, API and services are
- * workspaces with a package.json of their own, so their dependencies count too.
+ * Whether the project depends on a package. A full-stack app's workspaces each have a
+ * package.json of their own, so their dependencies count too: the ones package.json lists,
+ * and the family's, which a repository may not list yet.
  */
 function dependencyLister(root: string, family: PresetName, manifest: Manifest): (name: string) => boolean {
     const { frontend, api, services } = FULLSTACK_WORKSPACES;
-    const workspaces = family === 'fullstack' ? [frontend, api, ...services] : [];
+    const workspaces =
+        family === 'fullstack' ? [...new Set([...(declaredWorkspaces(root) ?? []), frontend, api, ...services])] : [];
     const manifests = [
         manifest,
         ...workspaces
@@ -175,6 +189,23 @@ function detectDatabase(family: PresetName, lists: (name: string) => boolean): D
     return supabase.includes(family) && lists('@supabase/supabase-js') ? 'supabase' : fallback;
 }
 
+/** Hexagonal for a full-stack repository with a core package where its standard puts one; else the family's default, which the config leaves out. */
+function detectArchitecture(root: string, family: PresetName): Architecture | null {
+    return family === 'fullstack' && fs.existsSync(path.join(root, HEXAGONAL_WORKSPACES.core, 'src'))
+        ? 'hexagonal'
+        : null;
+}
+
+/**
+ * The family's services and shared packages that are there. ESLint refuses a role naming a
+ * folder with no `src/`, so a repository without a `worker/` would fail its first lint.
+ */
+function foundRoles(root: string): FoundRoles {
+    const { services, shared } = FULLSTACK_WORKSPACES;
+    const there = (dir: string): boolean => fs.existsSync(path.join(root, dir, 'src'));
+    return { services: services.filter(there), shared: shared.filter(there) };
+}
+
 /** The framework an app depends on: Angular when it lists `@angular/core`, React when it lists `react`, Vue otherwise. */
 function frontendOf(lists: (name: string) => boolean): Frontend {
     if (lists('@angular/core')) return 'angular';
@@ -189,12 +220,9 @@ function nodeMajorOf(family: PresetName, declared: string | undefined): number {
 }
 
 /** code-style reads the source and test folders, duplication only the source ones. Those that exist, or the conventional one. */
-function sourceFolders(root: string, family: PresetName, manifest: Manifest): { scan: string[]; sources: string[] } {
+function sourceFolders(root: string, family: PresetName): { scan: string[]; sources: string[] } {
     const exists = (dir: string): boolean => fs.existsSync(path.join(root, dir));
-    const listed: unknown = manifest['workspaces'];
-    const workspaces = Array.isArray(listed)
-        ? listed.filter((dir): dir is string => typeof dir === 'string' && !dir.includes('*'))
-        : [];
+    const workspaces = declaredWorkspaces(root) ?? [];
     const { frontend, api, services, shared } = FULLSTACK_WORKSPACES;
     const candidates =
         family === 'fullstack'

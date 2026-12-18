@@ -424,6 +424,12 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Fixed
 
+- `larry init fullstack` sets up a hexagonal backend: it writes `architecture: 'hexagonal'` when
+  there is a `packages/core/src/`, finds the database driver in any workspace `package.json` lists
+  (a hexagonal backend's is in `packages/adapters`), and lists the generated Kysely types beside
+  the database adapter in `.prettierignore`. A repository with no `worker/` or `packages/shared/`
+  gets `workspaces` naming what is there, where ESLint failed its first run on the missing folder,
+  and `code-style` scans a workspace listed through a glob (`packages/*`).
 - In a hexagonal full-stack backend on Postgres, ESLint leaves the generated Kysely types beside
   the database adapter unlinted (`packages/adapters/src/postgres/types.generated.ts`), where the
   only code that reads them lives. It skipped only `db/types.generated.ts`, so it reported each

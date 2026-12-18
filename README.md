@@ -663,7 +663,9 @@ config.
 `larry()` builds the preset's paths and the standards from the same `workspaces`, and holds them
 to `package.json`. A workspace with a `src/` and no role fails the config, and so does a role
 naming a folder with no `src/`. So adding a workspace without giving it a role is an error, not a
-workspace that silently gets only the shared rules. `fullstackLayout(workspaces, architecture)`
+workspace that silently gets only the shared rules. `larry init` names `services` or `shared` when
+the repository has no `worker/` or `packages/shared/`, so the first lint doesn't fail on a folder
+that was never there. `fullstackLayout(workspaces, architecture)`
 returns each role's globs for the project's own blocks in `overrides`.
 
 **A family's folders are roles.** Every other family but base is written against roles too, in one package: the Electron main process, the
@@ -1446,7 +1448,7 @@ The families with an Express backend take `'mongo'`, `'postgres'` or `'none'`: `
 `fullstack`. An `spa` takes `'supabase'`, a browser app whose database is reached through
 Supabase's API, and has none when the line is left out. On any other family it is a type error in
 the editor, and `larry check` refuses it, as it refuses a database the family doesn't take. `larry init` writes `database: 'postgres'` for a backend that
-depends on `kysely` or `pg`, and `database: 'supabase'` for an spa that depends on
+depends on `kysely` or `pg` (in any workspace package.json lists), and `database: 'supabase'` for an spa that depends on
 `@supabase/supabase-js`. It decides whether `db-drift` runs: under `'none'` the gate is a type error
 under `gates`, and `larry check` refuses it with the reason. ESLint drops the Mongo rules (the ODM
 ban, typed collections, one client in `src/lib/db.ts`, indexes in the manifest, forward-only
@@ -1549,7 +1551,8 @@ The sanitizer refuses the prototype keys every backend refuses, and isn't asked 
 keys: Kysely passes every value as a parameter, so a key in a body never becomes part of the query.
 
 kysely-codegen formats the generated types its own way, so `larry init` lists
-`db/types.generated.ts` in `.prettierignore`; add the line to a project set up before. They declare
+`db/types.generated.ts` in `.prettierignore` (a hexagonal backend's
+`packages/adapters/src/postgres/types.generated.ts`); add the line to a project set up before. They declare
 a type per table whether the code names it yet or not, which `dead-code` leaves alone. knip needs
 only the client tools the backup and restore scripts run:
 
@@ -1625,7 +1628,8 @@ export default defineConfig({
   `fullstack` takes it: an `api` project is one package.
 
 On any other family the line is a type error in the editor, and `larry check` and `larry()` both
-refuse it, as they refuse an architecture the family doesn't take.
+refuse it, as they refuse an architecture the family doesn't take. `larry init fullstack` writes
+`architecture: 'hexagonal'` when the repository has a `packages/core/src/`.
 
 **A layered backend's layers are gated by ESLint**, in the api and in each `services` workspace.
 `import type` crosses every layer line, since it is erased before anything runs; a module ban
