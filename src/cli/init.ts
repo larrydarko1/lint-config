@@ -18,13 +18,7 @@ import { FAMILY_NODE_MAJOR, NEWEST_LTS, firstMajor, isFloorOf, isNodeMajor } fro
 import { CALVER_VERSION, FAMILY_VERSIONING, UNRELEASED_VERSION, type Versioning } from '../gates/lib/versioning.ts';
 import { CANONICAL_ORDER } from '../gates/package-json.ts';
 import { FORMATTED, prettify } from './format.ts';
-import {
-    scaffoldFiles,
-    unconfiguredGates,
-    type Distribution,
-    type FoundRoles,
-    type Runtime,
-} from './templates.ts';
+import { scaffoldFiles, unconfiguredGates, type Distribution, type FoundRoles, type Runtime } from './templates.ts';
 
 type Manifest = Record<string, unknown>;
 
