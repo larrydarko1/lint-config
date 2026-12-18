@@ -581,7 +581,7 @@ throw new AppError('INCORRECT_PASSWORD', 'bad');
 
 test('hexagonal: an arrow factory counts the arguments of the handler it returns', () => {
     const arrow = HEXAGONAL[HANDLER].replace(
-        /export function createErrorHandler\(logger: Logger\): ErrorRequestHandler \{\n    return \(err: unknown, req, res, _next\): void => \{\n([\s\S]*?)\n    \};\n\}/,
+        /export function createErrorHandler\(logger: Logger\): ErrorRequestHandler \{\n {4}return \(err: unknown, req, res, _next\): void => \{\n([\s\S]*?)\n {4}\};\n\}/,
         'export const createErrorHandler =\n    (logger: Logger): ErrorRequestHandler =>\n    (err, req, res, next) => {\n$1\n    };',
     );
     assert.notEqual(arrow, HEXAGONAL[HANDLER]);
