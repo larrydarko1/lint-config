@@ -436,6 +436,8 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Fixed
 
+- `api-standards` wants a `makePaginationQuery` factory only in an API where a request takes `limit`
+  or `page`. An API with no list route had to write one, and `dead-code` then reported it as unused.
 - `api-standards` finds a route declared inside a function, such as a hexagonal backend's
   `createAuthRouter(auth)`. It read only declarations at the start of a line, so every route a factory
   builds went unseen: the header listed them as routes the file does not declare, and the contract as

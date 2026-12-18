@@ -9,7 +9,8 @@
  *      `express.json()` alias is resolved to where it is registered).
  *   6. Every mount carries a rate-limit tier.
  *   7. The token-bucket contract, and no fixed-window limiter library beside it.
- *   8. Pagination is capped through the shared schema, never raw `parseInt` on `req.query`.
+ *   8. Pagination, where a request takes `limit` or `page`, is capped through the shared
+ *      schema's factory, never raw `parseInt` on `req.query`.
  *   9. CORS credentials on both the server and the shared client instance.
  *  10. Responses leave through one helper that parses the data with a Zod schema,
  *      and no response schema lets unknown fields through (opt-in: `responses`);
@@ -230,6 +231,9 @@ const FIXED_WINDOW_LIBRARIES = ['express-rate-limit', 'rate-limiter-flexible'];
 
 /** Every `router.<verb>('<path>'` declaration, at any indentation (a factory builds the router) and tolerant of the argument list wrapping. */
 const ROUTE_DECLARATION = /^[ \t]*router\.(get|post|put|patch|delete)\(\s*\n?\s*'([^']*)'/gm;
+
+/** A route or schema that paginates: it calls the factory, or declares a `limit` or `page` field of its own. */
+const PAGINATION_USE = /\bmakePaginationQuery\b|\b(?:limit|page)\s*:\s*z\./;
 
 /** Route lines in a JSDoc header: ` * GET /videos/:id — one clause`. */
 const ROUTE_DOCUMENTATION = /^\s*\*\s+(GET|POST|PUT|PATCH|DELETE)\s+(\/\S*)/gm;
@@ -576,12 +580,16 @@ export function inspectApiStandards(input: ApiStandardsOptions): ApiStandardsIns
 
     // ── 8. The pagination cap ───────────────────────────────────────────────
     const schemaSource = code(schemas);
+    // An API with no list route owes no factory, which dead-code would then report as unused.
+    const paginates = [schemaSource, ...routeFiles.map(code)].some((source) => PAGINATION_USE.test(source));
     if (!schemaSource.includes('makePaginationQuery')) {
-        fail(
-            schemas,
-            'no `makePaginationQuery` factory',
-            'It is the single definition of the pagination contract — page ≥ 1, limit capped. Per-route hand-rolled schemas drift apart.',
-        );
+        if (paginates) {
+            fail(
+                schemas,
+                'no `makePaginationQuery` factory',
+                'A request schema takes `limit` or `page`, and the factory is the single definition of the pagination contract: page ≥ 1, limit capped. Per-route hand-rolled schemas drift apart.',
+            );
+        }
     } else {
         if (!/\.max\(\s*maxLimit/.test(schemaSource)) {
             fail(

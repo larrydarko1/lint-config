@@ -720,6 +720,31 @@ test('a missing makePaginationQuery factory is reported', (t) => {
     assert.ok(whats(root).some((what) => what === 'no `makePaginationQuery` factory'));
 });
 
+test('an API with no paginated route needs no makePaginationQuery factory', (t) => {
+    const root = tree(
+        t,
+        good({
+            'api/src/lib/schemas.ts': 'export const mongoId = z.string();\n',
+            'api/src/routes/videos.ts': VIDEOS.replace('validate({ query: makePaginationQuery() }), ', ''),
+        }),
+    );
+    assert.deepEqual(whats(root), []);
+});
+
+test('a hand-rolled limit or page with no factory is reported', (t) => {
+    for (const field of ['limit', 'page']) {
+        const query = `z.object({ ${field}: z.coerce.number() })`;
+        const root = tree(
+            t,
+            good({
+                'api/src/lib/schemas.ts': 'export const mongoId = z.string();\n',
+                'api/src/routes/videos.ts': VIDEOS.replace('makePaginationQuery()', query),
+            }),
+        );
+        assert.deepEqual(whats(root), ['no `makePaginationQuery` factory'], field);
+    }
+});
+
 test('an uncapped limit is reported', (t) => {
     const root = tree(t, good({ 'api/src/lib/schemas.ts': SCHEMAS.replace('.max(maxLimit)', '') }));
     assert.ok(whats(root).some((what) => what.includes('not capped by `maxLimit`')));
