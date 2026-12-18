@@ -16,6 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { findEnvFileUse, findNearestManifest, hasEnvFileFlag } from './lib/env-file-scripts.ts';
 import { gitIgnores } from './lib/files.ts';
 import { readJson, recordAt, stringAt } from './lib/json.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
@@ -94,9 +95,6 @@ const VITE_SECRET_RE = /^#?\s*(VITE_[A-Z0-9_]*(?:SECRET|KEY|PASSWORD|TOKEN))\s*=
 /** Code that loads an env file: dotenv in any form, or Node's own `process.loadEnvFile()`. */
 const LOADS_ENV_FILE =
     /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"]dotenv(?:\/[\w/]+)?['"]|\bloadEnvFile\s*\(/;
-
-/** Node's flag, which tsx passes through: `--env-file=.env`, `--env-file .env`, or the `-if-exists` form. */
-const ENV_FILE_FLAG = /(?:^|\s)--env-file(?:-if-exists)?(?:=|\s)/;
 
 /** Read the gate's findings without printing them. */
 export function inspectEnvDrift(input: EnvDriftInput): EnvDriftInspection {
@@ -189,7 +187,7 @@ export function inspectEnvDrift(input: EnvDriftInput): EnvDriftInspection {
             );
         }
 
-        const manifest = nearestManifest(root, service.entry);
+        const manifest = findNearestManifest(root, service.entry);
         if (manifest === null) {
             fail(
                 service.entry,
@@ -200,18 +198,24 @@ export function inspectEnvDrift(input: EnvDriftInput): EnvDriftInspection {
         }
         const scripts = recordAt(readJson(path.join(root, manifest)), 'scripts');
         const entry = path.relative(path.dirname(manifest), service.entry);
-        const runsEntry = (script: string): boolean =>
-            script.split(/\s+/).some((token) => token.replace(/^\.\//, '') === entry);
-
-        const runs = Object.values(scripts).filter((script) => typeof script === 'string');
-        if (!runs.some((script) => ENV_FILE_FLAG.test(script) && runsEntry(script))) {
+        const use = findEnvFileUse(
+            Object.values(scripts).filter((script) => typeof script === 'string'),
+            entry,
+        );
+        if (use === 'ignored') {
+            fail(
+                manifest,
+                `runs ${entry} with --env-file where Node never reads it`,
+                'Node reads its own flags only between `node` and the file it runs; anything after the file goes to the program. tsx takes `watch` only as its first word, so a flag before it makes tsx look for a file named watch. Write `node --env-file=.env src/index.ts` or `tsx watch --env-file=.env src/index.ts`.',
+            );
+        } else if (use === null) {
             fail(
                 manifest,
                 `has no script that runs ${entry} with --env-file`,
                 'With no file loaded in code, the dev script is where the env comes from. Without the flag the service starts on its Zod defaults and fails on the first required secret, or worse, boots on placeholders.',
             );
         }
-        if (ENV_FILE_FLAG.test(stringAt(scripts, 'start') ?? '')) {
+        if (hasEnvFileFlag(stringAt(scripts, 'start') ?? '')) {
             fail(
                 manifest,
                 'loads an env file in `start`',
@@ -373,15 +377,6 @@ export function checkEnvDrift({ root = REPO_ROOT, ...rest }: EnvDriftOptions): v
     // After the report; warnings never set an exit code.
     if (report.count === 0) {
         for (const warning of warnings) console.warn(`\n⚠ ${warning}`);
-    }
-}
-
-/** The package.json nearest above a file, where npm runs its service's scripts from; null if none up to the root. */
-function nearestManifest(root: string, file: string): string | null {
-    for (let dir = path.dirname(file); ; dir = path.dirname(dir)) {
-        const rel = path.join(dir, 'package.json');
-        if (fs.existsSync(path.join(root, rel))) return rel;
-        if (dir === '.' || dir === path.dirname(dir)) return null;
     }
 }
 

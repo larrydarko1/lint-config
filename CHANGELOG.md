@@ -117,9 +117,9 @@ Run each step, then `npm run ci:check` at the end.
 26. Where `npx larry check env-drift` says a service loads its env file itself, delete the
     `import 'dotenv/config'` (or `dotenv.config()`, `process.loadEnvFile()`) from its entry and
     config module, and run the entry with Node's flag in its dev script:
-    `"dev": "node --env-file=.env --watch src/index.ts"` (`tsx --env-file=.env watch src/index.ts`
-    under tsx). Leave `start` without the flag. Then `npm uninstall dotenv` in that workspace if
-    nothing else imports it.
+    `"dev": "node --env-file=.env --watch src/index.ts"` (`tsx watch --env-file=.env src/index.ts`
+    under tsx: `watch` comes first, or tsx looks for a file named watch). Leave `start` without
+    the flag. Then `npm uninstall dotenv` in that workspace if nothing else imports it.
 27. Where `npx larry check dead-code` lists an export hidden by a knip tag, delete the `@internal`
     or `@beta` from its comment and run the gate again. Fix what it reports then, as its message
     says; tag the export `/** @public */` only if code outside the repository uses it.
@@ -354,8 +354,8 @@ Run each step, then `npm run ci:check` at the end.
   copies disagreed on what counts as the handler.
 - **Breaking:** the `env-drift` gate wants Node to load a service's env file, not its code. The
   entry and config module may not import `dotenv` or call `process.loadEnvFile()`, a script in the
-  service's package.json must run the entry with `--env-file` (or `--env-file-if-exists`), and
-  `start` may not pass either. Before, it wanted `dotenv/config` as the entry's first import, which
+  service's package.json must run the entry with `--env-file` (or `--env-file-if-exists`) where
+  Node reads it, between `node` (or `tsx watch`) and the entry, and `start` may not pass either. Before, it wanted `dotenv/config` as the entry's first import, which
   held only while nobody moved an import above it, and loaded whatever `.env` sat in the working
   folder in production too, filling the keys a deploy forgot instead of failing on them.
 - **Breaking:** the `ws-standards` gate reads a service's pushes through `lib/push.ts`, the design

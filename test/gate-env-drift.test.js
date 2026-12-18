@@ -223,11 +223,31 @@ test('the entry must be run by a script that passes --env-file, which tsx and th
     const none = run(t, good({ 'api/package.json': manifest({ build: 'tsc' }) }));
     assert.deepEqual(whats(none), ['has no script that runs src/index.ts with --env-file']);
     for (const dev of [
-        'tsx --env-file-if-exists=../.env watch src/index.ts',
+        'tsx watch --env-file-if-exists=../.env src/index.ts',
+        'npx tsx --env-file=.env src/index.ts',
         'node --watch --env-file ../.env src/index.ts',
+        'tsc --noEmit && node --env-file=.env src/index.ts',
     ]) {
         assert.deepEqual(whats(run(t, good({ 'api/package.json': manifest({ ...SCRIPTS, dev }) }))), [], dev);
     }
+});
+
+test('a flag where Node never reads it is reported: after the entry, with no file named, before tsx watch, or with no Node launcher', (t) => {
+    for (const dev of [
+        'node src/index.ts --env-file=.env',
+        'node --env-file src/index.ts',
+        'tsx --env-file=.env watch src/index.ts',
+        'ts-node --env-file=.env src/index.ts',
+    ]) {
+        const result = run(t, good({ 'api/package.json': manifest({ ...SCRIPTS, dev }) }));
+        assert.deepEqual(whats(result), ['runs src/index.ts with --env-file where Node never reads it'], dev);
+    }
+});
+
+test('the flag counts only in the command that runs the entry', (t) => {
+    const dev = 'node --env-file=.env scripts/seed.ts && node src/index.ts';
+    const result = run(t, good({ 'api/package.json': manifest({ ...SCRIPTS, dev }) }));
+    assert.deepEqual(whats(result), ['has no script that runs src/index.ts with --env-file']);
 });
 
 test('a start script that loads an env file is reported: production gets its env where it runs', (t) => {
