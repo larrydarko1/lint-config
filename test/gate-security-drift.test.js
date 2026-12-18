@@ -1758,3 +1758,123 @@ test('two code-first 401 codes from login are reported', (t) => {
     );
     assert.match(codeFirst(t, split).join(' '), /login throws 2 different 401 codes/);
 });
+
+// ─── A throttle that is an adapter's methods ─────────────────────────────────
+
+const THROTTLE_ADAPTER = `export function createRedisLoginThrottle(redis: Redis, logger: Logger): LoginThrottle {
+    return {
+        isLocked: async (key): Promise<boolean> => {
+            try {
+                return (await redis.exists(\`lock:\${key}\`)) === 1;
+            } catch (err) {
+                logger.warn({ err }, 'throttle check failed, allowing');
+                return false;
+            }
+        },
+        countFailure: async (key, windowSeconds): Promise<number> => {
+            try {
+                return await redis.incr(\`fail:\${key}\`);
+            } catch (err) {
+                logger.warn({ err }, 'recording a failure failed');
+                return 0;
+            }
+        },
+        async lock(key, seconds): Promise<void> {
+            try {
+                await redis.set(\`lock:\${key}\`, '1', 'EX', seconds);
+            } catch (err) {
+                logger.warn({ err }, 'locking failed');
+            }
+        },
+        clear: async (key): Promise<void> => {
+            try {
+                await redis.del(\`fail:\${key}\`, \`lock:\${key}\`);
+            } catch (err) {
+                logger.warn({ err }, 'clearing failed');
+            }
+        },
+    };
+}
+`;
+const THROTTLE_PORT = `export interface LoginThrottle {
+    isLocked(key: string): Promise<boolean>;
+    countFailure(key: string, windowSeconds: number): Promise<number>;
+    lock(key: string, seconds: number): Promise<void>;
+    clear(key: string): Promise<void>;
+}
+`;
+const ADAPTER_LOGIN = PORT_LOGIN.replace(
+    'await assertLoginAllowed(emailIndex);',
+    "if (await deps.throttle.isLocked(emailIndex)) throw new AppError(429, 'ACCOUNT_LOCKED');",
+)
+    .replace(
+        'await recordLoginFailure(emailIndex);',
+        'const count = await deps.throttle.countFailure(emailIndex, FAIL_WINDOW_S);\n        if (count >= 5) await deps.throttle.lock(emailIndex, 900);',
+    )
+    .replace('await clearLoginFailures(emailIndex);', 'await deps.throttle.clear(emailIndex);');
+const ADAPTER_THROTTLE_FILE = 'api/src/adapters/redis/login-throttle.ts';
+const adapterThrottle = (t, overrides = {}) =>
+    run(
+        tree(
+            t,
+            good({
+                ...FACTORY_FILES,
+                [HASHER_FILE]: HASHER,
+                'api/src/services/auth/auth-tokens.ts': ADAPTER_LOGIN,
+                'api/src/services/auth/ports.ts': THROTTLE_PORT,
+                [ADAPTER_THROTTLE_FILE]: THROTTLE_ADAPTER,
+                ...overrides,
+            }),
+        ),
+        {
+            auth: {
+                ...FACTORY_OPTIONS.auth,
+                hasherFile: HASHER_FILE,
+                throttleFile: ADAPTER_THROTTLE_FILE,
+                throttleFns: ['isLocked', 'countFailure', 'lock', 'clear'],
+            },
+        },
+    );
+
+test('a throttle made of an adapter’s methods is read method by method, its port’s signatures not counted as calls', (t) => {
+    const { problems, counts } = adapterThrottle(t);
+    assert.deepEqual(problems, []);
+    assert.equal(counts.throttleCalls, 4);
+});
+
+test('an adapter method that rethrows from its catch is reported by name', (t) => {
+    const closed = THROTTLE_ADAPTER.replace(
+        "logger.warn({ err }, 'locking failed');",
+        "logger.warn({ err }, 'locking failed');\n                throw err;",
+    );
+    assert.deepEqual(
+        adapterThrottle(t, { [ADAPTER_THROTTLE_FILE]: closed }).problems.map((p) => p.what),
+        ['lock() rethrows from its catch'],
+    );
+});
+
+test('an adapter method that is gone is reported', (t) => {
+    const gone = THROTTLE_ADAPTER.replace(/ {8}clear: async[\s\S]*? {8}\},\n/, '');
+    assert.deepEqual(
+        adapterThrottle(t, { [ADAPTER_THROTTLE_FILE]: gone }).problems.map((p) => p.what),
+        ['clear() is gone'],
+    );
+});
+
+test('a throttle method keyed by the raw email is reported on its first argument, whatever follows it', (t) => {
+    const raw = ADAPTER_LOGIN.replace(
+        'deps.throttle.countFailure(emailIndex, FAIL_WINDOW_S)',
+        'deps.throttle.countFailure(email, FAIL_WINDOW_S)',
+    );
+    assert.deepEqual(
+        adapterThrottle(t, { 'api/src/services/auth/auth-tokens.ts': raw }).problems.map((p) => p.what),
+        ['countFailure() is keyed by `email`'],
+    );
+});
+
+test('a longer name ending in a throttle method’s is not a throttle call', (t) => {
+    const elsewhere = 'export function release(email: string): void {\n    unlock(email);\n}\n';
+    const { problems, counts } = adapterThrottle(t, { 'api/src/services/release.ts': elsewhere });
+    assert.deepEqual(problems, []);
+    assert.equal(counts.throttleCalls, 4);
+});

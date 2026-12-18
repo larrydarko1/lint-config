@@ -24,8 +24,13 @@ export type AuthSurface = {
     rotateFn?: string;
     /** The call rotation issues the replacement through. Defaults to `issueRefreshToken`. */
     issueFn?: string;
-    /** The three throttle functions. Its own call sites are exempt from the derived-key rule. */
+    /** The throttle's functions. Its own call sites are exempt from the derived-key rule. */
     throttleFile: string;
+    /**
+     * The throttle's functions, declared or an adapter's methods (`isLocked: async (key) => …`).
+     * Defaults to `assertLoginAllowed`, `recordLoginFailure` and `clearLoginFailures`.
+     */
+    throttleFns?: string[];
     /** Where the password schema lives. */
     schemasFile: string;
     /** The schema's name. Defaults to `passwordSchema`. */

@@ -3,8 +3,17 @@
  * session ceiling through rotation and the reset token's lifetime. How a token is claimed,
  * revoked and stored is the database's own (mongo.ts, postgres.ts).
  */
-import { exportedFn } from '../../function-body.ts';
-import { callArgs, callsOnly, catchBodies, evalProduct, fnBody } from '../../source.ts';
+import { exportedFn, memberFunctionBody } from '../../function-body.ts';
+import {
+    callArgs,
+    callSites,
+    callsOnly,
+    catchBodies,
+    evalProduct,
+    fnBody,
+    splitTopLevel,
+    type CallSite,
+} from '../../source.ts';
 import type { SecurityContext } from '../group.ts';
 import { THROTTLE_FNS, type SharedSecurityOptions } from './options.ts';
 
@@ -30,13 +39,16 @@ export function checkLogin(
     // ── 14. The login throttle fails OPEN ────────────────────────────────────
     // On the catch bodies: the function legitimately throws 429 elsewhere.
     const throttleSource = code(auth.throttleFile);
-    for (const name of THROTTLE_FNS) {
-        const body = fnBody(throttleSource, `export async function ${name}`);
+    const throttleFns = auth.throttleFns ?? THROTTLE_FNS;
+    for (const name of throttleFns) {
+        // Exported when declared, so login can call it; or a method of the adapter's object.
+        const declared = fnBody(throttleSource, `export async function ${name}`);
+        const body = declared === '' ? memberFunctionBody(throttleSource, name) : declared;
         if (body === '') {
             fail(
                 auth.throttleFile,
                 `${name}() is gone`,
-                'The throttle is made of these three: assert before, record on failure, clear on success. Losing one leaves counters that never reset or failures that never count.',
+                'The throttle is made of its functions: check before, count on failure, clear on success. Losing one leaves counters that never reset or failures that never count.',
             );
             continue;
         }
@@ -76,21 +88,19 @@ export function checkLogin(
     const throttleCallers = backend.filter((rel) => rel !== auth.throttleFile);
     const throttleCalls = throttleCallers.flatMap((rel) => {
         const source = callsOnly(code(rel));
-        return THROTTLE_FNS.map((name) => ({ rel, source, name }));
+        return throttleFns.map((name) => ({ rel, source, name }));
     });
     for (const { rel, source, name } of throttleCalls) {
-        const token = `${name}(`;
-        let at = 0;
-        while ((at = source.indexOf(token, at)) !== -1) {
-            const [argument = ''] = callArgs(source.slice(at), token);
-            at += token.length;
-            const trimmed = argument.trim();
+        for (const site of callSites(source, `${name}(`)) {
+            if (!isCall(source, site)) continue;
+            // The key is the first argument; a method may take a window or a duration after it.
+            const [trimmed = ''] = splitTopLevel(site.args, ',');
             if (trimmed === '') continue;
 
             counts.throttleCalls += 1;
             // An identifier is graded on its binding, or on its own name when it has none.
             const isIdentifier = /^[A-Za-z_$][\w$]*$/.test(trimmed);
-            const binding = isIdentifier ? bindingBefore(source, trimmed, at) : null;
+            const binding = isIdentifier ? bindingBefore(source, trimmed, site.index) : null;
             const expression = binding ?? trimmed;
 
             if (credentialWord.test(expression) && !derivationCall.test(expression)) {
@@ -179,6 +189,16 @@ export function checkResetLifetime({ config, auth }: SharedSecurityOptions, { co
             'An hour at most. A reset link sits in an inbox, and an inbox is exactly what gets read later by somebody else.',
         );
     }
+}
+
+/**
+ * Whether a `name(…)` match is a call: not the tail of a longer name (`unlock(`), and not a
+ * declaration, which types its parameters or opens a body (`lock(key: string): Promise<void>;`).
+ */
+function isCall(source: string, site: CallSite): boolean {
+    if (/[\w$]$/.test(source.slice(0, site.index))) return false;
+    if (/^\s*[A-Za-z_$][\w$]*\??\s*:/.test(site.args)) return false;
+    return !/^\s*(?::[^;{}=]*)?(?:\{|=>)/.test(source.slice(site.end + 1));
 }
 
 /**

@@ -9,8 +9,9 @@
  */
 import type { Architecture } from '../../eslint/architecture.ts';
 import type { CompositionRoot } from './config-value.ts';
+import { namedFunctionBody } from './function-body.ts';
 import type { GateFailure } from './report.ts';
-import { declaredFunction, functionParts, propertyValue, type CallSite } from './source.ts';
+import type { CallSite } from './source.ts';
 
 /** Where the handshake verify really happens, when it is not inline. */
 export type AuthModule = {
@@ -53,7 +54,11 @@ export function handshakeAuthFailures(input: HandshakeAuth): { failures: GateFai
     const verifyAt = inlineVerifyAt !== -1 ? inlineVerifyAt : delegateAt;
     const moduleSource = inlineVerifyAt !== -1 || authModule === undefined ? null : input.codeOf(authModule.file);
     const verifySource =
-        inlineVerifyAt !== -1 ? body : moduleSource === null ? '' : verifyBody(moduleSource, authModule?.fn ?? '');
+        inlineVerifyAt !== -1
+            ? body
+            : moduleSource === null
+              ? ''
+              : namedFunctionBody(moduleSource, authModule?.fn ?? '');
 
     if (verifyAt === -1) {
         fail(
@@ -95,18 +100,6 @@ export function handshakeAuthFailures(input: HandshakeAuth): { failures: GateFai
         );
     }
     return { failures, verifyAt };
-}
-
-/** The body of `fn` in the auth module: a function, a `const` bound to one, or an object's method or arrow property. */
-function verifyBody(source: string, fn: string): string {
-    const declared = declaredFunction(source, fn);
-    if (declared !== null) return declared.body;
-    const property = propertyValue(source, fn);
-    const arrow = property === null ? null : functionParts(property);
-    if (arrow !== null) return arrow.body;
-    const method = new RegExp(String.raw`(?:^|[{,;]\s*)(?:async\s+)?${RegExp.escape(fn)}\s*(?=\()`, 'm').exec(source);
-    if (method === null) return '';
-    return functionParts(source.slice(method.index + method[0].length))?.body ?? '';
 }
 
 /** The root calls a factory the auth module exports with `config.jwt`. */

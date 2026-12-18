@@ -25,7 +25,7 @@ export const sharedSecurity: SecurityGroup<SharedSecurityOptions> = {
                   { file: auth.hasherFile, contains: ['DUMMY_HASH'] },
               ]),
         { file: auth.rotateFile ?? auth.tokensFile, contains: [exported(auth.rotateFn ?? 'rotateRefreshToken')] },
-        { file: auth.throttleFile, contains: [`export async function ${THROTTLE_FNS[0]}`] },
+        { file: auth.throttleFile, contains: [throttleLandmark(auth.throttleFns?.[0] ?? THROTTLE_FNS[0] ?? '')] },
         { file: auth.schemasFile, contains: [auth.passwordSchema ?? 'passwordSchema'] },
         { file: auth.sanitizer.file, contains: [`export function ${auth.sanitizer.fn}`] },
         ...(auth.escapeHtmlFile === undefined
@@ -80,4 +80,9 @@ function resetAnchors({ file, resetFn, requestFile, requestFn }: PasswordReset):
 /** A function's landmark as it is exported: declared, or a `const` factory. */
 function exported(name: string): string[] {
     return [`export async function ${name}`, `export const ${name} =`];
+}
+
+/** A throttle function's landmark: declared, or an adapter's arrow property or method. */
+function throttleLandmark(name: string): string[] {
+    return [`export async function ${name}`, `${name}:`, `async ${name}(`];
 }
