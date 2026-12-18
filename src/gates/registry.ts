@@ -170,7 +170,9 @@ export const GATES = {
         async () => (await import('./extension-manifest.ts')).checkExtensionManifest,
     ),
     'publish': gate(['library'], async () => (await import('./publish.ts')).checkPublish),
-    'api-standards': gate(BACKEND, async () => (await import('./api-standards.ts')).checkApiStandards),
+    'api-standards': gate(BACKEND, async () => (await import('./api-standards.ts')).checkApiStandards, {
+        facts: { architecture: true },
+    }),
     'architecture': gate(BACKEND, async () => (await import('./architecture.ts')).checkArchitecture, {
         facts: { architecture: true, database: true },
     }),

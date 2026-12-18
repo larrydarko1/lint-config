@@ -105,6 +105,7 @@ const OPTION_NAMES = everyOption({
     'api-standards': [
         'apiClient',
         'clientFactory',
+        'compositionRoot',
         'contract',
         'indexFile',
         'jobs',

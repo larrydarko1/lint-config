@@ -762,6 +762,30 @@ test('a literal CORS origin is reported', (t) => {
     assert.ok(whats(root).some((what) => what.includes('cors() origin is not `config.corsOrigin`')));
 });
 
+test('a hexagonal HTTP adapter reads the origin it is handed, which the composition root fills from config', (t) => {
+    const hexagonal = { architecture: 'hexagonal', indexFile: 'api/src/adapters/http/app.ts' };
+    const files = (rootPasses) =>
+        good({
+            'api/src/index.ts': `const app = createApp({ corsOrigin: ${rootPasses}, logger });\n`,
+            'api/src/adapters/http/app.ts': INDEX.replace('origin: config.corsOrigin', 'origin: deps.corsOrigin'),
+        });
+    assert.deepEqual(whats(tree(t, files('config.corsOrigin')), hexagonal), []);
+    assert.deepEqual(whats(tree(t, files("'https://example.com'")), hexagonal), [
+        'does not hand the adapters `corsOrigin: config.corsOrigin`',
+    ]);
+    const rootless = files('config.corsOrigin');
+    delete rootless['api/src/index.ts'];
+    assert.deepEqual(whats(tree(t, rootless), hexagonal), [
+        'does not exist, so nothing shows where the adapters get their config',
+    ]);
+    // A layered app has no composition root to fill it: only config counts.
+    const layered = tree(
+        t,
+        good({ 'api/src/index.ts': INDEX.replace('origin: config.corsOrigin', 'origin: deps.corsOrigin') }),
+    );
+    assert.deepEqual(whats(layered), ['cors() origin is not `config.corsOrigin`']);
+});
+
 test('a missing credentials: true is reported', (t) => {
     const root = tree(t, good({ 'api/src/index.ts': INDEX.replace('        credentials: true,\n', '') }));
     assert.ok(whats(root).some((what) => what.includes('missing `credentials: true`')));

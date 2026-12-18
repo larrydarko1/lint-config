@@ -439,6 +439,10 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Fixed
 
+- `api-standards` accepts a hexagonal HTTP adapter's `cors({ origin: deps.corsOrigin })`, and checks
+  the other half in the composition root, which must hand it `corsOrigin: config.corsOrigin`. Name
+  the root with `compositionRoot` (default `api/src/index.ts`). Before, the adapter had to read
+  `config` itself, which a hexagonal adapter never does.
 - `error-handling/fullstack` finds an error handler a factory builds, such as a hexagonal backend's
   `app.use(createErrorHandler(deps.logger))`, and counts the arguments of the function it returns. It
   accepts a namespaced class in a branch (`err instanceof z.ZodError`) and a fallback sent through a

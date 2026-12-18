@@ -42,6 +42,8 @@
  */
 import path from 'node:path';
 
+import type { Architecture } from '../eslint/architecture.ts';
+import { corsFailures } from './lib/cors-credentials.ts';
 import { gitIgnores, repoReader, walkFiles } from './lib/files.ts';
 import { dependencyNames } from './lib/json.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
@@ -56,6 +58,10 @@ export type ApiStandardsOptions = {
     routesDir: string;
     /** The server entry point, where the middleware stack and the mounts live. */
     indexFile: string;
+    /** How the backend is built, from larry.config.ts: a hexagonal HTTP adapter is handed its config. */
+    architecture: Architecture | null;
+    /** A hexagonal backend's composition root, which hands the adapters their config. Defaults to `api/src/index.ts`. */
+    compositionRoot?: string;
     /** The module exporting one Express middleware per tier. */
     rateLimiters: string;
     /** The module holding the atomic Redis Lua bucket. */
@@ -283,6 +289,8 @@ export function inspectApiStandards(input: ApiStandardsOptions): ApiStandardsIns
         root = REPO_ROOT,
         routesDir,
         indexFile,
+        architecture,
+        compositionRoot = 'api/src/index.ts',
         rateLimiters,
         tokenBucket,
         schemas,
@@ -598,46 +606,18 @@ export function inspectApiStandards(input: ApiStandardsOptions): ApiStandardsIns
     }
 
     // ── 9. CORS and credentials, both halves ────────────────────────────────
-    if (!/origin:\s*config\.corsOrigin/.test(index)) {
-        fail(
+    problems.push(
+        ...corsFailures({
+            architecture,
             indexFile,
-            'cors() origin is not `config.corsOrigin`',
-            'The single allowed origin comes from the Zod-validated env schema. A literal or a wildcard here bypasses that validation and, with credentials:true, is a cross-origin credential leak.',
-        );
-    }
-    if (!/credentials:\s*true/.test(index)) {
-        fail(
-            indexFile,
-            'cors() is missing `credentials: true`',
-            'Without it the browser drops the httpOnly refresh cookie and every session silently ends at access-token expiry.',
-        );
-    }
-    if (apiClient !== undefined) {
-        if (!exists(apiClient)) {
-            fail(
-                apiClient,
-                'missing',
-                'One HTTP client module for the whole frontend — it is where the credential setting lives.',
-            );
-        } else {
-            // From the shared instance, not the file: a per-call `withCredentials` elsewhere must not satisfy it.
-            const clientSource = code(apiClient);
-            const [construction] = callArgs(clientSource, clientFactory);
-            if (construction === undefined) {
-                fail(
-                    apiClient,
-                    `does not construct the shared client with \`${clientFactory})\``,
-                    'The credential setting is checked on the shared instance, not anywhere in the file — a per-call option cannot answer for it. Point `clientFactory` at whatever builds the singleton.',
-                );
-            } else if (!/withCredentials:\s*true/.test(construction)) {
-                fail(
-                    apiClient,
-                    'the shared HTTP client is missing `withCredentials: true`',
-                    'The client half of the same setting. `credentials: true` on the server alone does nothing — the browser still withholds the cookie unless the request asks for it, so every request but the ones that opt in individually loses the session.',
-                );
-            }
-        }
-    }
+            index,
+            compositionRoot,
+            rootSource: exists(compositionRoot) ? code(compositionRoot) : null,
+            apiClient,
+            clientSource: apiClient !== undefined && exists(apiClient) ? code(apiClient) : null,
+            clientFactory,
+        }),
+    );
 
     // ── 10. Responses go through a schema ───────────────────────────────────
     if (responses !== undefined) {
