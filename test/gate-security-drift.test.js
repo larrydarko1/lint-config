@@ -1655,3 +1655,72 @@ test('a rotation factory that was renamed stops the gate, naming both forms it l
         ['missing landmark `export async function makeRotateRefreshToken` or `export const makeRotateRefreshToken =`'],
     );
 });
+
+// ─── The dummy hash in a hasher adapter ──────────────────────────────────────
+
+const HASHER = `import argon2 from 'argon2';
+
+const DUMMY_HASH = '$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQ$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+export function createArgon2PasswordHasher(options: Argon2Options): PasswordHasher {
+    return {
+        verify: async (hash, password): Promise<boolean> => {
+            const valid = await argon2.verify(hash ?? DUMMY_HASH, password);
+            return hash !== null && valid;
+        },
+    };
+}
+`;
+const PORT_LOGIN = FACTORY_LOGIN.replace(/const DUMMY_HASH = .*\n\n/, '').replace(
+    'await argon2.verify(user?.passwordHash ?? DUMMY_HASH, password)',
+    'await deps.hasher.verify(user?.passwordHash ?? null, password)',
+);
+const HASHER_FILE = 'api/src/adapters/argon2/password-hasher.ts';
+const hasherProblems = (t, overrides = {}) =>
+    run(
+        tree(
+            t,
+            good({
+                ...FACTORY_FILES,
+                'api/src/services/auth/auth-tokens.ts': PORT_LOGIN,
+                [HASHER_FILE]: HASHER,
+                ...overrides,
+            }),
+        ),
+        {
+            auth: { ...FACTORY_OPTIONS.auth, hasherFile: HASHER_FILE },
+        },
+    ).problems;
+
+test('a login that verifies through a hasher port, which falls back to the dummy hash, passes', (t) => {
+    assert.deepEqual(hasherProblems(t), []);
+});
+
+test('a hasher that skips Argon2 when it is handed no hash is reported against the hasher', (t) => {
+    const early = HASHER.replace(
+        'const valid = await argon2.verify(hash ?? DUMMY_HASH, password);\n            return hash !== null && valid;',
+        'if (hash === null) return false;\n            return argon2.verify(hash, password);',
+    );
+    assert.deepEqual(
+        hasherProblems(t, { [HASHER_FILE]: early }).map((p) => [p.file, p.what]),
+        [[HASHER_FILE, 'the hasher never verifies against DUMMY_HASH when it is handed no hash']],
+    );
+});
+
+test('a login that branches before handing the hasher the user’s hash is reported', (t) => {
+    const early = PORT_LOGIN.replace(
+        'const ok = await deps.hasher.verify(user?.passwordHash ?? null, password);\n    if (user === null || !ok) {',
+        "if (user === null) throw new AppError(401, 'INVALID_CREDENTIALS');\n    const ok = await deps.hasher.verify(user?.passwordHash ?? null, password);\n    if (!ok) {",
+    );
+    const problems = hasherProblems(t, { 'api/src/services/auth/auth-tokens.ts': early });
+    assert.match(problems.map((p) => p.what).join(' '), /branches on user existence/);
+});
+
+test('a dummy hash in the hasher made with other parameters is reported against the hasher', (t) => {
+    const problems = hasherProblems(t, { [HASHER_FILE]: HASHER.replace('m=65536', 'm=19456') });
+    assert.deepEqual(
+        problems.map((p) => p.file),
+        [HASHER_FILE],
+    );
+    assert.match(problems[0].what, /DUMMY_HASH is m=19456/);
+});

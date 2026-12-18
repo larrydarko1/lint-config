@@ -460,6 +460,10 @@ Run each step, then `npm run ci:check` at the end.
   `auth.rotateFile`, and `passwordReset`'s `resetFn`, `requestFile` and `requestFn`. A missing
   landmark names each form it looked for. Before, it found only `export async function` declarations
   in one file.
+- `security-drift` finds `DUMMY_HASH` in a password-hasher adapter, named with `auth.hasherFile`.
+  Login must then hand the hasher the user's hash before it branches on the user
+  (`hasher.verify(user?.passwordHash ?? null, password)`), and the adapter must verify against
+  `DUMMY_HASH` when it is handed none.
 - `error-handling/fullstack` finds an error handler a factory builds, such as a hexagonal backend's
   `app.use(createErrorHandler(deps.logger))`, and counts the arguments of the function it returns. It
   accepts a namespaced class in a branch (`err instanceof z.ZodError`) and a fallback sent through a

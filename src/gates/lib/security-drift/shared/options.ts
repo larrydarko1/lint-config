@@ -10,6 +10,12 @@ export type AuthSurface = {
     cookiePath?: string;
     /** Login, rotation and `DUMMY_HASH`. */
     tokensFile: string;
+    /**
+     * Where `DUMMY_HASH` and the `argon2.verify` that falls back to it live, when not in
+     * `tokensFile`: a hexagonal backend keeps them in its password-hasher adapter, and login
+     * verifies through the port (`hasher.verify(user?.passwordHash ?? null, password)`).
+     */
+    hasherFile?: string;
     /** Exported login function, declared or a `const` factory. Defaults to `loginUser`. */
     loginFn?: string;
     /** Where rotation lives, when not in `tokensFile`: a hexagonal core keeps each use case in its own file. */

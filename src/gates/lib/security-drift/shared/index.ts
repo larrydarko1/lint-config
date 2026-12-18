@@ -18,7 +18,12 @@ export const sharedSecurity: SecurityGroup<SharedSecurityOptions> = {
         { file: config, contains: ['argon2:', 'memoryCost'] },
         { file: envModule, contains: ['DEV_PLACEHOLDERS'] },
         { file: auth.cookieFile, contains: [auth.cookieFn ?? 'function setRefreshCookie'] },
-        { file: auth.tokensFile, contains: ['DUMMY_HASH', exported(auth.loginFn ?? 'loginUser')] },
+        ...(auth.hasherFile === undefined
+            ? [{ file: auth.tokensFile, contains: ['DUMMY_HASH', exported(auth.loginFn ?? 'loginUser')] }]
+            : [
+                  { file: auth.tokensFile, contains: [exported(auth.loginFn ?? 'loginUser')] },
+                  { file: auth.hasherFile, contains: ['DUMMY_HASH'] },
+              ]),
         { file: auth.rotateFile ?? auth.tokensFile, contains: [exported(auth.rotateFn ?? 'rotateRefreshToken')] },
         { file: auth.throttleFile, contains: [`export async function ${THROTTLE_FNS[0]}`] },
         { file: auth.schemasFile, contains: [auth.passwordSchema ?? 'passwordSchema'] },

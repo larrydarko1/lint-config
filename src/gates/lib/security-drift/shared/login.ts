@@ -11,6 +11,9 @@ import { THROTTLE_FNS, type SharedSecurityOptions } from './options.ts';
 /** Names that hold a submitted credential, and must never key a cache entry raw. */
 const CREDENTIAL_WORDS = ['email', 'username', 'password', 'identifier', 'phone'];
 
+/** A hash verified against the dummy when there is none. */
+const DUMMY_FALLBACK = /\?\?\s*DUMMY_HASH/;
+
 /** Calls that turn a credential into something safe to store — a hash or a blind index. */
 const DERIVATIONS = ['emailBlindIndex', 'blindIndex', 'throttleKey', 'createHash', 'sha256', 'hmac'];
 
@@ -109,11 +112,20 @@ export function checkLogin(
     // ── 16. Login is timing-uniform and answers with ONE error ───────────────
     const tokensSource = code(auth.tokensFile);
     const loginFn = exportedFn(tokensSource, auth.loginFn ?? 'loginUser');
-    const verifyAt = loginFn.search(/argon2\.verify\(/);
+    // Through a hasher port, login hands over the user's hash and the adapter falls back to DUMMY_HASH.
+    const verifyAt = loginFn.search(auth.hasherFile === undefined ? /argon2\.verify\(/ : /\.verify\(\s*user\b/);
     // The driver says "no row" with null (MongoDB) or undefined (Kysely).
     const branchAt = loginFn.search(/if\s*\(\s*user\s*===?\s*(?:null|undefined)/);
+    const fallsBack = auth.hasherFile === undefined ? loginFn : code(auth.hasherFile);
 
-    if (!/\?\?\s*DUMMY_HASH/.test(loginFn) || verifyAt === -1 || branchAt < verifyAt) {
+    if (auth.hasherFile !== undefined && !callArgs(fallsBack, 'argon2.verify(').some((a) => DUMMY_FALLBACK.test(a))) {
+        fail(
+            auth.hasherFile,
+            'the hasher never verifies against DUMMY_HASH when it is handed no hash',
+            'Login hands the hasher a missing hash for an unknown account. Unless the adapter verifies the password against the dummy hash then, the unknown-user path skips Argon2 and answers measurably faster.',
+        );
+    }
+    if ((auth.hasherFile === undefined && !DUMMY_FALLBACK.test(loginFn)) || verifyAt === -1 || branchAt < verifyAt) {
         fail(
             auth.tokensFile,
             'login branches on user existence before running a hash verify',
