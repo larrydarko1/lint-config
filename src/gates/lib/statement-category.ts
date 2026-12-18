@@ -3,6 +3,12 @@ import ts from 'typescript';
 
 import { isFnLike } from './load-time.ts';
 
+/** How a profile sorts a statement, given the file's schemas (`schemaNames`). */
+export type Classify = (s: ts.Statement, schemas: ReadonlySet<string>) => string;
+
+/** What turns a schema into a value: the result is data, not a schema. */
+const PARSES = new Set(['parse', 'safeParse', 'parseAsync', 'safeParseAsync']);
+
 const MACROS = new Set(['defineProps', 'defineEmits', 'defineModel', 'defineSlots', 'defineExpose', 'withDefaults']);
 
 /** `vi.hoisted` belongs to the mock block: the factory reads its spies and Vitest hoists both. */
@@ -10,7 +16,8 @@ const MOCK_CALLS = new Set(['mock', 'doMock', 'unmock', 'doUnmock', 'hoisted']);
 const HOOK_CALLS = new Set(['beforeEach', 'afterEach', 'beforeAll', 'afterAll']);
 const TEST_CALLS = new Set(['describe', 'it', 'test']);
 
-export function classify(stmt: ts.Statement): string {
+/** A statement's category by its AST shape. A Zod schema counts as a type; SCREAMING_SNAKE as a constant even when computed. */
+export function classify(stmt: ts.Statement, schemas: ReadonlySet<string>): string {
     if (ts.isImportDeclaration(stmt) || ts.isImportEqualsDeclaration(stmt)) return 'imports';
     if (ts.isExportDeclaration(stmt) && stmt.moduleSpecifier !== undefined) return 'imports';
     if (ts.isInterfaceDeclaration(stmt) || ts.isTypeAliasDeclaration(stmt)) return 'types';
@@ -28,12 +35,7 @@ export function classify(stmt: ts.Statement): string {
         if (decls.some((d) => isFnLike(d.initializer))) return exported ? 'exported-fns' : 'private-fns';
         const isConst = (stmt.declarationList.flags & ts.NodeFlags.Const) !== 0;
         // A Zod schema sits beside its `z.infer` type.
-        if (
-            isConst &&
-            decls.some((d) => rootIdentifier(d.initializer) === 'z' || d.name.getText().endsWith('Schema'))
-        ) {
-            return 'types';
-        }
+        if (isConst && decls.some((d) => isSchema(d, schemas) || d.name.getText().endsWith('Schema'))) return 'types';
         if (!isConst) return 'state';
         // A reactive container or an explicit mutable holder is state whatever it is named.
         const REACTIVE = new Set([
@@ -58,6 +60,18 @@ export function classify(stmt: ts.Statement): string {
         return 'side-effects';
     }
     return 'side-effects';
+}
+
+/** The file's Zod schemas: built from `z`, or from a schema declared above (`Base.extend({…})`). */
+export function schemaNames(stmts: ts.Statement[]): Set<string> {
+    const schemas = new Set<string>();
+    for (const stmt of stmts) {
+        if (!ts.isVariableStatement(stmt) || (stmt.declarationList.flags & ts.NodeFlags.Const) === 0) continue;
+        for (const d of stmt.declarationList.declarations) {
+            if (ts.isIdentifier(d.name) && isSchema(d, schemas)) schemas.add(d.name.text);
+        }
+    }
+    return schemas;
 }
 
 export function classifyTest(stmt: ts.Statement): string {
@@ -138,4 +152,10 @@ function callName(n: ts.Node | undefined): string | null {
         if (ts.isPropertyAccessExpression(e.expression)) return e.expression.name.text;
     }
     return null;
+}
+
+function isSchema(d: ts.VariableDeclaration, schemas: ReadonlySet<string>): boolean {
+    const root = rootIdentifier(d.initializer);
+    if (root === null || PARSES.has(callName(d.initializer) ?? '')) return false;
+    return root === 'z' || schemas.has(root);
 }

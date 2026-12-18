@@ -31,7 +31,7 @@ import { repoFiles, walkFiles } from './lib/files.ts';
 import { bodyCalls, bodyRefs, calledNames, declaredNames, loadTimeRefs, readThroughCalls } from './lib/load-time.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { inPlace } from './lib/sequence.ts';
-import { classify, classifyTest } from './lib/statement-category.ts';
+import { type Classify, classify, classifyTest, schemaNames } from './lib/statement-category.ts';
 import { analyzeRust, checkRustImports, RUST_CATEGORIES, RUST_IMPORT_GROUPS } from './rust-order.ts';
 
 export type DeclarationOrderOptions = {
@@ -100,9 +100,7 @@ type Analysis = {
     order?: number[];
 };
 
-/** Classifies a statement by AST shape. Zod schemas count as types; SCREAMING_SNAKE as constants even when computed. */
-
-type Profile = { categories: string[]; classify: (s: ts.Statement) => string; eager?: string };
+type Profile = { categories: string[]; classify: Classify; eager?: string };
 type Item = {
     i: number;
     cat: string;
@@ -136,10 +134,10 @@ export const CATEGORIES: string[] = [
 /** A test file's order. Separate from CATEGORIES, which would sort `vi.mock` last as a side effect. */
 export const TEST_CATEGORIES: string[] = ['imports', 'types', 'mocks', 'constants', 'helpers', 'hooks', 'tests'];
 
-const PRODUCTION_PROFILE: Profile = { categories: CATEGORIES, classify: (s): string => classify(s) };
+const PRODUCTION_PROFILE: Profile = { categories: CATEGORIES, classify };
 
 /** `eager`: the category whose function bodies run at import (`vi.mock` / `vi.hoisted` factories). */
-const TEST_PROFILE: Profile = { categories: TEST_CATEGORIES, classify: (s): string => classifyTest(s), eager: 'mocks' };
+const TEST_PROFILE: Profile = { categories: TEST_CATEGORIES, classify: classifyTest, eager: 'mocks' };
 
 /** A suite, or a module under `tests/` that supports one. */
 export const isTestPath = (rel: string): boolean =>
@@ -348,8 +346,9 @@ function analyze(code: string, filename: string, profile: Profile = PRODUCTION_P
     if (stmts.length < 2) return { misplaced: [], count: stmts.length };
 
     const rank = (c: string): number => profile.categories.indexOf(c);
+    const schemas = schemaNames(stmts);
     const items: Item[] = stmts.map((s, i) => {
-        const cat = profile.classify(s);
+        const cat = profile.classify(s, schemas);
         return {
             i,
             cat,

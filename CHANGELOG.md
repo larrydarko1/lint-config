@@ -486,6 +486,10 @@ Run each step, then `npm run ci:check` at the end.
 - `security-drift` reads a reset token's lifetime kept as a constant outside config, as a hexagonal
   core keeps it in its domain (`const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;`): name the file with
   `passwordReset.ttlFile`. A longer name ending in `ttlKey` no longer counts as the key.
+- `declaration-order` counts a schema built from another (`const Env = NodeEnv.extend({ … })`) as a
+  schema, which may sit with the types, and a value parsed from one (`const env = Env.parse(…)`) as
+  state. Before, the first was filed as state and had to move below the constants, and the second,
+  when built from `z`, sat with the types.
 - `error-handling/fullstack` finds an error handler a factory builds, such as a hexagonal backend's
   `app.use(createErrorHandler(deps.logger))`, and counts the arguments of the function it returns. It
   accepts a namespaced class in a branch (`err instanceof z.ZodError`) and a fallback sent through a

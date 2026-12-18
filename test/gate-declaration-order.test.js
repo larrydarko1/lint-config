@@ -191,6 +191,43 @@ export const parse = (v: unknown): number => ThingSchema.parse(v).a + LIMIT;
     assert.equal(failed, false);
 });
 
+test('a schema derived from another is vocabulary too', (t) => {
+    const { failed } = run(
+        project(t, {
+            'src/a.ts': `import { z } from 'zod';
+
+const Base = z.object({ a: z.number() });
+
+const Full = Base.extend({ b: z.string() }).strict();
+
+const LIMIT = 10;
+
+export const parse = (v: unknown): number => Full.parse(v).a + LIMIT;
+`,
+        }),
+    );
+    assert.equal(failed, false);
+});
+
+test('a value parsed from a schema is state, not a schema', (t) => {
+    const { err, failed } = run(
+        project(t, {
+            'src/a.ts': `import { z } from 'zod';
+
+const Env = z.object({ PORT: z.coerce.number() });
+
+const env = Env.parse(process.env);
+
+const LIMIT = 10;
+
+export const port = (): number => env.PORT + LIMIT;
+`,
+        }),
+    );
+    assert.equal(failed, true);
+    assert.match(err, /state "env" belongs after constants "LIMIT"/);
+});
+
 test('an arrow assigned to a const is a function, and export decides which layer', (t) => {
     // Private functions come after exported ones. Flipping them must fail.
     const { err, failed } = run(
