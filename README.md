@@ -1697,7 +1697,9 @@ options)` and has no `status` field. The error handler maps each code to its sta
 `const …: Record<ErrorCode, number> = { … }` table, so a code without a status doesn't compile, and
 the gate holds each status in it to the policy. Throws are read in the api, the core and the driven
 adapters (`coreDirs` moves the last two), and a worker may throw AppError, since it runs the same
-use cases.
+use cases. The handler is built by a factory that receives the logger port,
+`app.use(createErrorHandler(deps.logger))` in `api/src/adapters/http/app.ts` (the default `entry`),
+and the gate counts the four arguments of the function it returns.
 
 **Its parts are gated by ESLint too**, and every arrow points at the core. `larry/import-within`
 holds each part's relative and `@/` imports to its folders, so another workspace is reached through

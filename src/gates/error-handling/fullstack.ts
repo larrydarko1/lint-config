@@ -6,7 +6,8 @@
  *       table holds each code's, and the policy is checked there (../lib/app-error.ts).
  *   1b. A code means one status everywhere.
  *   2.  One AppError class with its documented fields.
- *   3.  One four-argument error handler, mounted last.
+ *   3.  One four-argument error handler, mounted last: the function itself, or the one a factory
+ *       returns (`app.use(createErrorHandler(logger))`).
  *   4.  The code contract: every code translated, no orphans or unused codes, casing.
  *   5.  Credential failures carry `securityEvent: true`.
  *   6.  `params` (sent to the client) carry no request input; `message` (logged) may.
@@ -28,6 +29,7 @@ import {
     readStatusTable,
     statusProblems,
 } from '../lib/app-error.ts';
+import { errorHandlerProblems } from '../lib/error-handler.ts';
 import { interceptorProblems } from '../lib/error-interceptor.ts';
 import { repoReader, walkFiles } from '../lib/files.ts';
 import { recordAt } from '../lib/json.ts';
@@ -62,7 +64,7 @@ export type FullstackErrorHandlingOptions = {
     handler?: string;
     /** The shared ERROR_CODES module. Defaults to `packages/shared/src/errors.ts`. */
     codes?: string;
-    /** Where the Express app is assembled. Defaults to `api/src/index.ts`. */
+    /** Where the Express app is assembled. Defaults to `api/src/index.ts`, or `api/src/adapters/http/app.ts` when hexagonal. */
     entry?: string;
     /** The HTTP client holding the response interceptor. Defaults to `frontend/src/api/client.ts`. */
     client?: string;
@@ -105,11 +107,18 @@ const SECURITY_EVENT_PATTERNS = [
 
 const DEFAULT_ALLOWED_STATUS = [400, 401, 403, 404, 409, 413, 422, 429, 500];
 
-const LAYOUT: Record<Architecture, { appError: string; handler: string; coreDirs: string[] }> = {
-    layered: { appError: 'api/src/lib/app-error.ts', handler: 'api/src/middleware/error-handler.ts', coreDirs: [] },
+const LAYOUT: Record<Architecture, { appError: string; handler: string; entry: string; coreDirs: string[] }> = {
+    layered: {
+        appError: 'api/src/lib/app-error.ts',
+        handler: 'api/src/middleware/error-handler.ts',
+        entry: 'api/src/index.ts',
+        coreDirs: [],
+    },
     hexagonal: {
         appError: 'packages/core/src/domain/errors.ts',
         handler: 'api/src/adapters/http/middleware/error-handler.ts',
+        // The HTTP adapter assembles the app; index.ts only wires and listens.
+        entry: 'api/src/adapters/http/app.ts',
         coreDirs: ['packages/core/src', 'packages/adapters/src'],
     },
 };
@@ -135,7 +144,7 @@ export function inspectFullstackErrorHandling(input: FullstackErrorHandlingOptio
         appError = layout.appError,
         handler = layout.handler,
         codes: codesFile = 'packages/shared/src/errors.ts',
-        entry = 'api/src/index.ts',
+        entry = layout.entry,
         client = 'frontend/src/api/client.ts',
         localeDir = 'frontend/src/i18n/locales',
         allowedStatus = DEFAULT_ALLOWED_STATUS,
@@ -234,56 +243,8 @@ export function inspectFullstackErrorHandling(input: FullstackErrorHandlingOptio
     }
 
     // ── 3. One error handler, four arguments, mounted last, ordered ──────────
-    {
-        const src = code(handler);
-        const sig = /export function errorHandler\(([\s\S]*?)\)\s*:/.exec(src)?.[1] ?? '';
-        const arity = sig.split(',').filter((s) => s.trim() !== '').length;
-        if (arity !== 4) {
-            fail(
-                handler,
-                `errorHandler takes ${arity} argument(s)`,
-                'Express identifies an error handler ONLY by its 4-argument (err, req, res, next) signature. With any other arity it is registered as ordinary middleware and never sees an error.',
-            );
-        }
-        const order = handlerBranches.map((n) => src.indexOf(`err instanceof ${n}`));
-        if (order.some((i) => i === -1)) {
-            fail(
-                handler,
-                'a documented branch is missing',
-                `The handler must map ${handlerBranches.join(', ')} before falling through to 500 INTERNAL.`,
-            );
-        } else if (order.some((v, i) => i > 0 && (order[i - 1] ?? -1) > v)) {
-            fail(
-                handler,
-                'branches are out of order',
-                `${handlerBranches.join(' → ')} → generic. AppError is the intentional path and the most frequent; the generic branch is the safety net and must stay last.`,
-            );
-        }
-        if (!/res\.status\(500\)\.json\(\{\s*error:\s*'INTERNAL'\s*\}\)/.test(src)) {
-            fail(
-                handler,
-                'the fallback branch does not answer 500 INTERNAL',
-                'Anything unrecognised is a bug: log it in full and return the generic code, never the error itself.',
-            );
-        }
-        if (/res\.[\s\S]{0,40}\berr\.stack\b/.test(src)) {
-            fail(handler, 'a stack trace reaches the response', 'Stacks are logged, never sent.');
-        }
-
-        const entrySrc = code(entry);
-        const uses = [...entrySrc.matchAll(/app\.use\(/g)].map((m) => m.index);
-        const mount = entrySrc.indexOf('app.use(errorHandler)');
-        if (mount === -1) {
-            fail(entry, 'errorHandler is never mounted', 'Register it with app.use(errorHandler) after all routes.');
-        } else if (uses.some((i) => i > mount)) {
-            const after = lineOf(entrySrc, uses.find((i) => i > mount) ?? mount);
-            fail(
-                entry,
-                `app.use() at line ${after} runs after errorHandler`,
-                'The error handler must be the LAST app.use(). Anything mounted after it is unreachable from an error, and the routes it registers throw into nothing.',
-            );
-        }
-    }
+    const files = { handler, entry, handlerSrc: code(handler), entrySrc: code(entry) };
+    for (const { file, what, why } of errorHandlerProblems(files, handlerBranches)) fail(file, what, why);
 
     // ── 4. The shared error-code contract ────────────────────────────────────
     {

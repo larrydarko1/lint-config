@@ -436,6 +436,12 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Fixed
 
+- `error-handling/fullstack` finds an error handler a factory builds, such as a hexagonal backend's
+  `app.use(createErrorHandler(deps.logger))`, and counts the arguments of the function it returns. It
+  accepts a namespaced class in a branch (`err instanceof z.ZodError`) and a fallback sent through a
+  typed helper (`send(res, 500, { error: 'INTERNAL' })`). On a hexagonal backend `entry` defaults to
+  `api/src/adapters/http/app.ts`, where the HTTP adapter assembles the app. Before, it looked only for
+  a function named `errorHandler` mounted as `app.use(errorHandler)`.
 - `api-standards` wants a `makePaginationQuery` factory only in an API where a request takes `limit`
   or `page`. An API with no list route had to write one, and `dead-code` then reported it as unused.
 - `api-standards` finds a route declared inside a function, such as a hexagonal backend's
