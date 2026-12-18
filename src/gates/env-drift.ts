@@ -18,9 +18,9 @@ import path from 'node:path';
 
 import { gitIgnores } from './lib/files.ts';
 import { readJson, recordAt, stringAt } from './lib/json.ts';
-import { stripComments } from './lib/strip-comments.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, type GateFailure } from './lib/report.ts';
+import { stripComments } from './lib/strip-comments.ts';
 
 export type EnvDriftOptions = Omit<EnvDriftInput, 'root'> & {
     /** Defaults to the repository root. */
