@@ -3,6 +3,7 @@
  * request sanitizer, the credentials, login and the edge. A backend with no database runs these
  * alone.
  */
+import { COMPOSITION_ROOT } from '../../config-value.ts';
 import { plural } from '../../report.ts';
 import type { SecurityAnchor, SecurityGroup } from '../group.ts';
 import { checkCredentials, checkJwtCalls, checkPlaceholders } from './credentials.ts';
@@ -13,8 +14,22 @@ import { THROTTLE_FNS, type PasswordReset, type SharedSecurityOptions } from './
 import { checkSanitizer } from './sanitizer.ts';
 
 export const sharedSecurity: SecurityGroup<SharedSecurityOptions> = {
-    anchors: ({ entry, config, envModule, auth, nginx, traefik, fileRoutes = [] }): SecurityAnchor[] => [
+    anchors: ({
+        entry,
+        architecture,
+        compositionRoot,
+        config,
+        envModule,
+        auth,
+        nginx,
+        traefik,
+        fileRoutes = [],
+    }): SecurityAnchor[] => [
         { file: entry, contains: ['helmet(', 'cors(', 'strictTransportSecurity'] },
+        // A hexagonal root creates the server, so the timeouts are read there.
+        ...(architecture === 'hexagonal'
+            ? [{ file: compositionRoot ?? COMPOSITION_ROOT, contains: [['createServer(', '.listen(']] }]
+            : []),
         { file: config, contains: ['argon2:', 'memoryCost'] },
         { file: envModule, contains: ['DEV_PLACEHOLDERS'] },
         { file: auth.cookieFile, contains: [auth.cookieFn ?? 'function setRefreshCookie'] },

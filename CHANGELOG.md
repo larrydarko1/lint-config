@@ -471,6 +471,10 @@ Run each step, then `npm run ci:check` at the end.
   named with `auth.throttleFns`, and grades each call's key on its first argument, so
   `throttle.countFailure(email, window)` is reported like a one-argument call. A longer name ending
   in a throttle function's (`unlock(`) and a port's method signature are no longer read as calls.
+- `security-drift` accepts a hexagonal HTTP adapter's `cors({ origin: deps.corsOrigin })` and
+  `app.set('trust proxy', deps.trustProxyHops)`, and checks the composition root hands over
+  `config.corsOrigin` and `config.trustProxyHops`. It reads the server timeouts from the root, which
+  creates the server. It takes `compositionRoot` like `api-standards` and `ws-standards`.
 - `error-handling/fullstack` finds an error handler a factory builds, such as a hexagonal backend's
   `app.use(createErrorHandler(deps.logger))`, and counts the arguments of the function it returns. It
   accepts a namespaced class in a branch (`err instanceof z.ZodError`) and a fallback sent through a

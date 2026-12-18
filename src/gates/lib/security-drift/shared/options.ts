@@ -1,4 +1,5 @@
 /** What the shared group reads: the Express entry, the config, the auth surface and the edge. */
+import type { Architecture } from '../../../../eslint/architecture.ts';
 
 /** The auth surface: the files the credential rules read, and the names inside them. */
 export type AuthSurface = {
@@ -80,6 +81,13 @@ export type FileRoute = {
 export type SharedSecurityOptions = {
     /** The Express entry: helmet, cors, trust proxy, the timeouts, the mounts. */
     entry: string;
+    /**
+     * How the backend is built, from larry.config.ts. A hexagonal HTTP adapter is handed its CORS
+     * origin and hop count, and the composition root creates the server and sets its timeouts.
+     */
+    architecture: Architecture | null;
+    /** A hexagonal backend's composition root. Defaults to `api/src/index.ts`. */
+    compositionRoot?: string;
     /** The config module: Argon2 parameters, TTLs, the hop-count schema. */
     config: string;
     /** The shared env module holding `DEV_PLACEHOLDERS`. */

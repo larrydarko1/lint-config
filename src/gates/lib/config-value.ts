@@ -29,7 +29,7 @@ type ConfigUse = {
 };
 
 /** Where a hexagonal backend builds its adapters, unless a gate's `compositionRoot` names another file. */
-const COMPOSITION_ROOT = 'api/src/index.ts';
+export const COMPOSITION_ROOT = 'api/src/index.ts';
 
 /**
  * A hexagonal backend's composition root, read once per gate. Null in a layered backend, and

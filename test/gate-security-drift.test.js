@@ -1878,3 +1878,63 @@ test('a longer name ending in a throttle method’s is not a throttle call', (t)
     assert.deepEqual(problems, []);
     assert.equal(counts.throttleCalls, 4);
 });
+
+// ─── A hexagonal HTTP adapter, handed its config by the composition root ────
+
+const HEX_APP = ENTRY.replace('config.trustProxyHops', 'deps.trustProxyHops')
+    .replace('origin: config.corsOrigin', 'origin: deps.corsOrigin')
+    .replace(/\nconst server = [\s\S]*$/, '\n');
+const HEX_ROOT = `import { createServer } from 'node:http';
+
+const app = createHttpApp({ auth, corsOrigin: config.corsOrigin, trustProxyHops: config.trustProxyHops });
+const server = createServer(app);
+server.headersTimeout = 60_000;
+server.requestTimeout = 5 * 60_000;
+`;
+const HEX_ENTRY = 'api/src/adapters/http/app.ts';
+const hexEntry = (t, overrides = {}, options = {}) =>
+    run(tree(t, good({ [HEX_ENTRY]: HEX_APP, 'api/src/index.ts': HEX_ROOT, ...overrides })), {
+        architecture: 'hexagonal',
+        entry: HEX_ENTRY,
+        ...options,
+    }).problems.map((p) => [p.file, p.what]);
+
+test('a hexagonal app reads the origin and hop count it is handed, and the root sets the timeouts', (t) => {
+    assert.deepEqual(hexEntry(t), []);
+});
+
+test('a hexagonal root that hands over a literal origin is reported', (t) => {
+    const literal = HEX_ROOT.replace('corsOrigin: config.corsOrigin', "corsOrigin: 'https://app.example.com'");
+    assert.deepEqual(hexEntry(t, { 'api/src/index.ts': literal }), [
+        ['api/src/index.ts', 'does not hand the adapters `corsOrigin: config.corsOrigin`'],
+    ]);
+});
+
+test('a hexagonal app that trusts every proxy is reported, whatever its root hands it', (t) => {
+    const trusting = HEX_APP.replace("app.set('trust proxy', deps.trustProxyHops);", "app.set('trust proxy', true);");
+    assert.deepEqual(hexEntry(t, { [HEX_ENTRY]: trusting }), [[HEX_ENTRY, 'sets `trust proxy` to `true`']]);
+});
+
+test('a hexagonal app with a wildcard origin is reported once', (t) => {
+    const wildcard = HEX_APP.replace('origin: deps.corsOrigin', "origin: '*'");
+    assert.deepEqual(hexEntry(t, { [HEX_ENTRY]: wildcard }), [[HEX_ENTRY, 'does not set the CORS origin from config']]);
+});
+
+test('the timeouts are read from the hexagonal root, which creates the server', (t) => {
+    const unbounded = HEX_ROOT.replace('server.headersTimeout = 60_000;\n', '');
+    assert.deepEqual(hexEntry(t, { 'api/src/index.ts': unbounded }), [
+        ['api/src/index.ts', 'does not set server.headersTimeout'],
+    ]);
+});
+
+test('a layered app handed its origin is reported: only a hexagonal adapter is handed config', (t) => {
+    const handed = ENTRY.replace('origin: config.corsOrigin', 'origin: deps.corsOrigin');
+    assert.deepEqual(whats(tree(t, good({ 'api/src/index.ts': handed }))), [
+        'does not set the CORS origin from config',
+    ]);
+});
+
+test('a hexagonal root that is missing stops the gate', (t) => {
+    const problems = hexEntry(t, {}, { compositionRoot: 'api/src/main.ts' });
+    assert.deepEqual(problems, [['api/src/main.ts', 'not found (moved or renamed?)']]);
+});

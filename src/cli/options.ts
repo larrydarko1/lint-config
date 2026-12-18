@@ -193,6 +193,7 @@ const OPTION_NAMES = everyOption({
     'security-drift': [
         'auth',
         'backendDirs',
+        'compositionRoot',
         'config',
         'credentials',
         'derivations',
