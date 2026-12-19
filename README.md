@@ -15,7 +15,9 @@ of them:
 - **tauri**: a Vue app in a Tauri webview, with a Rust side.
 - **vs-extension**: a VS Code extension, bundled for the editor, with an E2E suite that runs in a real editor.
 - **base**: anything else. It assumes no layout, and holds only the rules and gates that fit any
-  TypeScript project.
+  TypeScript project. You write its settings in `larry.config.ts` yourself: `larry check` refuses a
+  value it doesn't know, but not one that is wrong for the project. A base project with a React
+  frontend that leaves out `frontend: 'react'` is linted with no React rules.
 
 You are welcome to use it, but expect the defaults to be mine. Every setting that varies between
 projects is an option, and everything else is fixed.
