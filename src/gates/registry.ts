@@ -127,7 +127,7 @@ export const GATES = {
     }),
     'contrast': gate(UI, async () => (await import('./contrast.ts')).checkContrast),
     'dead-code': gate(ALL, async () => (await import('./dead-code.ts')).checkDeadCode, {
-        facts: { database: true },
+        facts: { database: true, architecture: true },
     }),
     'declaration-order': gate(ALL, async () => (await import('./declaration-order.ts')).checkDeclarationOrder),
     'duplication': gate(ALL, async () => (await import('./duplication.ts')).checkDuplication),
@@ -170,7 +170,9 @@ export const GATES = {
         async () => (await import('./extension-manifest.ts')).checkExtensionManifest,
     ),
     'publish': gate(['library'], async () => (await import('./publish.ts')).checkPublish),
-    'api-standards': gate(BACKEND, async () => (await import('./api-standards.ts')).checkApiStandards),
+    'api-standards': gate(BACKEND, async () => (await import('./api-standards.ts')).checkApiStandards, {
+        facts: { architecture: true },
+    }),
     'architecture': gate(BACKEND, async () => (await import('./architecture.ts')).checkArchitecture, {
         facts: { architecture: true, database: true },
     }),
@@ -187,10 +189,10 @@ export const GATES = {
     ),
     'metrics': gate(BACKEND, async () => (await import('./metrics.ts')).checkMetrics),
     'security-drift': gate(BACKEND, async () => (await import('./security-drift.ts')).checkSecurityDrift, {
-        facts: { database: true },
+        facts: { database: true, architecture: true },
     }),
     'ws-standards': gate(BACKEND, async () => (await import('./ws-standards.ts')).checkWsStandards, {
-        facts: { frontend: true },
+        facts: { frontend: true, architecture: true },
     }),
 };
 

@@ -132,9 +132,9 @@ test('localAliases make a package-looking specifier sort as local', () => {
 
 test('a side-effect import never moves, and splits the run around itself', () => {
     const mod = createImportOrder();
-    // `dotenv/config` must run before anything that reads process.env at import time,
-    // so it stays put even though `vue` would sort before it alphabetically.
-    assert.deepEqual(problemsFor(mod, "import 'dotenv/config';\n\nimport vue from 'vue';\n"), []);
+    // A stylesheet's position decides which rules win the cascade, so it stays put
+    // even though `vue`, a package, would sort above a local import.
+    assert.deepEqual(problemsFor(mod, "import './styles.css';\n\nimport vue from 'vue';\n"), []);
 });
 
 test('findRepoRoot walks up to a workspaces manifest, and to .git without one', () => {

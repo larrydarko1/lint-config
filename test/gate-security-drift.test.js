@@ -942,6 +942,18 @@ test('a reuse branch that revokes only one token is reported', (t) => {
     assert.match(whats(root)[0], /does not revoke the whole token family/);
 });
 
+test('a reuse branch that deletes by another key, handed the family id, is reported', (t) => {
+    for (const filter of ['{ tokenHash: used?.familyId }', '{ userId, tokenHash: used?.familyId }']) {
+        const root = tree(
+            t,
+            good({
+                'api/src/services/auth/auth-tokens.ts': TOKENS.replace('{ familyId: used?.familyId }', filter),
+            }),
+        );
+        assert.match(whats(root)[0], /does not revoke the whole token family/, filter);
+    }
+});
+
 test('a rotation that mints a fresh expiry is reported', (t) => {
     const sliding = TOKENS.replace(
         '{ expiresAt: record.expiresAt }',
@@ -1484,6 +1496,12 @@ test('a Postgres reuse branch that deletes only the presented token is reported'
     assert.deepEqual(pgWhats(root), ['the reuse branch does not revoke the whole token family']);
 });
 
+test('a Postgres reuse branch that deletes by another column, handed the family id, is reported', (t) => {
+    const other = PG_TOKENS.replace("where('familyId', '=', used?.familyId", "where('tokenHash', '=', used?.familyId");
+    const root = tree(t, pgFiles({ 'api/src/services/auth/auth-tokens.ts': other }));
+    assert.deepEqual(pgWhats(root), ['the reuse branch does not revoke the whole token family']);
+});
+
 test('a refresh token inserted raw into a Postgres table is reported, as a table', (t) => {
     const raw = PG_TOKENS.replace('values({ userId, tokenHash,', 'values({ userId, rawToken,');
     const root = tree(t, pgFiles({ 'api/src/services/auth/auth-tokens.ts': raw }));
@@ -1562,4 +1580,703 @@ test('a backend with no database runs the shared rules alone', (t) => {
     });
     const root = tree(t, files);
     assert.deepEqual(pgWhats(root, { database: null }), ['calls jwt.verify() without pinning `algorithms`']);
+});
+
+// ─── Use cases written as factories, each in its own file ───────────────────
+
+const ROTATE_HEADER = 'export async function rotateRefreshToken(rawToken: string): Promise<Session> {';
+const FACTORY_LOGIN = TOKENS.slice(0, TOKENS.indexOf(ROTATE_HEADER)).replace(
+    'export async function loginUser(email: string, password: string): Promise<Session> {',
+    'export const makeLoginUser =\n    (deps: LoginDeps) =>\n    async (email: string, password: string): Promise<Session> => {',
+);
+const FACTORY_ROTATE = `import crypto from 'node:crypto';\n\n${TOKENS.slice(TOKENS.indexOf(ROTATE_HEADER)).replace(
+    ROTATE_HEADER,
+    'export const makeRotateRefreshToken =\n    (deps: RotateDeps) =>\n    async (rawToken: string): Promise<Session> => {',
+)}`;
+const [FORGOT, REDEEM] = RESET.split('\n\n');
+const FACTORY_REQUEST = FORGOT.replace(
+    'export async function forgotPassword(email: string): Promise<void> {',
+    'export const makeRequestReset =\n    (deps: RequestDeps) =>\n    async (email: string): Promise<void> => {',
+);
+const FACTORY_REDEEM = REDEEM.replace(
+    'export async function resetPassword(token: string, password: string): Promise<void> {',
+    'export const makeResetPassword =\n    (deps: ResetDeps) =>\n    async (token: string, password: string): Promise<void> => {',
+);
+
+const FACTORY_FILES = {
+    'api/src/services/auth/auth-tokens.ts': FACTORY_LOGIN,
+    'api/src/services/auth/rotate-refresh-token.ts': FACTORY_ROTATE,
+    'api/src/services/auth/request-reset.ts': FACTORY_REQUEST,
+    'api/src/services/auth/auth-verification.ts': FACTORY_REDEEM,
+};
+const FACTORY_OPTIONS = {
+    auth: {
+        ...OPTIONS.auth,
+        loginFn: 'makeLoginUser',
+        rotateFile: 'api/src/services/auth/rotate-refresh-token.ts',
+        rotateFn: 'makeRotateRefreshToken',
+        passwordReset: {
+            ...OPTIONS.auth.passwordReset,
+            resetFn: 'makeResetPassword',
+            requestFile: 'api/src/services/auth/request-reset.ts',
+            requestFn: 'makeRequestReset',
+        },
+    },
+};
+const factoryProblems = (t, overrides = {}) =>
+    run(tree(t, good({ ...FACTORY_FILES, ...overrides })), FACTORY_OPTIONS).problems;
+
+test('use cases written as exported factories, each in its own file, are read like declared functions', (t) => {
+    assert.deepEqual(factoryProblems(t), []);
+});
+
+test('a factory rotation that mints a fresh expiry is reported against its own file', (t) => {
+    const sliding = FACTORY_ROTATE.replace(
+        '{ expiresAt: record.expiresAt }',
+        '{ expiresAt: new Date(Date.now() + 7 * 86400000) }',
+    );
+    const problems = factoryProblems(t, { 'api/src/services/auth/rotate-refresh-token.ts': sliding });
+    assert.deepEqual(
+        problems.map((p) => [p.file, p.what]),
+        [['api/src/services/auth/rotate-refresh-token.ts', 'rotation does not carry `record.expiresAt` forward']],
+    );
+});
+
+test('a factory login that branches before the verify is reported', (t) => {
+    const early = FACTORY_LOGIN.replace(
+        'const ok = await argon2.verify(user?.passwordHash ?? DUMMY_HASH, password);\n    if (user === null || !ok) {',
+        "if (user === null) throw new AppError(401, 'INVALID_CREDENTIALS');\n    const ok = await argon2.verify(user?.passwordHash ?? DUMMY_HASH, password);\n    if (!ok) {",
+    );
+    const problems = factoryProblems(t, { 'api/src/services/auth/auth-tokens.ts': early });
+    assert.match(problems.map((p) => p.what).join(' '), /branches on user existence/);
+});
+
+test('a reset split across two files reports each half against its own file', (t) => {
+    const problems = factoryProblems(t, {
+        'api/src/services/auth/request-reset.ts': FACTORY_REQUEST.replace(
+            "await resets.insertOne({ tokenHash: crypto.createHash('sha256').update(rawToken).digest('hex') });",
+            'await resets.insertOne({ token: rawToken });',
+        ),
+        'api/src/services/auth/auth-verification.ts': FACTORY_REDEEM.replace('await revokeAllUserTokens(userId);', ''),
+    });
+    assert.deepEqual(
+        problems.map((p) => p.file),
+        ['api/src/services/auth/request-reset.ts', 'api/src/services/auth/auth-verification.ts'],
+    );
+});
+
+test('a rotation factory that was renamed stops the gate, naming both forms it looked for', (t) => {
+    const renamed = FACTORY_ROTATE.replace('makeRotateRefreshToken', 'makeRefresh');
+    const problems = factoryProblems(t, { 'api/src/services/auth/rotate-refresh-token.ts': renamed });
+    assert.deepEqual(
+        problems.map((p) => p.what),
+        ['missing landmark `export async function makeRotateRefreshToken` or `export const makeRotateRefreshToken =`'],
+    );
+});
+
+// ─── The dummy hash in a hasher adapter ──────────────────────────────────────
+
+const HASHER = `import argon2 from 'argon2';
+
+const DUMMY_HASH = '$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQ$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+export function createArgon2PasswordHasher(options: Argon2Options): PasswordHasher {
+    return {
+        verify: async (hash, password): Promise<boolean> => {
+            const valid = await argon2.verify(hash ?? DUMMY_HASH, password);
+            return hash !== null && valid;
+        },
+    };
+}
+`;
+const PORT_LOGIN = FACTORY_LOGIN.replace(/const DUMMY_HASH = .*\n\n/, '').replace(
+    'await argon2.verify(user?.passwordHash ?? DUMMY_HASH, password)',
+    'await deps.hasher.verify(user?.passwordHash ?? null, password)',
+);
+const HASHER_FILE = 'api/src/adapters/argon2/password-hasher.ts';
+const hasherProblems = (t, overrides = {}) =>
+    run(
+        tree(
+            t,
+            good({
+                ...FACTORY_FILES,
+                'api/src/services/auth/auth-tokens.ts': PORT_LOGIN,
+                [HASHER_FILE]: HASHER,
+                ...overrides,
+            }),
+        ),
+        {
+            auth: { ...FACTORY_OPTIONS.auth, hasherFile: HASHER_FILE },
+        },
+    ).problems;
+
+test('a login that verifies through a hasher port, which falls back to the dummy hash, passes', (t) => {
+    assert.deepEqual(hasherProblems(t), []);
+});
+
+test('a hasher that skips Argon2 when it is handed no hash is reported against the hasher', (t) => {
+    const early = HASHER.replace(
+        'const valid = await argon2.verify(hash ?? DUMMY_HASH, password);\n            return hash !== null && valid;',
+        'if (hash === null) return false;\n            return argon2.verify(hash, password);',
+    );
+    assert.deepEqual(
+        hasherProblems(t, { [HASHER_FILE]: early }).map((p) => [p.file, p.what]),
+        [[HASHER_FILE, 'the hasher never verifies against DUMMY_HASH when it is handed no hash']],
+    );
+});
+
+test('a login that branches before handing the hasher the user’s hash is reported', (t) => {
+    const early = PORT_LOGIN.replace(
+        'const ok = await deps.hasher.verify(user?.passwordHash ?? null, password);\n    if (user === null || !ok) {',
+        "if (user === null) throw new AppError(401, 'INVALID_CREDENTIALS');\n    const ok = await deps.hasher.verify(user?.passwordHash ?? null, password);\n    if (!ok) {",
+    );
+    const problems = hasherProblems(t, { 'api/src/services/auth/auth-tokens.ts': early });
+    assert.match(problems.map((p) => p.what).join(' '), /branches on user existence/);
+});
+
+test('a dummy hash in the hasher made with other parameters is reported against the hasher', (t) => {
+    const problems = hasherProblems(t, { [HASHER_FILE]: HASHER.replace('m=65536', 'm=19456') });
+    assert.deepEqual(
+        problems.map((p) => p.file),
+        [HASHER_FILE],
+    );
+    assert.match(problems[0].what, /DUMMY_HASH is m=19456/);
+});
+
+// ─── A code-first AppError, its status mapped by the HTTP adapter ───────────
+
+const STATUS_MAP = `export const STATUS: Record<ErrorCode, number> = {
+    ACCOUNT_LOCKED: 429,
+    INVALID_CREDENTIALS: 401,
+    INVALID_REFRESH_TOKEN: 401,
+};
+`;
+const CODE_FIRST = TOKENS.replace(
+    "throw new AppError(401, 'INVALID_CREDENTIALS');",
+    "throw new AppError('INVALID_CREDENTIALS', 'Invalid email or password');",
+);
+const codeFirst = (t, tokens, map = STATUS_MAP) =>
+    whats(tree(t, good({ 'api/src/services/auth/auth-tokens.ts': tokens, 'api/src/http/error-status.ts': map })));
+
+test('a code-first AppError counts as a 401 where a status map gives its code 401', (t) => {
+    assert.deepEqual(codeFirst(t, CODE_FIRST), []);
+});
+
+test('a code-first AppError whose code maps to another status is not a 401', (t) => {
+    assert.deepEqual(
+        codeFirst(t, CODE_FIRST, STATUS_MAP.replace('INVALID_CREDENTIALS: 401', 'INVALID_CREDENTIALS: 400')),
+        ['login throws no 401'],
+    );
+});
+
+test('two code-first 401 codes from login are reported', (t) => {
+    const split = CODE_FIRST.replace(
+        '    if (user === null || !ok) {',
+        "    if (user === null) throw new AppError('INVALID_REFRESH_TOKEN');\n    if (user === null || !ok) {",
+    );
+    assert.match(codeFirst(t, split).join(' '), /login throws 2 different 401 codes/);
+});
+
+// ─── A throttle that is an adapter's methods ─────────────────────────────────
+
+const THROTTLE_ADAPTER = `export function createRedisLoginThrottle(redis: Redis, logger: Logger): LoginThrottle {
+    return {
+        isLocked: async (key): Promise<boolean> => {
+            try {
+                return (await redis.exists(\`lock:\${key}\`)) === 1;
+            } catch (err) {
+                logger.warn({ err }, 'throttle check failed, allowing');
+                return false;
+            }
+        },
+        countFailure: async (key, windowSeconds): Promise<number> => {
+            try {
+                return await redis.incr(\`fail:\${key}\`);
+            } catch (err) {
+                logger.warn({ err }, 'recording a failure failed');
+                return 0;
+            }
+        },
+        async lock(key, seconds): Promise<void> {
+            try {
+                await redis.set(\`lock:\${key}\`, '1', 'EX', seconds);
+            } catch (err) {
+                logger.warn({ err }, 'locking failed');
+            }
+        },
+        clear: async (key): Promise<void> => {
+            try {
+                await redis.del(\`fail:\${key}\`, \`lock:\${key}\`);
+            } catch (err) {
+                logger.warn({ err }, 'clearing failed');
+            }
+        },
+    };
+}
+`;
+const THROTTLE_PORT = `export interface LoginThrottle {
+    isLocked(key: string): Promise<boolean>;
+    countFailure(key: string, windowSeconds: number): Promise<number>;
+    lock(key: string, seconds: number): Promise<void>;
+    clear(key: string): Promise<void>;
+}
+`;
+const ADAPTER_LOGIN = PORT_LOGIN.replace(
+    'await assertLoginAllowed(emailIndex);',
+    "if (await deps.throttle.isLocked(emailIndex)) throw new AppError(429, 'ACCOUNT_LOCKED');",
+)
+    .replace(
+        'await recordLoginFailure(emailIndex);',
+        'const count = await deps.throttle.countFailure(emailIndex, FAIL_WINDOW_S);\n        if (count >= 5) await deps.throttle.lock(emailIndex, 900);',
+    )
+    .replace('await clearLoginFailures(emailIndex);', 'await deps.throttle.clear(emailIndex);');
+const ADAPTER_THROTTLE_FILE = 'api/src/adapters/redis/login-throttle.ts';
+const adapterThrottle = (t, overrides = {}) =>
+    run(
+        tree(
+            t,
+            good({
+                ...FACTORY_FILES,
+                [HASHER_FILE]: HASHER,
+                'api/src/services/auth/auth-tokens.ts': ADAPTER_LOGIN,
+                'api/src/services/auth/ports.ts': THROTTLE_PORT,
+                [ADAPTER_THROTTLE_FILE]: THROTTLE_ADAPTER,
+                ...overrides,
+            }),
+        ),
+        {
+            auth: {
+                ...FACTORY_OPTIONS.auth,
+                hasherFile: HASHER_FILE,
+                throttleFile: ADAPTER_THROTTLE_FILE,
+                throttleFns: ['isLocked', 'countFailure', 'lock', 'clear'],
+            },
+        },
+    );
+
+test('a throttle made of an adapter’s methods is read method by method, its port’s signatures not counted as calls', (t) => {
+    const { problems, counts } = adapterThrottle(t);
+    assert.deepEqual(problems, []);
+    assert.equal(counts.throttleCalls, 4);
+});
+
+test('an adapter method that rethrows from its catch is reported by name', (t) => {
+    const closed = THROTTLE_ADAPTER.replace(
+        "logger.warn({ err }, 'locking failed');",
+        "logger.warn({ err }, 'locking failed');\n                throw err;",
+    );
+    assert.deepEqual(
+        adapterThrottle(t, { [ADAPTER_THROTTLE_FILE]: closed }).problems.map((p) => p.what),
+        ['lock() rethrows from its catch'],
+    );
+});
+
+test('an adapter method that is gone is reported', (t) => {
+    const gone = THROTTLE_ADAPTER.replace(/ {8}clear: async[\s\S]*? {8}\},\n/, '');
+    assert.deepEqual(
+        adapterThrottle(t, { [ADAPTER_THROTTLE_FILE]: gone }).problems.map((p) => p.what),
+        ['clear() is gone'],
+    );
+});
+
+test('a throttle method keyed by the raw email is reported on its first argument, whatever follows it', (t) => {
+    const raw = ADAPTER_LOGIN.replace(
+        'deps.throttle.countFailure(emailIndex, FAIL_WINDOW_S)',
+        'deps.throttle.countFailure(email, FAIL_WINDOW_S)',
+    );
+    assert.deepEqual(
+        adapterThrottle(t, { 'api/src/services/auth/auth-tokens.ts': raw }).problems.map((p) => p.what),
+        ['countFailure() is keyed by `email`'],
+    );
+});
+
+test('a longer name ending in a throttle method’s is not a throttle call', (t) => {
+    const elsewhere = 'export function release(email: string): void {\n    unlock(email);\n}\n';
+    const { problems, counts } = adapterThrottle(t, { 'api/src/services/release.ts': elsewhere });
+    assert.deepEqual(problems, []);
+    assert.equal(counts.throttleCalls, 4);
+});
+
+// ─── A hexagonal HTTP adapter, handed its config by the composition root ────
+
+const HEX_APP = ENTRY.replace('config.trustProxyHops', 'deps.trustProxyHops')
+    .replace('origin: config.corsOrigin', 'origin: deps.corsOrigin')
+    .replace(/\nconst server = [\s\S]*$/, '\n');
+const HEX_ROOT = `import { createServer } from 'node:http';
+
+const app = createHttpApp({ auth, corsOrigin: config.corsOrigin, trustProxyHops: config.trustProxyHops });
+const server = createServer(app);
+server.headersTimeout = 60_000;
+server.requestTimeout = 5 * 60_000;
+`;
+const HEX_ENTRY = 'api/src/adapters/http/app.ts';
+const hexEntry = (t, overrides = {}, options = {}) =>
+    run(tree(t, good({ [HEX_ENTRY]: HEX_APP, 'api/src/index.ts': HEX_ROOT, ...overrides })), {
+        architecture: 'hexagonal',
+        entry: HEX_ENTRY,
+        ...options,
+    }).problems.map((p) => [p.file, p.what]);
+
+test('a hexagonal app reads the origin and hop count it is handed, and the root sets the timeouts', (t) => {
+    assert.deepEqual(hexEntry(t), []);
+});
+
+test('a hexagonal root that hands over a literal origin is reported', (t) => {
+    const literal = HEX_ROOT.replace('corsOrigin: config.corsOrigin', "corsOrigin: 'https://app.example.com'");
+    assert.deepEqual(hexEntry(t, { 'api/src/index.ts': literal }), [
+        ['api/src/index.ts', 'does not hand the adapters `corsOrigin: config.corsOrigin`'],
+    ]);
+});
+
+test('a hexagonal app that trusts every proxy is reported, whatever its root hands it', (t) => {
+    const trusting = HEX_APP.replace("app.set('trust proxy', deps.trustProxyHops);", "app.set('trust proxy', true);");
+    assert.deepEqual(hexEntry(t, { [HEX_ENTRY]: trusting }), [[HEX_ENTRY, 'sets `trust proxy` to `true`']]);
+});
+
+test('a hexagonal app with a wildcard origin is reported once', (t) => {
+    const wildcard = HEX_APP.replace('origin: deps.corsOrigin', "origin: '*'");
+    assert.deepEqual(hexEntry(t, { [HEX_ENTRY]: wildcard }), [[HEX_ENTRY, 'does not set the CORS origin from config']]);
+});
+
+test('the timeouts are read from the hexagonal root, which creates the server', (t) => {
+    const unbounded = HEX_ROOT.replace('server.headersTimeout = 60_000;\n', '');
+    assert.deepEqual(hexEntry(t, { 'api/src/index.ts': unbounded }), [
+        ['api/src/index.ts', 'does not set server.headersTimeout'],
+    ]);
+});
+
+test('a layered app handed its origin is reported: only a hexagonal adapter is handed config', (t) => {
+    const handed = ENTRY.replace('origin: config.corsOrigin', 'origin: deps.corsOrigin');
+    assert.deepEqual(whats(tree(t, good({ 'api/src/index.ts': handed }))), [
+        'does not set the CORS origin from config',
+    ]);
+});
+
+test('a hexagonal root that is missing stops the gate', (t) => {
+    const problems = hexEntry(t, {}, { compositionRoot: 'api/src/main.ts' });
+    assert.deepEqual(problems, [['api/src/main.ts', 'not found (moved or renamed?)']]);
+});
+
+// ─── Token writes behind a hexagonal store adapter ───────────────────────────
+
+const PORT_ROTATE = `export const makeRotateRefreshToken =
+    (deps: RotateDeps) =>
+    async (rawToken: string): Promise<Session> => {
+        const tokenHash = sha256(rawToken);
+        const record = await deps.refreshTokens.claim(tokenHash);
+        if (record === null) {
+            const family = await deps.refreshTokens.familyOf(tokenHash);
+            if (family !== null) await deps.refreshTokens.revokeFamily(family.familyId);
+            throw new AppError('INVALID_REFRESH_TOKEN');
+        }
+        return issueRefreshToken(record.userId, { expiresAt: record.expiresAt });
+    };
+`;
+const TOKEN_STORE = `export function createPostgresRefreshTokenStore(db: Database): RefreshTokenStore {
+    return {
+        issue: async (record): Promise<void> => {
+            await db.insertInto('refreshTokens').values(record).execute();
+        },
+        claim: async (tokenHash): Promise<RefreshTokenRecord | null> =>
+            (await db
+                .updateTable('refreshTokens')
+                .set({ used: true })
+                .where('tokenHash', '=', tokenHash)
+                .where('used', '=', false)
+                .returning(['userId', 'familyId', 'expiresAt'])
+                .executeTakeFirst()) ?? null,
+        familyOf: async (tokenHash): Promise<TokenFamily | null> =>
+            (await db.selectFrom('refreshTokens').select(['familyId']).where('tokenHash', '=', tokenHash).executeTakeFirst()) ?? null,
+        revokeFamily: async (familyId): Promise<void> => {
+            await db.deleteFrom('refreshTokens').where('familyId', '=', familyId).execute();
+        },
+    };
+}
+`;
+const PORT_REQUEST = `export const makeRequestPasswordReset =
+    (deps: RequestDeps) =>
+    async (email: string): Promise<void> => {
+        const rawToken = crypto.randomBytes(32).toString('hex');
+        await deps.resets.replace({ tokenHash: sha256(rawToken), userId, expiresAt });
+    };
+`;
+const PORT_REDEEM = `export const makeResetPassword =
+    (deps: ResetDeps) =>
+    async (token: string, newPassword: string): Promise<void> => {
+        const passwordHash = await deps.hasher.hash(newPassword);
+        const userId = await deps.resets.redeem({ tokenHash: sha256(token), passwordHash });
+        if (userId === null) throw new AppError('RESET_TOKEN_INVALID');
+    };
+`;
+const RESET_STORE = `export function createPostgresPasswordResetStore(db: Database): PasswordResetStore {
+    return {
+        replace: async (reset): Promise<void> => {
+            await db.transaction().execute(async (trx) => {
+                await trx.deleteFrom('passwordResets').where('userId', '=', reset.userId).execute();
+                await trx.insertInto('passwordResets').values(reset).execute();
+            });
+        },
+        redeem: ({ tokenHash, passwordHash }): Promise<string | null> =>
+            db.transaction().execute(async (trx) => {
+                const reset = await trx.deleteFrom('passwordResets').where('tokenHash', '=', tokenHash).returning('userId').executeTakeFirst();
+                if (reset === undefined) return null;
+                await trx.updateTable('users').set({ passwordHash }).where('id', '=', reset.userId).execute();
+                await trx.deleteFrom('refreshTokens').where('userId', '=', reset.userId).execute();
+                return reset.userId;
+            }),
+    };
+}
+`;
+const PORT_FILES = {
+    'api/src/services/auth/auth-tokens.ts': PG_TOKENS.slice(
+        0,
+        PG_TOKENS.indexOf('export async function rotateRefreshToken'),
+    ),
+    'packages/core/src/auth/rotate-refresh-token.ts': PORT_ROTATE,
+    'packages/core/src/auth/request-password-reset.ts': PORT_REQUEST,
+    'packages/core/src/auth/reset-password.ts': PORT_REDEEM,
+    'packages/adapters/src/postgres/refresh-token-store.ts': TOKEN_STORE,
+    'packages/adapters/src/postgres/password-reset-store.ts': RESET_STORE,
+};
+const PORT_OPTIONS = {
+    auth: {
+        ...PG_OPTIONS.auth,
+        rotateFile: 'packages/core/src/auth/rotate-refresh-token.ts',
+        rotateFn: 'makeRotateRefreshToken',
+        tokenStore: 'packages/adapters/src/postgres/refresh-token-store.ts',
+        passwordReset: {
+            ...PG_OPTIONS.auth.passwordReset,
+            file: 'packages/core/src/auth/reset-password.ts',
+            resetFn: 'makeResetPassword',
+            requestFile: 'packages/core/src/auth/request-password-reset.ts',
+            requestFn: 'makeRequestPasswordReset',
+            store: 'packages/adapters/src/postgres/password-reset-store.ts',
+        },
+    },
+};
+const portProblems = (t, overrides = {}) =>
+    inspectSecurityDrift({
+        root: tree(t, pgFiles({ ...PORT_FILES, ...overrides })),
+        ...PG_OPTIONS,
+        ...PORT_OPTIONS,
+    }).problems.map((p) => [p.file, p.what]);
+const replacing = (rel, from, to) => {
+    const source = PORT_FILES[rel];
+    assert.ok(source.includes(from), `fixture ${rel} has ${from}`);
+    return { [rel]: source.replace(from, to) };
+};
+
+test('token writes behind store adapters are read through the use cases’ calls into them', (t) => {
+    assert.deepEqual(portProblems(t), []);
+});
+
+test('a store claim missing its used = false condition is reported against rotation', (t) => {
+    const loose = replacing(
+        'packages/adapters/src/postgres/refresh-token-store.ts',
+        "\n                .where('used', '=', false)",
+        '',
+    );
+    assert.deepEqual(portProblems(t, loose), [
+        ['packages/core/src/auth/rotate-refresh-token.ts', 'rotation does not claim the old token atomically'],
+    ]);
+});
+
+test('a rotation that stops calling the claiming method is reported, though the store still has it', (t) => {
+    const unclaimed = replacing(
+        'packages/core/src/auth/rotate-refresh-token.ts',
+        'deps.refreshTokens.claim(tokenHash)',
+        'deps.refreshTokens.familyOf(tokenHash)',
+    );
+    assert.deepEqual(portProblems(t, unclaimed), [
+        ['packages/core/src/auth/rotate-refresh-token.ts', 'rotation does not claim the old token atomically'],
+    ]);
+});
+
+test('a token store that inserts a raw token is reported', (t) => {
+    const raw = replacing(
+        'packages/adapters/src/postgres/refresh-token-store.ts',
+        '.values(record)',
+        '.values({ userId: record.userId, rawToken })',
+    );
+    assert.deepEqual(portProblems(t, raw), [
+        ['api/src/services/auth/auth-tokens.ts', 'refresh tokens are not stored hashed'],
+    ]);
+});
+
+test('a reset token handed to its store unhashed is reported', (t) => {
+    const raw = replacing(
+        'packages/core/src/auth/request-password-reset.ts',
+        'tokenHash: sha256(rawToken)',
+        'tokenHash: rawToken',
+    );
+    assert.deepEqual(portProblems(t, raw), [
+        ['packages/core/src/auth/request-password-reset.ts', 'reset tokens are not hashed at rest'],
+    ]);
+});
+
+test('a reset store that no longer deletes the user’s refresh tokens is reported against the reset', (t) => {
+    const kept = replacing(
+        'packages/adapters/src/postgres/password-reset-store.ts',
+        "\n                await trx.deleteFrom('refreshTokens').where('userId', '=', reset.userId).execute();",
+        '',
+    );
+    assert.deepEqual(portProblems(t, kept), [
+        [
+            'packages/core/src/auth/reset-password.ts',
+            'completing a reset is not single-use, or does not revoke the sessions',
+        ],
+    ]);
+});
+
+test('a token store that is missing stops the gate', (t) => {
+    const root = tree(t, pgFiles(PORT_FILES));
+    fs.rmSync(path.join(root, 'packages/adapters/src/postgres/refresh-token-store.ts'));
+    const { problems } = inspectSecurityDrift({ root, ...PG_OPTIONS, ...PORT_OPTIONS });
+    assert.deepEqual(
+        problems.map((p) => [p.file, p.what]),
+        [['packages/adapters/src/postgres/refresh-token-store.ts', 'not found (moved or renamed?)']],
+    );
+});
+
+test('a store whose revokeFamily deletes only the presented token is reported against rotation', (t) => {
+    const narrow = replacing(
+        'packages/adapters/src/postgres/refresh-token-store.ts',
+        ".where('familyId', '=', familyId)",
+        ".where('tokenHash', '=', familyId)",
+    );
+    assert.deepEqual(portProblems(t, narrow), [
+        ['packages/core/src/auth/rotate-refresh-token.ts', 'the reuse branch does not revoke the whole token family'],
+    ]);
+});
+
+test('a store call nested in another store call’s arguments is read too', (t) => {
+    const nested = {
+        ...replacing(
+            'packages/core/src/auth/rotate-refresh-token.ts',
+            'if (family !== null) await deps.refreshTokens.revokeFamily(family.familyId);',
+            'if (family !== null) await deps.refreshTokens.logReplay(await deps.refreshTokens.revokeFamily(family.familyId));',
+        ),
+        ...replacing(
+            'packages/adapters/src/postgres/refresh-token-store.ts',
+            '        revokeFamily:',
+            "        logReplay: async (familyId): Promise<void> => {\n            await db.insertInto('replays').values({ familyId }).execute();\n        },\n        revokeFamily:",
+        ),
+    };
+    assert.deepEqual(portProblems(t, nested), []);
+});
+
+const MONGO_TOKEN_STORE = `export function createMongoRefreshTokenStore(tokens: Collection<RefreshTokenDoc>): RefreshTokenStore {
+    return {
+        claim: (tokenHash) =>
+            tokens.findOneAndUpdate({ tokenHash, usedAt: { $exists: false } }, { $set: { usedAt: new Date() } }),
+        familyOf: (tokenHash) => tokens.findOne({ tokenHash }, { projection: { familyId: 1 } }),
+        revokeFamily: async (familyId) => {
+            await tokens.deleteMany({ familyId });
+        },
+    };
+}
+`;
+const MONGO_RESET_STORE = `export function createMongoPasswordResetStore(resets: Collection<ResetDoc>, tokens: Collection<RefreshTokenDoc>): PasswordResetStore {
+    return {
+        replace: async (reset) => {
+            await resets.deleteMany({ userId: reset.userId });
+            await resets.insertOne(reset);
+        },
+        redeem: async ({ tokenHash }) => {
+            const reset = await resets.findOne({ tokenHash });
+            if (reset === null) return null;
+            const { deletedCount } = await resets.deleteOne({ tokenHash });
+            if (deletedCount === 0) return null;
+            await tokens.deleteMany({ userId: reset.userId });
+            return reset.userId;
+        },
+    };
+}
+`;
+const MONGO_PORT_FILES = {
+    'packages/core/src/auth/rotate-refresh-token.ts': PORT_ROTATE,
+    'packages/core/src/auth/request-password-reset.ts': PORT_REQUEST,
+    'packages/core/src/auth/reset-password.ts': PORT_REDEEM,
+    'packages/adapters/src/mongo/refresh-token-store.ts': MONGO_TOKEN_STORE,
+    'packages/adapters/src/mongo/password-reset-store.ts': MONGO_RESET_STORE,
+};
+const MONGO_PORT_OPTIONS = {
+    auth: {
+        ...PORT_OPTIONS.auth,
+        tokenStore: 'packages/adapters/src/mongo/refresh-token-store.ts',
+        passwordReset: {
+            ...PORT_OPTIONS.auth.passwordReset,
+            store: 'packages/adapters/src/mongo/password-reset-store.ts',
+        },
+    },
+};
+const mongoPortProblems = (t, overrides = {}) =>
+    run(tree(t, good({ ...MONGO_PORT_FILES, ...overrides })), MONGO_PORT_OPTIONS).problems.map((p) => [p.file, p.what]);
+
+test('MongoDB store adapters are read through the use cases’ calls into them', (t) => {
+    assert.deepEqual(mongoPortProblems(t), []);
+});
+
+test('a MongoDB reset store that inserts nothing, or keeps the user’s sessions, is reported', (t) => {
+    const store = 'packages/adapters/src/mongo/password-reset-store.ts';
+    assert.deepEqual(
+        mongoPortProblems(t, { [store]: MONGO_RESET_STORE.replace('await resets.insertOne(reset);', '') }),
+        [['packages/core/src/auth/request-password-reset.ts', 'reset tokens are not hashed at rest']],
+    );
+    assert.deepEqual(
+        mongoPortProblems(t, {
+            [store]: MONGO_RESET_STORE.replace('await tokens.deleteMany({ userId: reset.userId });', ''),
+        }),
+        [
+            [
+                'packages/core/src/auth/reset-password.ts',
+                'completing a reset is not single-use, or does not revoke the sessions',
+            ],
+        ],
+    );
+});
+
+// ─── A reset lifetime kept as a domain constant ──────────────────────────────
+
+const SESSION_POLICY = `export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
+
+export function resetExpiry(now: Date): Date {
+    return new Date(now.getTime() + RESET_TOKEN_TTL_MS);
+}
+`;
+const POLICY_FILE = 'packages/core/src/domain/auth/session.ts';
+const POLICY_OPTIONS = {
+    auth: {
+        ...FACTORY_OPTIONS.auth,
+        passwordReset: { ...FACTORY_OPTIONS.auth.passwordReset, ttlKey: 'RESET_TOKEN_TTL_MS', ttlFile: POLICY_FILE },
+    },
+};
+const policyProblems = (t, policy) =>
+    run(tree(t, good({ ...FACTORY_FILES, [POLICY_FILE]: policy })), POLICY_OPTIONS).problems.map((p) => [
+        p.file,
+        p.what,
+    ]);
+
+test('a reset lifetime kept as a domain constant is read from its own file', (t) => {
+    assert.deepEqual(policyProblems(t, SESSION_POLICY), []);
+});
+
+test('a domain constant longer than an hour is reported against its file', (t) => {
+    assert.deepEqual(policyProblems(t, SESSION_POLICY.replace('= 60 * 60 * 1000;', '= 24 * 60 * 60 * 1000;')), [
+        [POLICY_FILE, 'reset tokens live for 86400000 ms'],
+    ]);
+});
+
+test('a constant whose name only ends in the key is not the lifetime', (t) => {
+    const renamed = SESSION_POLICY.replaceAll('RESET_TOKEN_TTL_MS', 'MAX_RESET_TOKEN_TTL_MS');
+    assert.deepEqual(policyProblems(t, renamed), [[POLICY_FILE, 'RESET_TOKEN_TTL_MS is not set']]);
+});
+
+test('a lifetime file that is missing stops the gate', (t) => {
+    const { problems } = run(tree(t, good(FACTORY_FILES)), POLICY_OPTIONS);
+    assert.deepEqual(
+        problems.map((p) => [p.file, p.what]),
+        [[POLICY_FILE, 'not found (moved or renamed?)']],
+    );
 });

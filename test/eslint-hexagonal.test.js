@@ -170,6 +170,15 @@ test("the database's driver loads in its adapter's folder, and nowhere else", as
     assert.deepEqual(await lint(config, root, 'api/src/index.ts', opens), [`1 ${ruleOf}`]);
 });
 
+test("kysely-codegen's types sit beside the database adapter, which ESLint skips there and not at the root", async () => {
+    const root = rootWith({
+        'larry.config.ts': "export default { family: 'fullstack', architecture: 'hexagonal', database: 'postgres' };\n",
+    });
+    const eslint = new ESLint({ overrideConfigFile: true, baseConfig: fullstack(root), cwd: root });
+    assert.equal(await eslint.isPathIgnored(`${root}/packages/adapters/src/postgres/types.generated.ts`), true);
+    assert.equal(await eslint.isPathIgnored(`${root}/db/types.generated.ts`), false);
+});
+
 const IMPORTS = '@typescript-eslint/no-restricted-imports';
 
 test('the core names nothing outside itself, its types included', async () => {

@@ -82,7 +82,7 @@ export const realFile = (fileName: string): string =>
     fileName.endsWith(VUE_SUFFIX) ? fileName.slice(0, -3) : fileName;
 
 /** An SFC's script blocks in place, everything else blanked so offsets and lines survive. */
-function vueScript(vuePath: string): string {
+export function vueScript(vuePath: string): string {
     const source = fs.readFileSync(vuePath, 'utf8');
     const { descriptor } = parseSfc(source, { filename: vuePath });
     const blocks = [descriptor.script, descriptor.scriptSetup].filter((b) => b !== null);

@@ -712,6 +712,22 @@ test('a shutdown that never closes the client is reported, even where its drain 
     assert.deepEqual(whats(result), ['does not call closeDb() on shutdown']);
 });
 
+test('a client handed in is closed with it, and a closeDb() left in a comment closes nothing', async (t) => {
+    const services = [{ name: 'api', entry: 'api/src/index.ts', drain: [API_DRAIN[0]] }];
+    const injected = await run(
+        t,
+        good({ 'api/src/index.ts': API_ENTRY.replace('    await closeDb();\n', '    await closeDb(client);\n') }),
+        { services },
+    );
+    assert.deepEqual(whats(injected), []);
+    const commented = await run(
+        t,
+        good({ 'api/src/index.ts': API_ENTRY.replace('    await closeDb();\n', '    // await closeDb();\n') }),
+        { services },
+    );
+    assert.deepEqual(whats(commented), ['does not call closeDb() on shutdown']);
+});
+
 test('a service that closes its client another way can opt out', async (t) => {
     const result = await run(
         t,

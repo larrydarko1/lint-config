@@ -4,10 +4,18 @@
  * whose options name the project's own files skipped with what it needs.
  */
 import { databaseRules } from '../eslint/api/database-rules.ts';
+import type { Architecture } from '../eslint/architecture.ts';
 import { databaseTools, defaultDatabase, type Database } from '../eslint/database.ts';
 import { standardsName } from '../eslint/family.ts';
 import { isAppFamily, type Frontend, type Styling } from '../eslint/frontend.ts';
-import { FULLSTACK_WORKSPACES, resolveLayout, type BasePaths, type PresetName } from '../eslint/presets.ts';
+import { databaseAdapterDir } from '../eslint/fullstack/hexagonal.ts';
+import {
+    FULLSTACK_WORKSPACES,
+    fullstackLayout,
+    resolveLayout,
+    type BasePaths,
+    type PresetName,
+} from '../eslint/presets.ts';
 import { SCHEMES, type Versioning } from '../gates/lib/versioning.ts';
 import { gatesFor } from '../gates/registry.ts';
 import { SELF_NAME } from '../toolchain.ts';
@@ -16,6 +24,9 @@ export type Distribution = 'open' | 'closed';
 
 /** Where a base project's source runs: the one thing about it no file says. */
 export type Runtime = 'node' | 'browser' | 'both';
+
+/** A full-stack repository's services and shared packages, as found on disk. */
+export type FoundRoles = { services: string[]; shared: string[] };
 
 type Scaffold = {
     family: PresetName;
@@ -36,6 +47,10 @@ type Scaffold = {
     styling: Styling | null;
     /** What the backend stores its data in, or null for a family with no backend. */
     database: Database | null;
+    /** How the backend is built, when init found it is not the family's default; null otherwise. */
+    architecture: Architecture | null;
+    /** The full-stack family only: the services and shared packages there. */
+    roles?: FoundRoles;
     /** The base family only: the paths its eslint.config.js names, since it assumes none. */
     basePaths?: BasePaths;
 };
@@ -91,8 +106,11 @@ export function scaffoldFiles(scaffold: Scaffold): Record<string, string> {
     const build = extension ? 'out' : 'dist';
     // A tool writes these as it likes, or formats them itself (Deno), so Prettier leaves them alone.
     const { written, ownToolchain } = databaseTools(scaffold.database);
+    const generatedDir =
+        databaseAdapterDir(fullstackLayout({}, scaffold.architecture), scaffold.database) ??
+        resolveLayout('api').database;
     const generated = [
-        ...databaseRules(scaffold.database).generated.map((file) => `${resolveLayout('api').database}/${file}`),
+        ...databaseRules(scaffold.database).generated.map((file) => `${generatedDir}/${file}`),
         ...written,
         ...ownToolchain,
     ];
@@ -105,9 +123,7 @@ export function scaffoldFiles(scaffold: Scaffold): Record<string, string> {
             'export default larry({',
             `    preset: '${family}',`,
             '    rootDir: import.meta.dirname,',
-            ...(family === 'fullstack'
-                ? ['    // Workspaces other than frontend, api, worker and packages/shared are named in `workspaces`.']
-                : []),
+            ...(family === 'fullstack' ? workspacesOption(scaffold.roles) : []),
             ...(scaffold.basePaths === undefined ? [] : pathsOption(scaffold.basePaths)),
             `    standards: ${standardsName(family)}(),`,
             '});',
@@ -229,6 +245,7 @@ function larryConfig(scaffold: Scaffold): string {
         ...(frontend !== null && frontend !== 'vue' ? [`    frontend: '${frontend}',`] : []),
         ...(styling === 'tailwind' ? ["    styling: 'tailwind',"] : []),
         ...(database !== null && database !== defaultDatabase(family) ? [`    database: '${database}',`] : []),
+        ...(scaffold.architecture === null ? [] : [`    architecture: '${scaffold.architecture}',`]),
         '    gates: {',
         ...configured.map(([name, options]) => `        '${name}': ${options},`),
         ...(skipped.length > 0
@@ -265,6 +282,23 @@ function knipConfig(family: PresetName): string {
         "// knip's plugins find the entry points its tools declare. Name any others in `entry`.",
         'export default knip({});',
     );
+}
+
+/** The roles whose folders differ from the family's, which ESLint would refuse; a comment when none does. */
+function workspacesOption(roles: FoundRoles | undefined): string[] {
+    const { services, shared } = FULLSTACK_WORKSPACES;
+    const found = roles ?? { services, shared };
+    const moved = [
+        ...(found.services.length === services.length ? [] : [`services: ${list(found.services)}`]),
+        ...(found.shared.length === shared.length ? [] : [`shared: ${list(found.shared)}`]),
+    ];
+    if (moved.length === 0) {
+        return ['    // Workspaces other than frontend, api, worker and packages/shared are named in `workspaces`.'];
+    }
+    return [
+        '    // The roles init found. A workspace added later is named here too.',
+        `    workspaces: { ${moved.join(', ')} },`,
+    ];
 }
 
 function pathsOption(paths: BasePaths): string[] {

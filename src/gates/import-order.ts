@@ -8,7 +8,7 @@
  * - One blank line between groups, none inside one, alphabetical by specifier
  * (case-insensitive) within a group. Groups are by source, not kind: inline type
  * imports share a statement with values.
- * - Side-effect imports (`import 'dotenv/config'`) never move; they split the run into
+ * - Side-effect imports (`import './styles.css'`) never move; they split the run into
  * segments sorted independently. Only the leading run of imports is checked.
  */
 import fs from 'node:fs';

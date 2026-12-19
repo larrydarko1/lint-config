@@ -16,6 +16,7 @@ const tree = (t, files, { git = true } = {}) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'env-gate-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     for (const [rel, body] of Object.entries(files)) {
+        if (body === null) continue;
         fs.mkdirSync(path.join(root, path.dirname(rel)), { recursive: true });
         fs.writeFileSync(path.join(root, rel), body);
     }
@@ -68,13 +69,16 @@ PORT=3001
 JWT_SECRET=replace-with-32-plus-char-random-string
 `;
 
-const ENTRY = `import 'dotenv/config';
-import { config } from './lib/config.ts';
+const ENTRY = `import { config } from './lib/config.ts';
 
 console.log(config.port);
 `;
 
 const GITIGNORE = 'node_modules\n*.env\n!*.env.example\n';
+
+/** A service's package.json: Node loads the env file in development, and production gets its env where it runs. */
+const manifest = (scripts) => JSON.stringify({ name: 'api', scripts });
+const SCRIPTS = { dev: 'node --env-file=.env --watch src/index.ts', start: 'node dist/index.js' };
 
 /** A repo that passes every rule, with named files replaced or removed. */
 const good = (overrides = {}) => {
@@ -84,6 +88,7 @@ const good = (overrides = {}) => {
         'api/src/lib/config.ts': CONFIG,
         'api/src/index.ts': ENTRY,
         'api/.env.example': EXAMPLE,
+        'api/package.json': manifest(SCRIPTS),
         ...overrides,
     };
     for (const [key, value] of Object.entries(files)) {
@@ -196,17 +201,69 @@ test('no local .env at all is silent', (t) => {
     assert.deepEqual(result.warnings, []);
 });
 
-// ── 3. dotenv first ──────────────────────────────────────────────────────────
+// ── 3. Node loads the env file ───────────────────────────────────────────────
 
-test('an import above dotenv/config is reported', (t) => {
-    const entry = `import { config } from './lib/config.ts';\nimport 'dotenv/config';\n`;
-    const result = run(t, good({ 'api/src/index.ts': entry }));
-    assert.deepEqual(whats(result), [`imports './lib/config.ts' before 'dotenv/config'`]);
+test('an entry or config module that loads its env file itself is reported, however it does', (t) => {
+    for (const [file, code] of [
+        ['api/src/index.ts', `import 'dotenv/config';\n${ENTRY}`],
+        ['api/src/index.ts', `import dotenv from 'dotenv';\ndotenv.config();\n${ENTRY}`],
+        ['api/src/index.ts', `const dotenv = require('dotenv');\n${ENTRY}`],
+        ['api/src/index.ts', `process.loadEnvFile();\n${ENTRY}`],
+        ['api/src/lib/config.ts', `process.loadEnvFile('.env');\n${CONFIG}`],
+    ]) {
+        assert.deepEqual(whats(run(t, good({ [file]: code }))), ['loads its env file itself'], code);
+    }
+    const mentioned = `// Node loads .env (--env-file), so no import 'dotenv/config' here.\n${ENTRY}`;
+    assert.deepEqual(whats(run(t, good({ 'api/src/index.ts': mentioned }))), []);
 });
 
-test('an entry with no imports fails rather than passing vacuously', (t) => {
-    const result = run(t, good({ 'api/src/index.ts': 'console.log(1);\n' }));
-    assert.deepEqual(whats(result), ['has no import statements, so this check proves nothing']);
+test('the entry must be run by a script that passes --env-file, which tsx and the -if-exists form count as', (t) => {
+    const without = run(t, good({ 'api/package.json': manifest({ ...SCRIPTS, dev: 'tsx watch src/index.ts' }) }));
+    assert.deepEqual(whats(without), ['has no script that runs src/index.ts with --env-file']);
+    const none = run(t, good({ 'api/package.json': manifest({ build: 'tsc' }) }));
+    assert.deepEqual(whats(none), ['has no script that runs src/index.ts with --env-file']);
+    for (const dev of [
+        'tsx watch --env-file-if-exists=../.env src/index.ts',
+        'npx tsx --env-file=.env src/index.ts',
+        'node --watch --env-file ../.env src/index.ts',
+        'tsc --noEmit && node --env-file=.env src/index.ts',
+    ]) {
+        assert.deepEqual(whats(run(t, good({ 'api/package.json': manifest({ ...SCRIPTS, dev }) }))), [], dev);
+    }
+});
+
+test('a flag where Node never reads it is reported: after the entry, with no file named, before tsx watch, or with no Node launcher', (t) => {
+    for (const dev of [
+        'node src/index.ts --env-file=.env',
+        'node --env-file src/index.ts',
+        'tsx --env-file=.env watch src/index.ts',
+        'ts-node --env-file=.env src/index.ts',
+    ]) {
+        const result = run(t, good({ 'api/package.json': manifest({ ...SCRIPTS, dev }) }));
+        assert.deepEqual(whats(result), ['runs src/index.ts with --env-file where Node never reads it'], dev);
+    }
+});
+
+test('the flag counts only in the command that runs the entry', (t) => {
+    const dev = 'node --env-file=.env scripts/seed.ts && node src/index.ts';
+    const result = run(t, good({ 'api/package.json': manifest({ ...SCRIPTS, dev }) }));
+    assert.deepEqual(whats(result), ['has no script that runs src/index.ts with --env-file']);
+});
+
+test('a start script that loads an env file is reported: production gets its env where it runs', (t) => {
+    const start = 'node --env-file=.env dist/index.js';
+    const result = run(t, good({ 'api/package.json': manifest({ ...SCRIPTS, start }) }));
+    assert.deepEqual(whats(result), ['loads an env file in `start`']);
+});
+
+test("the scripts are the nearest package.json's above the entry", (t) => {
+    const atRoot = good({
+        'api/package.json': null,
+        'package.json': manifest({ 'dev:api': 'node --env-file=.env ./api/src/index.ts' }),
+    });
+    assert.deepEqual(whats(run(t, atRoot)), []);
+    const nowhere = run(t, good({ 'api/package.json': null }));
+    assert.deepEqual(whats(nowhere), ['has no package.json above it, so nothing shows how it gets its env']);
 });
 
 // ── 4. Secrets and .default() ────────────────────────────────────────────────
@@ -467,6 +524,7 @@ test('each service is checked separately', (t) => {
     const files = good({
         'worker/src/lib/config.ts': CONFIG,
         'worker/src/index.ts': ENTRY,
+        'worker/package.json': manifest(SCRIPTS),
         'worker/.env.example': EXAMPLE.replace(/^PORT=3001\n/m, ''),
     });
     const result = inspectEnvDrift({
@@ -493,6 +551,7 @@ test('a service with no local .env produces no advisory for it', (t) => {
     const files = good({
         'worker/src/lib/config.ts': CONFIG,
         'worker/src/index.ts': ENTRY,
+        'worker/package.json': manifest(SCRIPTS),
         'worker/.env.example': EXAMPLE,
     });
     const result = inspectEnvDrift({

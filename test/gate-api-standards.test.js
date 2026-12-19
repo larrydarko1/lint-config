@@ -285,6 +285,12 @@ test('a route declared with the path on the next line is still found', (t) => {
     assert.deepEqual(whats(root), ["1 route not in the file's JSDoc header: PATCH /:id"]);
 });
 
+test('a router built by a factory, its routes indented, is held to its header too', (t) => {
+    const factory = `${VIDEOS.replace('export const router = Router();\n', 'export function createVideosRouter() {\n    const router = Router();\n').replace(/^(router\.|\}\);| {4}res)/gm, '    $1')}    router.patch('/:id', handler);\n    return router;\n}\n`;
+    const root = tree(t, good({ 'api/src/routes/videos.ts': factory }));
+    assert.deepEqual(whats(root), ["1 route not in the file's JSDoc header: PATCH /:id"]);
+});
+
 test('the parity finding says why a stale map is worse than none', (t) => {
     const root = tree(t, good({ 'api/src/routes/videos.ts': `${VIDEOS}router.patch('/:id', handler);\n` }));
     assert.match(whys(root)[0], /invisible to anyone reading the file top-down/);
@@ -419,7 +425,6 @@ for (const [what, removal] of [
                 .replace("const parseJson = express.json({ limit: '1mb' });\n", '')
                 .replace('app.use((req, res, next) => {\n    parseJson(req, res, next);\n});\n', ''),
     ],
-    ['errorHandler', (src) => src.replace('app.use(errorHandler);\n', '')],
 ]) {
     test(`removing ${what} from the stack is reported`, (t) => {
         const root = tree(t, good({ 'api/src/index.ts': removal(INDEX) }));
@@ -449,24 +454,6 @@ test('cors registered after express.json() is reported', (t) => {
     );
     const root = tree(t, good({ 'api/src/index.ts': moved }));
     assert.ok(whats(root).some((what) => what === 'registers cors() after express.json()'));
-});
-
-test('the error handler registered before the last mount is reported', (t) => {
-    const moved = INDEX.replace('app.use(errorHandler);\n', '').replace(
-        "app.use('/api/channels', strictLimiter, channelsRouter);",
-        "app.use(errorHandler);\napp.use('/api/channels', strictLimiter, channelsRouter);",
-    );
-    const root = tree(t, good({ 'api/src/index.ts': moved }));
-    assert.ok(whats(root).some((what) => what === 'registers errorHandler before the last route'));
-});
-
-test('the error-handler finding names the four-argument signature', (t) => {
-    const moved = INDEX.replace('app.use(errorHandler);\n', '').replace(
-        "app.use('/api/channels', strictLimiter, channelsRouter);",
-        "app.use(errorHandler);\napp.use('/api/channels', strictLimiter, channelsRouter);",
-    );
-    const root = tree(t, good({ 'api/src/index.ts': moved }));
-    assert.ok(whys(root).some((why) => why.includes('4-argument signature')));
 });
 
 test('the express.json() alias is resolved to the app.use() that installs it, not the factory call', (t) => {
@@ -714,6 +701,31 @@ test('a missing makePaginationQuery factory is reported', (t) => {
     assert.ok(whats(root).some((what) => what === 'no `makePaginationQuery` factory'));
 });
 
+test('an API with no paginated route needs no makePaginationQuery factory', (t) => {
+    const root = tree(
+        t,
+        good({
+            'api/src/lib/schemas.ts': 'export const mongoId = z.string();\n',
+            'api/src/routes/videos.ts': VIDEOS.replace('validate({ query: makePaginationQuery() }), ', ''),
+        }),
+    );
+    assert.deepEqual(whats(root), []);
+});
+
+test('a hand-rolled limit or page with no factory is reported', (t) => {
+    for (const field of ['limit', 'page']) {
+        const query = `z.object({ ${field}: z.coerce.number() })`;
+        const root = tree(
+            t,
+            good({
+                'api/src/lib/schemas.ts': 'export const mongoId = z.string();\n',
+                'api/src/routes/videos.ts': VIDEOS.replace('makePaginationQuery()', query),
+            }),
+        );
+        assert.deepEqual(whats(root), ['no `makePaginationQuery` factory'], field);
+    }
+});
+
 test('an uncapped limit is reported', (t) => {
     const root = tree(t, good({ 'api/src/lib/schemas.ts': SCHEMAS.replace('.max(maxLimit)', '') }));
     assert.ok(whats(root).some((what) => what.includes('not capped by `maxLimit`')));
@@ -748,6 +760,30 @@ test('a literal CORS origin is reported', (t) => {
         good({ 'api/src/index.ts': INDEX.replace('origin: config.corsOrigin', "origin: 'https://example.com'") }),
     );
     assert.ok(whats(root).some((what) => what.includes('cors() origin is not `config.corsOrigin`')));
+});
+
+test('a hexagonal HTTP adapter reads the origin it is handed, which the composition root fills from config', (t) => {
+    const hexagonal = { architecture: 'hexagonal', indexFile: 'api/src/adapters/http/app.ts' };
+    const files = (rootPasses) =>
+        good({
+            'api/src/index.ts': `const app = createApp({ corsOrigin: ${rootPasses}, logger });\n`,
+            'api/src/adapters/http/app.ts': INDEX.replace('origin: config.corsOrigin', 'origin: deps.corsOrigin'),
+        });
+    assert.deepEqual(whats(tree(t, files('config.corsOrigin')), hexagonal), []);
+    assert.deepEqual(whats(tree(t, files("'https://example.com'")), hexagonal), [
+        'does not hand the adapters `corsOrigin: config.corsOrigin`',
+    ]);
+    const rootless = files('config.corsOrigin');
+    delete rootless['api/src/index.ts'];
+    assert.deepEqual(whats(tree(t, rootless), hexagonal), [
+        'does not exist, so nothing shows where the adapters get their config',
+    ]);
+    // A layered app has no composition root to fill it: only config counts.
+    const layered = tree(
+        t,
+        good({ 'api/src/index.ts': INDEX.replace('origin: config.corsOrigin', 'origin: deps.corsOrigin') }),
+    );
+    assert.deepEqual(whats(layered), ['cors() origin is not `config.corsOrigin`']);
 });
 
 test('a missing credentials: true is reported', (t) => {

@@ -6,10 +6,12 @@
  *   3. Routes stay thin: no direct database access.
  *   4. No `/api/v<n>` prefix until a real v2 exists.
  *   5. Middleware order (positions via `callSites`, never indentation; an
- *      `express.json()` alias is resolved to where it is registered).
+ *      `express.json()` alias is resolved to where it is registered). The error
+ *      handler's mount is error-handling/fullstack's rule 3, not checked twice.
  *   6. Every mount carries a rate-limit tier.
  *   7. The token-bucket contract, and no fixed-window limiter library beside it.
- *   8. Pagination is capped through the shared schema, never raw `parseInt` on `req.query`.
+ *   8. Pagination, where a request takes `limit` or `page`, is capped through the shared
+ *      schema's factory, never raw `parseInt` on `req.query`.
  *   9. CORS credentials on both the server and the shared client instance.
  *  10. Responses leave through one helper that parses the data with a Zod schema,
  *      and no response schema lets unknown fields through (opt-in: `responses`);
@@ -40,6 +42,8 @@
  */
 import path from 'node:path';
 
+import type { Architecture } from '../eslint/architecture.ts';
+import { corsFailures } from './lib/cors-credentials.ts';
 import { gitIgnores, repoReader, walkFiles } from './lib/files.ts';
 import { dependencyNames } from './lib/json.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
@@ -54,6 +58,10 @@ export type ApiStandardsOptions = {
     routesDir: string;
     /** The server entry point, where the middleware stack and the mounts live. */
     indexFile: string;
+    /** How the backend is built, from larry.config.ts: a hexagonal HTTP adapter is handed its config. */
+    architecture: Architecture | null;
+    /** A hexagonal backend's composition root, which hands the adapters their config. Defaults to `api/src/index.ts`. */
+    compositionRoot?: string;
     /** The module exporting one Express middleware per tier. */
     rateLimiters: string;
     /** The module holding the atomic Redis Lua bucket. */
@@ -228,8 +236,11 @@ const VERB_SEGMENTS = new Set(['create', 'update', 'delete', 'remove', 'get', 'l
 /** Fixed-window counters wearing a token bucket's job. */
 const FIXED_WINDOW_LIBRARIES = ['express-rate-limit', 'rate-limiter-flexible'];
 
-/** Every `router.<verb>('<path>'` declaration, tolerant of the argument list wrapping. */
-const ROUTE_DECLARATION = /^router\.(get|post|put|patch|delete)\(\s*\n?\s*'([^']*)'/gm;
+/** Every `router.<verb>('<path>'` declaration, at any indentation (a factory builds the router) and tolerant of the argument list wrapping. */
+const ROUTE_DECLARATION = /^[ \t]*router\.(get|post|put|patch|delete)\(\s*\n?\s*'([^']*)'/gm;
+
+/** A route or schema that paginates: it calls the factory, or declares a `limit` or `page` field of its own. */
+const PAGINATION_USE = /\bmakePaginationQuery\b|\b(?:limit|page)\s*:\s*z\./;
 
 /** Route lines in a JSDoc header: ` * GET /videos/:id — one clause`. */
 const ROUTE_DOCUMENTATION = /^\s*\*\s+(GET|POST|PUT|PATCH|DELETE)\s+(\/\S*)/gm;
@@ -278,6 +289,8 @@ export function inspectApiStandards(input: ApiStandardsOptions): ApiStandardsIns
         root = REPO_ROOT,
         routesDir,
         indexFile,
+        architecture,
+        compositionRoot,
         rateLimiters,
         tokenBucket,
         schemas,
@@ -297,6 +310,7 @@ export function inspectApiStandards(input: ApiStandardsOptions): ApiStandardsIns
     const { read, exists } = repoReader(root);
     /** Comments blanked: a commented-out route must not answer for a live one. */
     const code = (rel: string): string => stripComments(read(rel));
+    const codeOf = (rel: string): string | null => (exists(rel) ? code(rel) : null);
 
     const routeFiles = walkFiles(root, routesDir, {
         match: /\.ts$/,
@@ -419,20 +433,18 @@ export function inspectApiStandards(input: ApiStandardsOptions): ApiStandardsIns
     const jsonAlias = /const\s+([A-Za-z_$][\w$]*)\s*=\s*express\.json\(/.exec(index)?.[1];
     const jsonUseAt = jsonAlias === undefined ? -1 : installedAt(`${jsonAlias}(req`);
     const jsonAt = jsonUseAt !== -1 ? jsonUseAt : installedAt('express.json(');
-    const errorHandlerAt = index.indexOf('app.use(errorHandler)');
     const firstRouteAt = index.search(/app\.(use|get)\(\s*['"]\//);
 
     for (const [what, at] of [
         ['helmet()', helmetAt],
         ['cors()', corsAt],
         ['express.json()', jsonAt],
-        ['errorHandler', errorHandlerAt],
     ] as [string, number][]) {
         if (at === -1) {
             fail(
                 indexFile,
                 `no longer registers ${what}`,
-                'The middleware stack is load-bearing: helmet sets every security header, cors gates the origin, json parses bodies, errorHandler is the single response boundary.',
+                'The middleware stack is load-bearing: helmet sets every security header, cors gates the origin, json parses bodies.',
             );
         }
     }
@@ -470,15 +482,6 @@ export function inspectApiStandards(input: ApiStandardsOptions): ApiStandardsIns
 
     const prefixed = new RegExp(`^\\s*['"]${RegExp.escape(mountPrefix)}`);
     const mounts = callSites(index, 'app.use(').filter((site) => prefixed.test(site.args));
-    const lastMountAt = mounts.length === 0 ? -1 : (mounts.at(-1)?.index ?? -1);
-
-    if (errorHandlerAt !== -1 && lastMountAt !== -1 && errorHandlerAt < lastMountAt) {
-        fail(
-            indexFile,
-            'registers errorHandler before the last route',
-            'Express identifies the error handler by its 4-argument signature and only reaches it through routes registered BEFORE it. Registered early it never fires — and nothing fails loudly; every AppError degrades to an unhandled 500.',
-        );
-    }
 
     if (optionalAuth !== undefined) {
         const optionalAuthAt = index.indexOf(`app.use(${optionalAuth})`);
@@ -576,12 +579,16 @@ export function inspectApiStandards(input: ApiStandardsOptions): ApiStandardsIns
 
     // ── 8. The pagination cap ───────────────────────────────────────────────
     const schemaSource = code(schemas);
+    // An API with no list route owes no factory, which dead-code would then report as unused.
+    const paginates = [schemaSource, ...routeFiles.map(code)].some((source) => PAGINATION_USE.test(source));
     if (!schemaSource.includes('makePaginationQuery')) {
-        fail(
-            schemas,
-            'no `makePaginationQuery` factory',
-            'It is the single definition of the pagination contract — page ≥ 1, limit capped. Per-route hand-rolled schemas drift apart.',
-        );
+        if (paginates) {
+            fail(
+                schemas,
+                'no `makePaginationQuery` factory',
+                'A request schema takes `limit` or `page`, and the factory is the single definition of the pagination contract: page ≥ 1, limit capped. Per-route hand-rolled schemas drift apart.',
+            );
+        }
     } else {
         if (!/\.max\(\s*maxLimit/.test(schemaSource)) {
             fail(
@@ -600,46 +607,17 @@ export function inspectApiStandards(input: ApiStandardsOptions): ApiStandardsIns
     }
 
     // ── 9. CORS and credentials, both halves ────────────────────────────────
-    if (!/origin:\s*config\.corsOrigin/.test(index)) {
-        fail(
+    problems.push(
+        ...corsFailures({
+            architecture,
             indexFile,
-            'cors() origin is not `config.corsOrigin`',
-            'The single allowed origin comes from the Zod-validated env schema. A literal or a wildcard here bypasses that validation and, with credentials:true, is a cross-origin credential leak.',
-        );
-    }
-    if (!/credentials:\s*true/.test(index)) {
-        fail(
-            indexFile,
-            'cors() is missing `credentials: true`',
-            'Without it the browser drops the httpOnly refresh cookie and every session silently ends at access-token expiry.',
-        );
-    }
-    if (apiClient !== undefined) {
-        if (!exists(apiClient)) {
-            fail(
-                apiClient,
-                'missing',
-                'One HTTP client module for the whole frontend — it is where the credential setting lives.',
-            );
-        } else {
-            // From the shared instance, not the file: a per-call `withCredentials` elsewhere must not satisfy it.
-            const clientSource = code(apiClient);
-            const [construction] = callArgs(clientSource, clientFactory);
-            if (construction === undefined) {
-                fail(
-                    apiClient,
-                    `does not construct the shared client with \`${clientFactory})\``,
-                    'The credential setting is checked on the shared instance, not anywhere in the file — a per-call option cannot answer for it. Point `clientFactory` at whatever builds the singleton.',
-                );
-            } else if (!/withCredentials:\s*true/.test(construction)) {
-                fail(
-                    apiClient,
-                    'the shared HTTP client is missing `withCredentials: true`',
-                    'The client half of the same setting. `credentials: true` on the server alone does nothing — the browser still withholds the cookie unless the request asks for it, so every request but the ones that opt in individually loses the session.',
-                );
-            }
-        }
-    }
+            index,
+            compositionRoot,
+            apiClient,
+            clientFactory,
+            codeOf,
+        }),
+    );
 
     // ── 10. Responses go through a schema ───────────────────────────────────
     if (responses !== undefined) {

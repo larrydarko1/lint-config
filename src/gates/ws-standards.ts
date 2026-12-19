@@ -7,11 +7,13 @@
  *   4. Handshake auth inside io.use(), checked in `authModule` when the verify is not inline.
  *   5. The connection rate limit is the first io.use(), recognised by its bucket key
  *      in the middleware or in a same-file function it calls.
- *   6. The client IP mirrors the Express hop count.
- *   7. Rooms, and emits confined to the gateway. A service pushes through
- *      `pushToUser(userId, 'event', payload)` from lib/push.ts, never awaited.
+ *   6. The client IP mirrors the Express hop count. A hexagonal gateway is handed the origin
+ *      and the hop count (`deps.corsOrigin`), and the composition root hands over `config`'s.
+ *   7. Rooms, and emits confined to the gateway. A service pushes through `pushFn`,
+ *      never awaited: `pushToUser(userId, 'event', payload)` from lib/push.ts, or a
+ *      hexagonal core's port, `notifier.push(…)`.
  *   8. The gateway header lists the events, both directions: those the gateway
- *      emits itself and those pushed through `pushToUser`.
+ *      emits itself and those pushed through `pushFn`.
  *   9. Inbound events are validated (a parse in the listener, or a schema named
  *      after the event) and rate limited.
  *  10. The frontend: one client, listeners torn down (`onScopeDispose` or
@@ -23,13 +25,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import type { Architecture } from '../eslint/architecture.ts';
 import type { Frontend } from '../eslint/frontend.ts';
+import { hexagonalRoot } from './lib/config-value.ts';
 import { walkFiles } from './lib/files.ts';
+import { handshakeAuthFailures, type AuthModule } from './lib/handshake-auth.ts';
+import { handshakeConfigFailures } from './lib/handshake-config.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, plural, type GateFailure } from './lib/report.ts';
 import { listenerTeardownProblems } from './lib/socket-listeners.ts';
-import { PUSH_FN, pushCalls } from './lib/socket-pushes.ts';
-import { braceBlock, callSites, declaredBody, propertyValue, tryCatchPairs } from './lib/source.ts';
+import { PUSH_FN, pushCalls, pushFailures } from './lib/socket-pushes.ts';
+import { braceBlock, callSites, declaredBody, tryCatchPairs } from './lib/source.ts';
 import { stripComments } from './lib/strip-comments.ts';
 
 export type WsStandardsOptions = WsServerOptions & WsClientOptions;
@@ -52,12 +58,16 @@ type WsServerOptions = {
     root?: string;
     /** The gateway module that constructs the Socket.IO server. */
     gateway: string;
+    /** How the backend is built, from larry.config.ts: a hexagonal gateway is handed its config. */
+    architecture: Architecture | null;
+    /** A hexagonal backend's composition root, which hands the gateway its config. Defaults to `api/src/index.ts`. */
+    compositionRoot?: string;
     /** The directory that owns the socket. Nothing outside it may import socket.io. */
     gatewayDir: string;
     /** Server directories swept for stray imports and stray emits. */
     serverDirs: string | string[];
     /** Where the handshake verify really happens, when it is not inline. */
-    authModule?: { file: string; fn: string };
+    authModule?: AuthModule;
     /** Required here, forbidden there. Defaults to required. */
     redisAdapter?: RedisAdapterRule;
     /** How rooms are addressed. */
@@ -68,6 +78,8 @@ type WsServerOptions = {
     messageKeyPrefix?: string;
     /** The function the client reads the access token through. Defaults to `findAccessToken`. */
     tokenAccessor?: string;
+    /** The call a service pushes through. Defaults to lib/push.ts's `pushToUser`; a hexagonal core pushes through its port, `notifier.push`. */
+    pushFn?: string;
     /** The client's teardown function. Defaults to `disconnectSocket`. */
     teardownFn?: string;
     /** The session hook the teardown registers with. Absent means "called from the sign-out path". */
@@ -119,8 +131,11 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
         messageKeyPrefix = 'rl:ws:',
         tokenAccessor = 'findAccessToken',
         teardownFn = 'disconnectSocket',
+        pushFn = PUSH_FN,
         sessionTeardown,
         events,
+        architecture,
+        compositionRoot,
     } = input;
     const { frontend } = input;
     const { problems, fail } = collectFailures();
@@ -145,6 +160,7 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
     const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8');
     const exists = (rel: string): boolean => fs.existsSync(path.join(root, rel));
     const code = (rel: string): string => stripComments(read(rel));
+    const codeOf = (rel: string): string | null => (exists(rel) ? code(rel) : null);
 
     const source = read(gateway);
     const header = /^\/\*\*[\s\S]*?\*\//.exec(source)?.[0] ?? '';
@@ -167,7 +183,7 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
             fail(
                 rel,
                 'imports `socket.io` outside the gateway',
-                `One Socket.IO server, owned by ${gatewayDir}. Push through \`${PUSH_FN}\` from lib/push.ts instead — a second server is a second listener with its own auth and its own reconnect loop.`,
+                `One Socket.IO server, owned by ${gatewayDir}. Push through \`${pushFn}\` instead — a second server is a second listener with its own auth and its own reconnect loop.`,
             );
         }
     }
@@ -231,78 +247,18 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
         }
     }
 
-    // ── 3. The origin check on the upgrade ──────────────────────────────────
-    const originCheck = propertyValue(body, 'allowRequest');
-    if (originCheck === null) {
-        fail(
-            gateway,
-            'no `allowRequest` origin check',
-            'CORS does not govern a WebSocket upgrade. The `cors` option covers the polling transport only, so a client that opens with `transports: ["websocket"]` skips it entirely and any origin can hold a socket.',
-        );
-    } else if (!originCheck.includes('config.corsOrigin')) {
-        fail(
-            gateway,
-            '`allowRequest` does not compare against config.corsOrigin',
-            'The same single allowed origin as REST, from the same Zod-validated env value. Two sources for one origin is one that will disagree.',
-        );
-    }
-    if (!/cors:\s*\{[\s\S]{0,200}?origin:\s*config\.corsOrigin/.test(body)) {
-        fail(
-            gateway,
-            'the `cors` option is not `config.corsOrigin`',
-            'The polling-transport half of the same setting, and the same Zod-validated value the REST API uses.',
-        );
-    }
+    // A hexagonal gateway is handed its config; the composition root, read once, hands it over.
+    const { root: handedBy, failures: rootFailures } = hexagonalRoot(architecture, compositionRoot, codeOf);
+    problems.push(...rootFailures);
+
+    // ── 3 and 6. The origin check on the upgrade, and the client IP's hop count
+    problems.push(...handshakeConfigFailures({ architecture, gateway, body, root: handedBy }));
 
     // ── 4. Handshake auth: same secret, pinned algorithm, inside io.use() ───
-    const inlineVerifyAt = body.indexOf('jwt.verify');
-    const delegateAt = authModule === undefined ? -1 : body.indexOf(`${authModule.fn}(`);
-    const verifyAt = inlineVerifyAt !== -1 ? inlineVerifyAt : delegateAt;
-    const verifySource =
-        inlineVerifyAt !== -1
-            ? body
-            : authModule === undefined
-              ? ''
-              : braceBlock(code(authModule.file), new RegExp(`function\\s+${RegExp.escape(authModule.fn)}\\s*\\(`));
-
     const uses = callSites(body, 'io.use(');
-
-    if (verifyAt === -1) {
-        fail(
-            gateway,
-            'no jwt.verify() on the handshake',
-            `Verify the access token in an io.use() middleware${authModule === undefined ? '' : ` (inline, or through ${authModule.fn})`} and stash the user id on the socket. An unauthenticated socket must never reach a handler.`,
-        );
-    } else {
-        if (!uses.some((site) => verifyAt > site.index && verifyAt < site.end)) {
-            fail(
-                gateway,
-                'the handshake verify is not inside an io.use() middleware',
-                'Authentication belongs in io.use(), which runs before the connection is established. Anywhere else and an unauthenticated socket is already connected while it is being checked.',
-            );
-        }
-        if (!/jwt\.verify\([\s\S]{0,200}?config\.jwt\.secret/.test(verifySource)) {
-            fail(
-                gateway,
-                'the handshake does not verify with `config.jwt.secret`',
-                'The same secret as the REST API — a socket is not a separate trust domain, and a second secret is a second thing to rotate.',
-            );
-        }
-        if (!/jwt\.verify\([\s\S]{0,200}?algorithms:\s*\['HS256'\]/.test(verifySource)) {
-            fail(
-                gateway,
-                'jwt.verify() does not pin `algorithms`',
-                "Pin `{ algorithms: ['HS256'] }`. An unpinned verify accepts a token whose algorithm the attacker chose, which is how `alg: none` and the RS256-to-HS256 confusion both work.",
-            );
-        }
-        if (!body.includes('handshake.auth')) {
-            fail(
-                gateway,
-                'the handshake token is not read from `handshake.auth`',
-                'Never the query string — it is written verbatim into every proxy and access log along the way.',
-            );
-        }
-    }
+    const auth = handshakeAuthFailures({ architecture, gateway, body, uses, authModule, root: handedBy, codeOf });
+    problems.push(...auth.failures);
+    const { verifyAt } = auth;
 
     // ── 5. The rate limit is the FIRST io.use() ─────────────────────────────
     {
@@ -351,30 +307,6 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
         }
     }
 
-    // ── 6. The client IP mirrors the Express hop count ──────────────────────
-    if (!/headers\[['"]x-forwarded-for['"]\]/i.test(body)) {
-        fail(
-            gateway,
-            'X-Forwarded-For is not parsed',
-            'Socket.IO does not honour Express `trust proxy` — it has no such setting. Without parsing the header here, every rate limit keys off the proxy address and collapses to one shared bucket.',
-        );
-    } else {
-        if (!body.includes('config.trustProxyHops')) {
-            fail(
-                gateway,
-                'the hop count is not `config.trustProxyHops`',
-                'Mirror the Express setting from the same config value. Two hop counts that can disagree eventually will, and the one that is wrong is the one nothing tests.',
-            );
-        }
-        if (!/parts\.length\s*-\s*config\.trustProxyHops/.test(body)) {
-            fail(
-                gateway,
-                'the trusted hop is not counted from the end of X-Forwarded-For',
-                'Proxies append, so the trusted entries are the rightmost ones. Counting from the left takes a value the client prepended and controls.',
-            );
-        }
-    }
-
     // ── 7. Rooms, and emits confined to the gateway ─────────────────────────
     if (rooms.join === 'personal') {
         const prefix = rooms.prefix;
@@ -412,28 +344,13 @@ export function inspectWsStandards(input: WsStandardsOptions): WsStandardsInspec
             fail(
                 rel,
                 'emits on a socket directly',
-                `Nothing outside ${gatewayDir} holds an \`io\` handle: call \`${PUSH_FN}\` from lib/push.ts. A service that can emit is a service that can await one, and then a socket failure fails the request that triggered it.`,
+                `Nothing outside ${gatewayDir} holds an \`io\` handle: call \`${pushFn}\`. A service that can emit is a service that can await one, and then a socket failure fails the request that triggered it.`,
             );
         }
     }
 
-    const pushes = serverFiles.flatMap((rel) => pushCalls(code(rel)).map((push) => ({ rel, ...push })));
-    for (const { rel, awaited, event } of pushes) {
-        if (awaited) {
-            fail(
-                rel,
-                `awaits ${PUSH_FN}()`,
-                "Socket emits are fire-and-forget. Awaiting one couples the request to the socket layer's latency and failures — persist first, then emit, and never wait for it.",
-            );
-        }
-        if (event === null) {
-            fail(
-                rel,
-                `calls ${PUSH_FN}() with an event name that is not written out`,
-                'The event contract is read from the call sites, so a name built at runtime is one nothing checks against the header or the event table. Pass the name as a string literal.',
-            );
-        }
-    }
+    const pushes = serverFiles.flatMap((rel) => pushCalls(code(rel), pushFn).map((push) => ({ rel, ...push })));
+    problems.push(...pushFailures(pushes, pushFn));
 
     // ── 8. The header contract matches the wire, in both directions ─────────
     // Each event sent, and the file that sends it: the gateway's own emits, then every push.

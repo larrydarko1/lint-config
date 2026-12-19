@@ -1,5 +1,5 @@
 /**
- * The Tauri family: one Vue app in a webview, and a Rust process ESLint never sees. Its
+ * The Tauri family: one browser app (Vue, React or Angular) in a webview, and a Rust process ESLint never sees. Its
  * TypeScript is an SPA's — the shared rules in ../rules, given this layout's folders — plus
  * the one boundary Tauri adds: the webview reaches Rust only through `src/bridge/`, and the
  * bridge turns what Rust and the plugins reject with into an error code. The Rust side is

@@ -18,10 +18,12 @@ const MONGO_STORE: TokenStore = {
     claims: (rotateFn): boolean =>
         /findOneAndUpdate\(\s*\{[^}]*tokenHash[\s\S]{0,120}?\$exists:\s*false/.test(rotateFn),
     reuseBranch: /if\s*\(\s*record\s*===?\s*null\s*\)\s*\{/,
-    revokesFamily: /deleteMany\([^;]*familyId/,
+    revokesFamily: /deleteMany\(\s*\{(?:[^{}]*,)?\s*familyId\s*[:,}]/,
     rawInsert: /insertOne\(\s*\{[^}]*\braw[A-Z]\w*\b/,
     hashedInsert: /insertOne\(\s*\{[\s\S]{0,120}?tokenHash/,
+    insert: 'insertOne',
     consume: 'deleteOne',
+    revokesUser: /deleteMany\(\s*\{\s*userId\b/,
 };
 
 export const mongoSecurity: SecurityGroup<Options> = {

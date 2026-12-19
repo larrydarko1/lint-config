@@ -100,7 +100,7 @@ export const assertPathsExist = (rootDir: string, paths: PresetPaths, areas: rea
 };
 
 /** package.json `workspaces`, with a trailing `/*` expanded. Null when there is no list to hold the roles to. */
-const declaredWorkspaces = (rootDir: string): string[] | null => {
+export const declaredWorkspaces = (rootDir: string): string[] | null => {
     let manifest: unknown;
     try {
         manifest = JSON.parse(readFileSync(path.join(rootDir, 'package.json'), 'utf8'));

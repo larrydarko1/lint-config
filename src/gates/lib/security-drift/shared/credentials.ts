@@ -44,11 +44,11 @@ export function checkCredentials({ config, auth }: SharedSecurityOptions, { code
     const memoryCost = evalProduct(/memoryCost:\s*([\d*\s]+?)\s*,/.exec(configSource)?.[1]);
     const timeCost = Number(/timeCost:\s*(\d+)/.exec(configSource)?.[1] ?? 0);
     const parallelism = Number(/parallelism:\s*(\d+)/.exec(configSource)?.[1] ?? 0);
-    const encoded = encodedArgonParams(read(auth.tokensFile));
+    const encoded = encodedArgonParams(read(auth.hasherFile ?? auth.tokensFile));
 
     if (encoded['m'] !== memoryCost || encoded['t'] !== timeCost || encoded['p'] !== parallelism) {
         fail(
-            auth.tokensFile,
+            auth.hasherFile ?? auth.tokensFile,
             `DUMMY_HASH is m=${String(encoded['m'])},t=${String(encoded['t'])},p=${String(encoded['p'])} but config is m=${memoryCost},t=${timeCost},p=${parallelism}`,
             'The dummy hash is verified against on the unknown-user path so it costs the same wall-clock time as a real login. Computed with different parameters it costs a different time, and the difference is a probe for which accounts exist. Regenerate it.',
         );

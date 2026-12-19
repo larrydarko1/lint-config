@@ -114,6 +114,15 @@ Run each step, then `npm run ci:check` at the end.
     set its `timeoutSeconds` one second longer than that timeout: `6` for `AbortSignal.timeout(5000)`.
 25. Where `npx larry check metrics` says a liveness probe gives up after less than 5 s, set its
     `timeoutSeconds` to `5`.
+26. Where `npx larry check env-drift` says a service loads its env file itself, delete the
+    `import 'dotenv/config'` (or `dotenv.config()`, `process.loadEnvFile()`) from its entry and
+    config module, and run the entry with Node's flag in its dev script:
+    `"dev": "node --env-file=.env --watch src/index.ts"` (`tsx watch --env-file=.env src/index.ts`
+    under tsx: `watch` comes first, or tsx looks for a file named watch). Leave `start` without
+    the flag. Then `npm uninstall dotenv` in that workspace if nothing else imports it.
+27. Where `npx larry check dead-code` lists an export hidden by a knip tag, delete the `@internal`
+    or `@beta` from its comment and run the gate again. Fix what it reports then, as its message
+    says; tag the export `/** @public */` only if code outside the repository uses it.
 
 ### Added
 
@@ -334,6 +343,21 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Changed
 
+- **Breaking:** `dead-code` fails an export, or an enum, class or namespace member, tagged
+  `@internal` or `@beta`. knip leaves an `@internal` export out of its production run, so one only
+  tests import was never reported, and a `@beta` one out of every run, as it does `@public`. Either
+  tag could sit on any export, so `@public` is now the only way to tell the gate an export is used
+  elsewhere. `@alias` stays allowed, and a TSDoc `@internal` on a type's property, which knip never
+  reads, is not reported.
+- `api-standards` no longer checks where the error handler is mounted: `error-handling/fullstack`
+  already does, more strictly (the last `app.use()`, not only after the last route), and the two
+  copies disagreed on what counts as the handler.
+- **Breaking:** the `env-drift` gate wants Node to load a service's env file, not its code. The
+  entry and config module may not import `dotenv` or call `process.loadEnvFile()`, a script in the
+  service's package.json must run the entry with `--env-file` (or `--env-file-if-exists`) where
+  Node reads it, between `node` (or `tsx watch`) and the entry, and `start` may not pass either. Before, it wanted `dotenv/config` as the entry's first import, which
+  held only while nobody moved an import above it, and loaded whatever `.env` sat in the working
+  folder in production too, filling the keys a deploy forgot instead of failing on them.
 - **Breaking:** the `ws-standards` gate reads a service's pushes through `lib/push.ts`, the design
   the layered standard and its ESLint rules ask for, and drops `emitHelpers`, which required the
   opposite: `emitX` helpers exported from the gateway for services to import. The events a socket
@@ -424,6 +448,86 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Fixed
 
+- `api-standards` accepts a hexagonal HTTP adapter's `cors({ origin: deps.corsOrigin })`, and checks
+  the other half in the composition root, which must hand it `corsOrigin: config.corsOrigin`. Name
+  the root with `compositionRoot` (default `api/src/index.ts`). Before, the adapter had to read
+  `config` itself, which a hexagonal adapter never does.
+- `ws-standards` accepts a hexagonal gateway that is handed its origin and hop count
+  (`origin === deps.corsOrigin`, `parts.length - deps.trustProxyHops`), and checks that the
+  composition root hands over `config.corsOrigin` and `config.trustProxyHops`. It takes the same
+  `compositionRoot` option as `api-standards`.
+- `ws-standards` follows a handshake verified through a port. `authModule` takes `call`, what the
+  gateway calls to reach the verify (`deps.authenticate`), and `fn` may be an object's method or
+  arrow property (`verify: (token) => …`). In a hexagonal backend the verify may use the secret it
+  is handed (`options.secret`), and then the composition root must build the adapter from
+  `config.jwt` (`createJwtAccessTokens(config.jwt)`).
+- `ws-standards` reads pushes made through a port. `pushFn` names the call a service pushes
+  through (default `pushToUser`); a hexagonal core sets `notifier.push`, reached through any
+  receiver (`deps.notifier.push(…)`), and an `await` before that receiver is still reported.
+- `security-drift` reads login, rotation and the reset flow written as exported factories
+  (`export const makeLoginUser = (ports) => async (…) => …`), each in its own file: name them with
+  `auth.rotateFile`, and `passwordReset`'s `resetFn`, `requestFile` and `requestFn`. A missing
+  landmark names each form it looked for. Before, it found only `export async function` declarations
+  in one file.
+- `security-drift` finds `DUMMY_HASH` in a password-hasher adapter, named with `auth.hasherFile`.
+  Login must then hand the hasher the user's hash before it branches on the user
+  (`hasher.verify(user?.passwordHash ?? null, password)`), and the adapter must verify against
+  `DUMMY_HASH` when it is handed none.
+- `security-drift` counts a code-first `AppError` from login as a 401 where a status map in the
+  backend gives its code 401 (`INVALID_CREDENTIALS: 401`), as a hexagonal core's error carries no
+  status and the HTTP adapter maps it. Before, only `new AppError(401, …)` counted.
+- `security-drift` reads a login throttle made of an adapter's methods (`isLocked: async (key) => …`),
+  named with `auth.throttleFns`, and grades each call's key on its first argument, so
+  `throttle.countFailure(email, window)` is reported like a one-argument call. A longer name ending
+  in a throttle function's (`unlock(`) and a port's method signature are no longer read as calls.
+- `security-drift` accepts a hexagonal HTTP adapter's `cors({ origin: deps.corsOrigin })` and
+  `app.set('trust proxy', deps.trustProxyHops)`, and checks the composition root hands over
+  `config.corsOrigin` and `config.trustProxyHops`. It reads the server timeouts from the root, which
+  creates the server. It takes `compositionRoot` like `api-standards` and `ws-standards`.
+- `security-drift` follows a use case into the store adapters it writes tokens through, named with
+  `auth.tokenStore` and `passwordReset.store`. A call such as `deps.refreshTokens.claim(tokenHash)`
+  is read with the body of the store's `claim`, so the atomic claim, the family revocation and the
+  user's sessions deleted on a reset are checked where the adapter writes them, and a store that
+  inserts a raw token is reported. Before, these had to be written in the use case itself.
+- `security-drift` wants the reuse branch to delete by the family: `familyId` must be the filter's
+  key (`deleteMany({ familyId })`, `.where('familyId', …)`). It accepted any delete that mentioned
+  `familyId`, so `deleteMany({ tokenHash: familyId })`, which removes nothing of the family, passed.
+- `security-drift` reads a reset token's lifetime kept as a constant outside config, as a hexagonal
+  core keeps it in its domain (`const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;`): name the file with
+  `passwordReset.ttlFile`. A longer name ending in `ttlKey` no longer counts as the key.
+- `declaration-order` counts a schema built from another (`const Env = NodeEnv.extend({ … })`) as a
+  schema, which may sit with the types, and a value parsed from one (`const env = Env.parse(…)`) as
+  state. Before, the first was filed as state and had to move below the constants, and the second,
+  when built from `z`, sat with the types.
+- `error-handling/fullstack` finds an error handler a factory builds, such as a hexagonal backend's
+  `app.use(createErrorHandler(deps.logger))`, and counts the arguments of the function it returns. It
+  accepts a namespaced class in a branch (`err instanceof z.ZodError`) and a fallback sent through a
+  typed helper (`send(res, 500, { error: 'INTERNAL' })`). On a hexagonal backend `entry` defaults to
+  `api/src/adapters/http/app.ts`, where the HTTP adapter assembles the app. Before, it looked only for
+  a function named `errorHandler` mounted as `app.use(errorHandler)`.
+- `api-standards` wants a `makePaginationQuery` factory only in an API where a request takes `limit`
+  or `page`. An API with no list route had to write one, and `dead-code` then reported it as unused.
+- `api-standards` finds a route declared inside a function, such as a hexagonal backend's
+  `createAuthRouter(auth)`. It read only declarations at the start of a line, so every route a factory
+  builds went unseen: the header listed them as routes the file does not declare, and the contract as
+  routes nobody serves.
+- `db-drift` accepts a shutdown that passes the connection to `closeDb` (`closeDb(db)`), as a
+  hexagonal composition root does, which holds the pool and hands it to the database adapter. It
+  looked for the text `closeDb()`, which a comment also satisfied; a `closeDb()` left in a comment
+  no longer counts.
+- `dead-code` no longer reports a hexagonal backend's in-memory adapters
+  (`packages/adapters/src/memory/`) as "used only by tests". They exist for the tests: every driven
+  port has one, and no process wires it in. One that no test uses is still reported.
+- `larry init fullstack` sets up a hexagonal backend: it writes `architecture: 'hexagonal'` when
+  there is a `packages/core/src/`, finds the database driver in any workspace `package.json` lists
+  (a hexagonal backend's is in `packages/adapters`), and lists the generated Kysely types beside
+  the database adapter in `.prettierignore`. A repository with no `worker/` or `packages/shared/`
+  gets `workspaces` naming what is there, where ESLint failed its first run on the missing folder,
+  and `code-style` scans a workspace listed through a glob (`packages/*`).
+- In a hexagonal full-stack backend on Postgres, ESLint leaves the generated Kysely types beside
+  the database adapter unlinted (`packages/adapters/src/postgres/types.generated.ts`), where the
+  only code that reads them lives. It skipped only `db/types.generated.ts`, so it reported each
+  `interface` kysely-codegen writes.
 - The `metrics` gate fails a `/healthz` bounded with `timeoutMS`, and its advice names an
   `AbortSignal` instead. The MongoDB driver ignores `timeoutMS` from 7.8, so a check the gate
   passed as bounded waited on a hung database until kubelet gave up on it.

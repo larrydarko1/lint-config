@@ -576,6 +576,53 @@ test('the pinned-algorithm finding names the confusion attack', (t) => {
     assert.ok(whys(root).some((why) => why.includes('RS256-to-HS256')));
 });
 
+test('a hexagonal gateway verifies through the port it is handed, and the root builds the adapter from config', (t) => {
+    const ADAPTER = 'packages/adapters/src/jwt/access-tokens.ts';
+    const adapter = (secret) => `import jwt from 'jsonwebtoken';
+
+export function createJwtAccessTokens(options) {
+    return {
+        verify: (token) => {
+            try {
+                return jwt.verify(token, ${secret}, { algorithms: ['HS256'] }).sub;
+            } catch {
+                return null;
+            }
+        },
+    };
+}
+`;
+    const ROOT = 'api/src/index.ts';
+    const builds = 'const accessTokens = createJwtAccessTokens(config.jwt);\n';
+    const hexagonal = (files) =>
+        whats(
+            tree(
+                t,
+                good({
+                    'api/src/gateway/socket.ts': GATEWAY.replace(
+                        'verifyAccessToken(token)',
+                        'deps.authenticate(token)',
+                    ),
+                    [ADAPTER]: adapter('options.secret'),
+                    [ROOT]: builds,
+                    ...files,
+                }),
+            ),
+            { architecture: 'hexagonal', authModule: { file: ADAPTER, fn: 'verify', call: 'deps.authenticate' } },
+        ).filter((what) => !what.includes('hand the adapters'));
+    assert.deepEqual(hexagonal({}), []);
+    assert.deepEqual(
+        hexagonal({ [ROOT]: 'const accessTokens = createJwtAccessTokens({ secret: process.env.JWT });\n' }),
+        ['does not build the auth adapter from `config.jwt`'],
+    );
+    assert.deepEqual(hexagonal({ [ADAPTER]: adapter("'hard-coded'") }), [
+        'the handshake does not verify with `config.jwt.secret`',
+    ]);
+    assert.deepEqual(hexagonal({ [ADAPTER]: adapter('options.secret').replace(", { algorithms: ['HS256'] }", '') }), [
+        'jwt.verify() does not pin `algorithms`',
+    ]);
+});
+
 test('an inline jwt.verify is read in the gateway itself', (t) => {
     const inline = GATEWAY.replace(
         "        const userId = verifyAccessToken(token);\n        if (userId === null) return next(new Error('Invalid token'));\n        socket.userId = userId;",
@@ -764,6 +811,28 @@ test('counting the trusted hop from the left is reported', (t) => {
     assert.ok(whats(root).some((what) => what.includes('not counted from the end')));
 });
 
+test('a hexagonal gateway reads the values it is handed, which the composition root fills from config', (t) => {
+    const handed = GATEWAY.replace(/config\.(corsOrigin|trustProxyHops)/g, 'deps.$1');
+    assert.notEqual(handed, GATEWAY);
+    const ROOT = 'api/src/index.ts';
+    const passes = 'createGateway({ corsOrigin: config.corsOrigin, trustProxyHops: config.trustProxyHops });\n';
+    const hexagonal = (root) =>
+        whats(tree(t, good({ 'api/src/gateway/socket.ts': handed, ...root })), { architecture: 'hexagonal' });
+    assert.deepEqual(hexagonal({ [ROOT]: passes }), []);
+    // Two reads of the origin in the gateway, one root that fails to hand it over: one finding.
+    assert.deepEqual(hexagonal({ [ROOT]: passes.replace('config.corsOrigin', "'https://example.com'") }), [
+        'does not hand the adapters `corsOrigin: config.corsOrigin`',
+    ]);
+    assert.deepEqual(hexagonal({}), ['does not exist, so nothing shows where the adapters get their config']);
+    // A layered gateway has no root to fill them: only config counts.
+    assert.deepEqual(whats(tree(t, good({ 'api/src/gateway/socket.ts': handed }))), [
+        '`allowRequest` does not compare against config.corsOrigin',
+        'the `cors` option is not `config.corsOrigin`',
+        'the hop count is not `config.trustProxyHops`',
+        'the trusted hop is not counted from the end of X-Forwarded-For',
+    ]);
+});
+
 test('the hop-direction finding says proxies append', (t) => {
     const root = tree(
         t,
@@ -824,6 +893,21 @@ test('the helper-room finding says a mismatch is a silent feed', (t) => {
 test('a service emitting on a socket directly is reported', (t) => {
     const root = tree(t, good({ 'api/src/services/notify.ts': `${SERVICE}io.to('x').emit('y', {});\n` }));
     assert.ok(whats(root).some((what) => what === 'emits on a socket directly'));
+});
+
+test('a core that pushes through its port is read through pushFn', (t) => {
+    const port = SERVICE.replace("import { pushToUser } from '@/lib/push.js';\n\n", '')
+        .replace('notify(userId, payload)', 'notify(deps, userId, payload)')
+        .replace('    pushToUser(', '    deps.notifier.push(');
+    const root = tree(t, good({ 'api/src/services/notify.ts': port }));
+    assert.deepEqual(whats(root, { pushFn: 'notifier.push' }), []);
+    // Under the default, the push is not seen, so the documented event is one nothing sends.
+    assert.ok(whats(root).some((what) => what.includes('nothing sends or handles')));
+    const awaited = tree(
+        t,
+        good({ 'api/src/services/notify.ts': port.replace('    deps.notifier', '    await deps.notifier') }),
+    );
+    assert.ok(whats(awaited, { pushFn: 'notifier.push' }).includes('awaits notifier.push()'));
 });
 
 test('a service awaiting a push is reported', (t) => {

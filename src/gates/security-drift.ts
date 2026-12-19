@@ -105,7 +105,9 @@ export function inspectSecurityDrift({ root, database, ...given }: SecurityDrift
         }
         const source = read(anchor.file);
         for (const landmark of anchor.contains) {
-            if (!source.includes(landmark)) brokenAnchors.push(`${anchor.file} — missing landmark \`${landmark}\``);
+            const forms = typeof landmark === 'string' ? [landmark] : landmark;
+            if (forms.some((form) => source.includes(form))) continue;
+            brokenAnchors.push(`${anchor.file} — missing landmark ${forms.map((form) => `\`${form}\``).join(' or ')}`);
         }
     }
 

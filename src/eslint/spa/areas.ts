@@ -1,5 +1,5 @@
 /**
- * A Vue app's areas: the restricted syntax and imports for its source, its `utils/` and
+ * A browser app's areas, whatever its framework: the restricted syntax and imports for its source, its `utils/` and
  * its tests. The SPA family gives them its `src`; the full-stack family gives them the
  * frontend workspace's, with the rules for an app that is the client of its own API.
  *

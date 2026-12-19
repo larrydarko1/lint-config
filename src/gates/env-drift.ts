@@ -4,7 +4,8 @@
  *   1. The Zod schema and `.env.example` agree, both ways.
  *   2. The local `.env` agrees too, as a warning only: it is gitignored and a fresh
  *      clone must boot without one.
- *   3. dotenv is the entry file's first import.
+ *   3. Node loads the env file: no code loads one, a script runs the entry with
+ *      `--env-file`, and `start` never does.
  *   4. No secret carries a bare `.default()`.
  *   5. A shared key is declared once.
  *   6. The config object carries the canonical groups.
@@ -15,9 +16,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { findEnvFileUse, findNearestManifest, hasEnvFileFlag } from './lib/env-file-scripts.ts';
 import { gitIgnores } from './lib/files.ts';
+import { readJson, recordAt, stringAt } from './lib/json.ts';
 import { REPO_ROOT } from './lib/repo-root.ts';
 import { collectFailures, createGateReport, type GateFailure } from './lib/report.ts';
+import { stripComments } from './lib/strip-comments.ts';
 
 export type EnvDriftOptions = Omit<EnvDriftInput, 'root'> & {
     /** Defaults to the repository root. */
@@ -32,7 +36,7 @@ type EnvService = {
     config: string;
     /** The committed file documenting its keys, e.g. `api/.env.example`. */
     example: string;
-    /** The entry file dotenv must be imported first in, e.g. `api/src/index.ts`. */
+    /** The entry file, e.g. `api/src/index.ts`. A script in the nearest package.json runs it with `--env-file`. */
     entry: string;
     /** The gitignored env it boots with, if any. Its drift only warns. */
     local?: string;
@@ -87,6 +91,10 @@ const REAL_SECRET_SHAPES = [
 
 /** A `VITE_*` key whose name claims it holds a secret. Vite ships all of them. */
 const VITE_SECRET_RE = /^#?\s*(VITE_[A-Z0-9_]*(?:SECRET|KEY|PASSWORD|TOKEN))\s*=/gm;
+
+/** Code that loads an env file: dotenv in any form, or Node's own `process.loadEnvFile()`. */
+const LOADS_ENV_FILE =
+    /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"]dotenv(?:\/[\w/]+)?['"]|\bloadEnvFile\s*\(/;
 
 /** Read the gate's findings without printing them. */
 export function inspectEnvDrift(input: EnvDriftInput): EnvDriftInspection {
@@ -168,22 +176,50 @@ export function inspectEnvDrift(input: EnvDriftInput): EnvDriftInspection {
         }
     }
 
-    // ── 3. dotenv is the first import ────────────────────────────────────────
+    // ── 3. Node loads the env file, never the code ──────────────────────────
     for (const service of services) {
-        const source = read(service.entry);
-        const imports = [...source.matchAll(/^import\s+(?:.*?\s+from\s+)?['"]([^'"]+)['"]/gm)].map((m) => m[1]);
-
-        if (imports.length === 0) {
+        for (const rel of new Set([service.entry, service.config])) {
+            if (!LOADS_ENV_FILE.test(stripComments(read(rel)))) continue;
             fail(
-                service.entry,
-                'has no import statements, so this check proves nothing',
-                'It exists to show dotenv runs before anything reads env. A version of it that finds nothing to look at needs re-pointing, not passing.',
+                rel,
+                'loads its env file itself',
+                'Loading .env from code (dotenv, process.loadEnvFile) works only if it runs before every module that reads process.env, so an import moved above it makes the service quietly take every default. It also runs in production, where any .env left in the working folder fills the keys the deploy forgot. Run the entry with `node --env-file=.env` in development instead: Node loads the file before any code runs, and `start` never names one.',
             );
-        } else if (imports[0] !== 'dotenv/config') {
+        }
+
+        const manifest = findNearestManifest(root, service.entry);
+        if (manifest === null) {
             fail(
                 service.entry,
-                `imports '${imports[0]}' before 'dotenv/config'`,
-                'Imports are hoisted and run in order. Anything above dotenv that reads process.env at module load — a config singleton especially — sees an empty env and silently takes every default. Nothing fails; the service just runs on the wrong values.',
+                'has no package.json above it, so nothing shows how it gets its env',
+                'This rule reads the scripts that start the service. Without them it cannot tell whether development loads the env file at all.',
+            );
+            continue;
+        }
+        const scripts = recordAt(readJson(path.join(root, manifest)), 'scripts');
+        const entry = path.relative(path.dirname(manifest), service.entry);
+        const use = findEnvFileUse(
+            Object.values(scripts).filter((script) => typeof script === 'string'),
+            entry,
+        );
+        if (use === 'ignored') {
+            fail(
+                manifest,
+                `runs ${entry} with --env-file where Node never reads it`,
+                'Node reads its own flags only between `node` and the file it runs; anything after the file goes to the program. tsx takes `watch` only as its first word, so a flag before it makes tsx look for a file named watch. Write `node --env-file=.env src/index.ts` or `tsx watch --env-file=.env src/index.ts`.',
+            );
+        } else if (use === null) {
+            fail(
+                manifest,
+                `has no script that runs ${entry} with --env-file`,
+                'With no file loaded in code, the dev script is where the env comes from. Without the flag the service starts on its Zod defaults and fails on the first required secret, or worse, boots on placeholders.',
+            );
+        }
+        if (hasEnvFileFlag(stringAt(scripts, 'start') ?? '')) {
+            fail(
+                manifest,
+                'loads an env file in `start`',
+                'Production gets its env from where it runs (the container, the platform). A start script that loads a file fills every key the deploy forgot from whatever .env sits beside it, so a missing secret never fails.',
             );
         }
     }
@@ -331,7 +367,7 @@ export function checkEnvDrift({ root = REPO_ROOT, ...rest }: EnvDriftOptions): v
     const keys = services.reduce((total, service) => total + service.keys, 0);
     report.done({
         summary:
-            `${services.length} service(s) documenting all ${keys} env keys, dotenv loaded first, ` +
+            `${services.length} service(s) documenting all ${keys} env keys, the env file loaded by Node in development and never in start, ` +
             'no secret on a bare default, no shared key redeclared, the canonical config tree intact, ' +
             'no real secret in a committed example and no process.env read outside the schema.',
         notMachineChecked:

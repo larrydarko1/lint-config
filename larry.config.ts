@@ -11,11 +11,10 @@ export default defineConfig({
             // Over the softcap when this package first checked itself, plus the lines the brace rule added. Lower a number, never raise it.
             baseline: {
                 'src/eslint/presets.ts': 401,
-                'src/gates/api-standards.ts': 1604,
-                'src/gates/declaration-order.ts': 531,
+                'src/gates/api-standards.ts': 1582,
                 'src/gates/docker.ts': 574,
                 'src/gates/electron-security.ts': 451,
-                'src/gates/error-handling/fullstack.ts': 466,
+                'src/gates/error-handling/fullstack.ts': 428,
                 'src/gates/extension-manifest.ts': 403,
                 'src/gates/ipc-standards.ts': 485,
                 'src/gates/lib/rust.ts': 439,
@@ -25,7 +24,7 @@ export default defineConfig({
                 'src/gates/tauri-security.ts': 439,
                 'src/gates/testing.ts': 410,
                 'src/gates/tsconfigs.ts': 519,
-                'src/gates/ws-standards.ts': 614,
+                'src/gates/ws-standards.ts': 533,
             },
         },
         'dead-code': { publicApi: packageEntries() },

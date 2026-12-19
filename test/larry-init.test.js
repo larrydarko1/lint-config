@@ -606,6 +606,67 @@ test('a backend that depends on kysely or pg stores its data in Postgres: its co
     assert.doesNotMatch(read(mongo, '.prettierignore'), /generated/);
 });
 
+test('a full-stack repo with a packages/core is built hexagonal: its config says so, the adapters list its driver, and eslint.config.js loads', async (t) => {
+    const root = repo(t, {
+        'package.json': JSON.stringify({
+            name: 'app',
+            type: 'module',
+            workspaces: ['packages/*', 'api', 'frontend'],
+        }),
+        'frontend/src/main.ts': 'export {};\n',
+        'api/src/index.ts': 'export {};\n',
+        'packages/shared/src/index.ts': 'export {};\n',
+        'packages/core/src/index.ts': 'export {};\n',
+        'packages/adapters/src/index.ts': 'export {};\n',
+        // Only the database adapter loads the driver, so only its package lists it.
+        'packages/adapters/package.json': JSON.stringify({ name: 'adapters', dependencies: { kysely: '^0.28.0' } }),
+    });
+    assert.equal(larry(root, 'init', 'fullstack', '--distribution', 'closed').code, 0);
+    const config = read(root, 'larry.config.ts');
+    assert.match(config, /^ {4}architecture: 'hexagonal',$/m);
+    assert.match(config, /^ {4}database: 'postgres',$/m);
+    assert.match(read(root, '.prettierignore'), /^packages\/adapters\/src\/postgres\/types\.generated\.ts$/m);
+    assert.match(
+        config,
+        /'code-style': \{ scan: \['packages\/adapters', 'packages\/core', 'packages\/shared', 'api', 'frontend'\] \}/,
+    );
+    // There is no worker/, which the family assumes until told otherwise.
+    assert.match(read(root, 'eslint.config.js'), /^ {4}workspaces: \{ services: \[\] \},$/m);
+
+    loadable(root);
+    const file = path.join(root, 'eslint.config.js');
+    fs.writeFileSync(
+        file,
+        read(root, 'eslint.config.js')
+            .replace(
+                "'@larrydarko/lint-config/eslint'",
+                `'${pathToFileURL(path.join(REPO, 'src/eslint/index.ts')).href}'`,
+            )
+            .replace(
+                "'@larrydarko/lint-config/eslint/fullstack'",
+                `'${pathToFileURL(path.join(REPO, 'src/eslint/fullstack/index.ts')).href}'`,
+            ),
+    );
+    const { default: eslint } = await import(`${pathToFileURL(file).href}?hexagonal`);
+    assert.ok(Array.isArray(eslint) && eslint.length > 10);
+
+    // A layered repo with a worker keeps the family's roles and names none.
+    const layered = repo(t, {
+        'package.json': JSON.stringify({
+            name: 'app',
+            type: 'module',
+            workspaces: ['frontend', 'api', 'worker', 'packages/*'],
+        }),
+        'frontend/src/main.ts': 'export {};\n',
+        'api/src/index.ts': 'export {};\n',
+        'worker/src/index.ts': 'export {};\n',
+        'packages/shared/src/index.ts': 'export {};\n',
+    });
+    assert.equal(larry(layered, 'init', 'fullstack', '--distribution', 'closed').code, 0);
+    assert.doesNotMatch(read(layered, 'larry.config.ts'), /^ {4}architecture:/m);
+    assert.doesNotMatch(read(layered, 'eslint.config.js'), /workspaces: \{/);
+});
+
 test('an SPA that depends on supabase-js stores its data in Supabase: its config says so, db-drift needs nothing named, and Prettier skips what the CLI writes and Deno formats', (t) => {
     const client = { name: 'app', type: 'module', dependencies: { '@supabase/supabase-js': '^2.80.0' } };
     const spa = repo(t, { 'package.json': JSON.stringify(client) });

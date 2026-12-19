@@ -228,7 +228,7 @@ const PATHS: { [TPreset in SinglePackagePreset]: (layout: FamilyLayouts[TPreset]
     }),
 
     /**
-     * A single-page app: one Vue app built by Vite, in one package, with no server of its own.
+     * A single-page app: one browser app (Vue, React or Angular), in one package, with no server of its own.
      * Tests sit in `__tests__/` beside the code they test, so they are named like it.
      */
     'spa': ({ src }): PresetPaths => ({
@@ -273,7 +273,7 @@ const PATHS: { [TPreset in SinglePackagePreset]: (layout: FamilyLayouts[TPreset]
     }),
 
     /**
-     * A Tauri desktop app: the webview is one Vue app in `src/`, the Rust side is `src-tauri/`.
+     * A Tauri desktop app: the webview is one browser app (Vue, React or Angular) in `src/`, the Rust side is `src-tauri/`.
      * A single package, so tests mirror `src/` in `tests/`. `src-tauri/` holds no JavaScript,
      * only Rust, the generated schemas and Cargo's `target/`, so ESLint never walks it.
      */

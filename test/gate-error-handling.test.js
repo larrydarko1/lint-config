@@ -274,6 +274,15 @@ test('fullstack NEGATIVE: an error handler mounted before another app.use is cau
     assert.match(err, /runs after errorHandler/);
 });
 
+test('fullstack NEGATIVE: a handler that is not mounted, or takes three arguments, is caught', () => {
+    assert.match(fullstack({ 'api/src/index.ts': 'app.use(routes);\n' }).err, /the error handler is never mounted/);
+    const handler = FULLSTACK['api/src/middleware/error-handler.ts'].replace(', next: NextFunction', '');
+    assert.match(
+        fullstack({ 'api/src/middleware/error-handler.ts': handler }).err,
+        /errorHandler takes 3 argument\(s\)/,
+    );
+});
+
 test('fullstack NEGATIVE: a missing handler branch, and branches out of order', () => {
     const missing = fullstack({
         'api/src/middleware/error-handler.ts': FULLSTACK['api/src/middleware/error-handler.ts'].replace(
@@ -454,9 +463,9 @@ test('fullstack NEGATIVE: a redundant explicit security code is caught', () => {
 
 // ── Full-stack, hexagonal ───────────────────────────────────────────────────
 
-/** FULLSTACK without its layered AppError, handler and routes. */
+/** FULLSTACK without its layered AppError, handler, routes and entry. */
 const SHARED_PARTS = Object.fromEntries(
-    Object.entries(FULLSTACK).filter(([rel]) => !/^api\/src\/(lib|middleware|routes)\//.test(rel)),
+    Object.entries(FULLSTACK).filter(([rel]) => !/^api\/src\/(lib\/|middleware\/|routes\/|index\.ts)/.test(rel)),
 );
 
 const HANDLER = 'api/src/adapters/http/middleware/error-handler.ts';
@@ -483,10 +492,24 @@ const STATUS: Record<ErrorCode, number> = {
     INCORRECT_PASSWORD: 401,
     INTERNAL: 500,
 };
-export function errorHandler(err: unknown, req: Request, res: Response, next: NextFunction): void {
-    if (err instanceof AppError) { res.status(STATUS[err.code]).json({ error: err.code }); return; }
-    if (err instanceof ZodError) { res.status(422).json({ error: 'VALIDATION_FAILED' }); return; }
-    res.status(500).json({ error: 'INTERNAL' });
+export function createErrorHandler(logger: Logger): ErrorRequestHandler {
+    return (err: unknown, req, res, _next): void => {
+        if (err instanceof AppError) { res.status(STATUS[err.code]).json({ error: err.code }); return; }
+        if (err instanceof z.ZodError) { send(res, 422, { error: 'VALIDATION_FAILED' }); return; }
+        logger.error({ err }, 'Unhandled error');
+        send(res, 500, { error: 'INTERNAL' });
+    };
+}
+function send(res: Response, status: number, body: ErrorBody): void {
+    res.status(status).json(body);
+}
+`,
+    // The HTTP adapter assembles the app, so the handler is mounted there, not in index.ts.
+    'api/src/adapters/http/app.ts': `export function createApp(deps: AppDeps): Express {
+    const app = express();
+    app.use('/api/things', thingsRouter);
+    app.use(createErrorHandler(deps.logger));
+    return app;
 }
 `,
     'worker/src/adapters/queue/get-thing.ts': `throw new AppError('NOT_FOUND');\n`,
@@ -554,6 +577,56 @@ throw new AppError('INCORRECT_PASSWORD', 'bad');
     });
     assert.match(err, /`INCORRECT_PASSWORD` is thrown without securityEvent/);
     assert.match(err, /`params` carries request input \(req\.body\)/);
+});
+
+test('hexagonal: an arrow factory counts the arguments of the handler it returns', () => {
+    const arrow = HEXAGONAL[HANDLER].replace(
+        /export function createErrorHandler\(logger: Logger\): ErrorRequestHandler \{\n {4}return \(err: unknown, req, res, _next\): void => \{\n([\s\S]*?)\n {4}\};\n\}/,
+        'export const createErrorHandler =\n    (logger: Logger): ErrorRequestHandler =>\n    (err, req, res, next) => {\n$1\n    };',
+    );
+    assert.notEqual(arrow, HEXAGONAL[HANDLER]);
+    const { err, failed } = hexagonal({ [HANDLER]: arrow });
+    assert.equal(failed, false, err);
+});
+
+test('hexagonal NEGATIVE: a factory whose handler takes three arguments is caught', () => {
+    const { err } = hexagonal({
+        [HANDLER]: HEXAGONAL[HANDLER].replace('(err: unknown, req, res, _next)', '(err, req, res)'),
+    });
+    assert.match(err, /the handler createErrorHandler returns takes 3 argument\(s\)/);
+});
+
+test('hexagonal NEGATIVE: a handler the app never mounts, or mounts before a route, is caught', () => {
+    const app = HEXAGONAL['api/src/adapters/http/app.ts'];
+    const unmounted = hexagonal({
+        'api/src/adapters/http/app.ts': app.replace(/ {4}app\.use\(createErrorHandler.*\n/, ''),
+    });
+    assert.match(unmounted.err, /the error handler is never mounted/);
+    const early = app.replace(
+        "    app.use('/api/things', thingsRouter);\n    app.use(createErrorHandler(deps.logger));",
+        "    app.use(createErrorHandler(deps.logger));\n    app.use('/api/things', thingsRouter);",
+    );
+    assert.match(
+        hexagonal({ 'api/src/adapters/http/app.ts': early }).err,
+        /app\.use\(\) at line 4 runs after createErrorHandler/,
+    );
+});
+
+test('hexagonal NEGATIVE: a namespaced ZodError branch still has to come after AppError', () => {
+    const handler = HEXAGONAL[HANDLER];
+    const appErrorLine = handler.split('\n').find((line) => line.includes('instanceof AppError'));
+    const zodLine = handler.split('\n').find((line) => line.includes('instanceof z.ZodError'));
+    const swapped = handler.replace(`${appErrorLine}\n${zodLine}`, `${zodLine}\n${appErrorLine}`);
+    assert.notEqual(swapped, handler);
+    assert.match(hexagonal({ [HANDLER]: swapped }).err, /branches are out of order/);
+});
+
+test('hexagonal NEGATIVE: a fallback that answers anything but 500 INTERNAL is caught', () => {
+    const leaky = HEXAGONAL[HANDLER].replace(
+        "send(res, 500, { error: 'INTERNAL' });",
+        'send(res, 500, { error: String(err) });',
+    );
+    assert.match(hexagonal({ [HANDLER]: leaky }).err, /the fallback branch does not answer 500 INTERNAL/);
 });
 
 // ── Tauri ────────────────────────────────────────────────────────────────────

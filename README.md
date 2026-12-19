@@ -663,7 +663,9 @@ config.
 `larry()` builds the preset's paths and the standards from the same `workspaces`, and holds them
 to `package.json`. A workspace with a `src/` and no role fails the config, and so does a role
 naming a folder with no `src/`. So adding a workspace without giving it a role is an error, not a
-workspace that silently gets only the shared rules. `fullstackLayout(workspaces, architecture)`
+workspace that silently gets only the shared rules. `larry init` names `services` or `shared` when
+the repository has no `worker/` or `packages/shared/`, so the first lint doesn't fail on a folder
+that was never there. `fullstackLayout(workspaces, architecture)`
 returns each role's globs for the project's own blocks in `overrides`.
 
 **A family's folders are roles.** Every other family but base is written against roles too, in one package: the Electron main process, the
@@ -922,7 +924,7 @@ its source roots, its services, and exceptions it has approved, each with a stat
 | `architecture`             | api, fullstack           | the backend's folder layout, entry points, names; a hexagonal core's package.json  |
 | `db-drift`                 | api, fullstack, spa      | schema against its docs and types, indexes, migrations, drain order, ops scripts   |
 | `docker`                   | api, fullstack           | image rules that need no Docker daemon, including no secrets in layers             |
-| `env-drift`                | api, fullstack           | the env schema and `.env.example` files agree; secrets have no default             |
+| `env-drift`                | api, fullstack           | schema and `.env.example` agree, no secret defaults, Node loads `.env` (dev only)  |
 | `error-handling/fullstack` | api, fullstack           | the status policy, error codes and their translations                              |
 | `metrics`                  | api, fullstack           | scrape config, probes, metric cardinality                                          |
 | `security-drift`           | api, fullstack           | security controls whose failure is silent                                          |
@@ -1158,6 +1160,11 @@ release, so one number names all of it, and the bump commit sets it in every `pa
 `dead-code` takes the same list as `publicApi` in a library: `checkDeadCode({ publicApi: packageEntries() })`.
 A published package's exports are used outside the repository, so with it the gate reports neither
 an entry export that only the tests import nor a public type that only its own file names.
+
+`/** @public */` is the only knip tag `dead-code` accepts for hiding an export. It fails an export,
+or an enum, class or namespace member, tagged `@internal` (which knip leaves out of its production
+run, so a test-only export goes unreported) or `@beta` (which knip leaves out of every run). Both
+are comments any export can carry, so code written for the tests is named by its folder instead.
 
 `dead-code` and `duplication` accept `--all`, which prints the tool's own full report instead of
 pass or fail. List `vue` in `.jscpd.json` and jscpd reports template markup as `html` on its own.
@@ -1446,7 +1453,7 @@ The families with an Express backend take `'mongo'`, `'postgres'` or `'none'`: `
 `fullstack`. An `spa` takes `'supabase'`, a browser app whose database is reached through
 Supabase's API, and has none when the line is left out. On any other family it is a type error in
 the editor, and `larry check` refuses it, as it refuses a database the family doesn't take. `larry init` writes `database: 'postgres'` for a backend that
-depends on `kysely` or `pg`, and `database: 'supabase'` for an spa that depends on
+depends on `kysely` or `pg` (in any workspace package.json lists), and `database: 'supabase'` for an spa that depends on
 `@supabase/supabase-js`. It decides whether `db-drift` runs: under `'none'` the gate is a type error
 under `gates`, and `larry check` refuses it with the reason. ESLint drops the Mongo rules (the ODM
 ban, typed collections, one client in `src/lib/db.ts`, indexes in the manifest, forward-only
@@ -1473,6 +1480,10 @@ token's lifetime, and the edge (nginx, Traefik, the open mounts, the file routes
 writes as the driver makes them (a `findOneAndUpdate` claim, `deleteMany` of the family on reuse,
 hashed `insertOne`s, `deleteOne` of a used reset token) and no `$regex` built from input. Called
 directly, `checkSecurityDrift()` takes the database: `checkSecurityDrift({ database: 'mongo', … })`.
+A hexagonal backend makes these writes in store adapters: name them with `auth.tokenStore` and
+`passwordReset.store`, and each method a use case calls on one (`deps.refreshTokens.claim(…)`) is
+read as though it were written at the call. The reuse branch is then `if (record === null)` or
+`=== undefined`, whichever the port returns, and the request hands its store `tokenHash: sha256(…)`.
 
 #### PostgreSQL
 
@@ -1489,7 +1500,8 @@ node-pg-migrate running the migrations. ESLint, in the api and its services:
   `sql.ref()`, `sql.id()`, `sql.table()` or `db.dynamic` that isn't, and a value in `sql.lit()`.
   Values go in as parameters (`` sql`… ${value}` ``), and a column a request chooses is mapped to one
   the query builder knows, which refuses a plain string when it compiles;
-- refuses a `down` export in `db/migrations/`, and leaves `db/types.generated.ts` unlinted.
+- refuses a `down` export in `db/migrations/`, and leaves `db/types.generated.ts` unlinted (in a
+  hexagonal backend, the file beside its database adapter: `packages/adapters/src/postgres/`).
 
 `db-drift` parses every migration with Postgres's own parser (libpg-query) and replays them into
 the schema they build, so nothing needs a running database:
@@ -1532,7 +1544,7 @@ the schema they build, so nothing needs a running database:
   `examples/<table>.json` with exactly its columns, and kysely-codegen's `typesFile` with exactly
   its tables and their camelCased columns.
 - **Each pool** in `dbModules` sets `statement_timeout` and `idle_in_transaction_session_timeout`,
-  unless a migration sets them on the role or the database, and each service calls `closeDb()`.
+  unless a migration sets them on the role or the database, and each service calls `closeDb()` (or `closeDb(db)`, where it holds the pool and hands it in).
 - **The backup script** dumps in the custom format, counts rows in the dump's own snapshot, records
   the server's version, writes `manifest.json` and `latest.json`, and fails on zero rows.
 
@@ -1548,7 +1560,8 @@ The sanitizer refuses the prototype keys every backend refuses, and isn't asked 
 keys: Kysely passes every value as a parameter, so a key in a body never becomes part of the query.
 
 kysely-codegen formats the generated types its own way, so `larry init` lists
-`db/types.generated.ts` in `.prettierignore`; add the line to a project set up before. They declare
+`db/types.generated.ts` in `.prettierignore` (a hexagonal backend's
+`packages/adapters/src/postgres/types.generated.ts`); add the line to a project set up before. They declare
 a type per table whether the code names it yet or not, which `dead-code` leaves alone. knip needs
 only the client tools the backup and restore scripts run:
 
@@ -1624,7 +1637,8 @@ export default defineConfig({
   `fullstack` takes it: an `api` project is one package.
 
 On any other family the line is a type error in the editor, and `larry check` and `larry()` both
-refuse it, as they refuse an architecture the family doesn't take.
+refuse it, as they refuse an architecture the family doesn't take. `larry init fullstack` writes
+`architecture: 'hexagonal'` when the repository has a `packages/core/src/`.
 
 **A layered backend's layers are gated by ESLint**, in the api and in each `services` workspace.
 `import type` crosses every layer line, since it is erased before anything runs; a module ban
@@ -1667,7 +1681,10 @@ store client or database driver in any dependency list, and its `exports` is its
 import it doesn't list is the `dead-code` gate's. Each adapter folder is one outside system, with
 only the package's entry beside them, and the database's opens its connection in `<database>/db.ts`.
 A process's `src/` holds `adapters/` and `utils/`, and its loose files are `index.ts`, `config.ts`
-or a command a script runs.
+or a command a script runs. The in-memory adapters in `packages/adapters/src/memory/` exist for the
+tests, so `dead-code` never calls their exports "used only by tests" (its `adaptersDir` moves the
+folder); one that no test uses either is still reported. The gate goes by the folder, not knip's
+`@internal` tag, because any export can carry a tag.
 
 **A hexagonal backend is laid out like this**, and ESLint's api rules follow it there:
 
@@ -1690,7 +1707,9 @@ options)` and has no `status` field. The error handler maps each code to its sta
 `const …: Record<ErrorCode, number> = { … }` table, so a code without a status doesn't compile, and
 the gate holds each status in it to the policy. Throws are read in the api, the core and the driven
 adapters (`coreDirs` moves the last two), and a worker may throw AppError, since it runs the same
-use cases.
+use cases. The handler is built by a factory that receives the logger port,
+`app.use(createErrorHandler(deps.logger))` in `api/src/adapters/http/app.ts` (the default `entry`),
+and the gate counts the four arguments of the function it returns.
 
 **Its parts are gated by ESLint too**, and every arrow points at the core. `larry/import-within`
 holds each part's relative and `@/` imports to its folders, so another workspace is reached through
