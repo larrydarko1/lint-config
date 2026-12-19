@@ -303,7 +303,7 @@ test('a Vue app keeps its notification module among its composables', async () =
 test('a frontend is refused where the family has none, or the framework is unknown', () => {
     assert.throws(
         () => larry({ preset: 'api', rootDir: statedRoot('api', { frontend: 'react' }), standards: apiStandards() }),
-        /^Error: larry\.config\.ts: frontend is for a family that ships one: .* A api project has none/,
+        /^Error: larry\.config\.ts: frontend is for a family that ships one: .* The api family has none/,
     );
     assert.throws(
         () => larry({ preset: 'spa', rootDir: statedRoot('spa', { frontend: 'svelte' }) }),

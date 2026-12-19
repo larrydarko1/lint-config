@@ -38,7 +38,7 @@ export function architectureOf(
         return stated === undefined
             ? { architecture: null }
             : {
-                  problem: `architecture is for a family with a backend: ${BACKEND_FAMILIES.join(', ')}. A ${family} project has none: remove the line.`,
+                  problem: `architecture is for a family with a backend: ${BACKEND_FAMILIES.join(', ')}. The ${family} family has none: remove the line.`,
               };
     }
     const names = architecturesFor(family).map((name) => `'${name}'`);

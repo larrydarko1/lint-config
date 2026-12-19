@@ -611,6 +611,8 @@ Run each step, then `npm run ci:check` at the end.
   would never be read, and that the frontend was "styled with null". An spa that configures
   `db-drift` with no database is told the database is why, as a backend is, not that spa projects
   don't run the gate.
+- A setting another family has no use for is refused in plain English: "The api family has none",
+  not "A api project has none".
 
 ## [0.4.1] - 2026-11-28
 

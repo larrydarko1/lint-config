@@ -77,7 +77,7 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
     const scheme = family === 'base' ? versioning : FAMILY_VERSIONING[family];
     if (family !== 'base' && versioning !== undefined) {
         problems.push(
-            `versioning is for the base family. A ${family} project's releases are numbered by ${FAMILY_VERSIONING[family]}, which its family fixes: remove the line.`,
+            `versioning is for the base family. The ${family} family numbers its releases by ${FAMILY_VERSIONING[family]}: remove the line.`,
         );
     } else if (!isVersioning(scheme)) {
         problems.push(
@@ -87,7 +87,7 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
     const major = family === 'base' ? nodeMajor : FAMILY_NODE_MAJOR[family];
     if (family !== 'base' && nodeMajor !== undefined) {
         problems.push(
-            `nodeMajor is for the base family. A ${family} project is written for Node ${FAMILY_NODE_MAJOR[family]}, which its family fixes: remove the line.`,
+            `nodeMajor is for the base family. The ${family} family is written for Node ${FAMILY_NODE_MAJOR[family]}: remove the line.`,
         );
     } else if (family === 'base' && !isNodeMajor(nodeMajor)) {
         problems.push(

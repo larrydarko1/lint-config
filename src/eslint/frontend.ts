@@ -29,7 +29,7 @@ export const APP_FAMILIES = ['electron', 'fullstack', 'spa', 'tauri'] as const s
 export function frameworkOf(family: PresetName, stated: unknown): { frontend: Frontend | null } | { problem: string } {
     if (!isAppFamily(family) && family !== 'base' && stated !== undefined) {
         return {
-            problem: `frontend is for a family that ships one: ${APP_FAMILIES.join(', ')}, or a base project that has one. A ${family} project has none: remove the line.`,
+            problem: `frontend is for a family that ships one: ${APP_FAMILIES.join(', ')}, or a base project that has one. The ${family} family has none: remove the line.`,
         };
     }
     const names = FRONTENDS.map((name) => `'${name}'`);
@@ -59,7 +59,7 @@ export function stylingOf(
             problem:
                 family === 'base'
                     ? 'styling is for the frontend a base project names: add `frontend`, or remove the line.'
-                    : `styling is for a family that ships a frontend: ${APP_FAMILIES.join(', ')}. A ${family} project has none: remove the line.`,
+                    : `styling is for a family that ships a frontend: ${APP_FAMILIES.join(', ')}. The ${family} family has none: remove the line.`,
         };
     }
     if (frontend === null) return { styling: null };

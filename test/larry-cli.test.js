@@ -173,10 +173,10 @@ test('a base config names its versioning and Node major, and no other family may
 
     const fixed = larry(repo(t, configFile({ ...LIBRARY, versioning: 'calver', nodeMajor: 26 })), 'check');
     assert.equal(fixed.code, 2);
-    assert.match(fixed.err, /versioning is for the base family\. A library project's releases are numbered by semver/);
+    assert.match(fixed.err, /versioning is for the base family\. The library family numbers its releases by semver/);
     assert.match(
         fixed.err,
-        /nodeMajor is for the base family\. A library project is written for Node 24, which its family fixes: remove the line\./,
+        /nodeMajor is for the base family\. The library family is written for Node 24: remove the line\./,
     );
     assert.equal(fixed.out, '');
 });
@@ -193,7 +193,7 @@ test('an app names its frontend, the framework must be one larry knows, and a fa
     assert.equal(library.code, 2);
     assert.match(
         library.err,
-        /frontend is for a family that ships one: electron, fullstack, spa, tauri, or a base project that has one\. A library project has none: remove the line\./,
+        /frontend is for a family that ships one: electron, fullstack, spa, tauri, or a base project that has one\. The library family has none: remove the line\./,
     );
 });
 
@@ -269,7 +269,7 @@ test("the loaded config carries the app's styling, and only a project with a fro
     );
     assert.match(
         problems({ ...LIBRARY, styling: 'scss' }),
-        /styling is for a family that ships a frontend: electron, fullstack, spa, tauri\. A library project has none: remove the line\./,
+        /styling is for a family that ships a frontend: electron, fullstack, spa, tauri\. The library family has none: remove the line\./,
     );
     assert.match(
         problems({ ...base, styling: 'tailwind' }),
@@ -380,7 +380,7 @@ test("the loaded config carries the backend's architecture, which only a full-st
     );
     assert.match(
         problems({ family: 'spa', ...FAMILY_CHOICES.spa, architecture: 'layered', gates: required('spa') }),
-        /architecture is for a family with a backend: api, fullstack\. A spa project has none: remove the line\./,
+        /architecture is for a family with a backend: api, fullstack\. The spa family has none: remove the line\./,
     );
     assert.match(
         problems({ family: 'api', database: 'mongo', gates: required('api') }),
