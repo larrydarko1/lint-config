@@ -613,6 +613,10 @@ Run each step, then `npm run ci:check` at the end.
   don't run the gate.
 - A setting another family has no use for is refused in plain English: "The api family has none",
   not "A api project has none".
+- `larry upgrade` moves a Tailwind project's `tailwind-standards` script, and an spa's `db-drift`
+  script, into `larry.config.ts`. It listed the gates as though every app were styled with SCSS and
+  every spa stored no data, so it left those scripts in place as gates the project doesn't run. It
+  now goes by the `styling` and `database` the config names, or the ones the project depends on.
 
 ## [0.4.1] - 2026-11-28
 

@@ -183,6 +183,59 @@ test('the larry.config.ts that upgrade writes names the frontend, styling and da
     );
 });
 
+/** The LEGACY scripts, and a tailwind-standards and a db-drift script, which only a Tailwind spa that stores data runs. */
+const STYLED_AND_STORED = {
+    'scripts/checks/check-tailwind-standards.ts': gateScript(
+        'tailwind-standards',
+        'checkTailwindStandards',
+        "checkTailwindStandards({ roots: ['src'] });",
+    ),
+    'scripts/checks/check-db-drift.ts': gateScript('db-drift', 'checkDbDrift', 'checkDbDrift({});'),
+};
+
+test('upgrade moves the gate scripts of the styling and database the project depends on', (t) => {
+    const manifest = JSON.parse(LEGACY['package.json']);
+    const root = project(t, {
+        ...STYLED_AND_STORED,
+        'package.json': JSON.stringify({
+            ...manifest,
+            dependencies: { '@supabase/supabase-js': '^2.0.0' },
+            devDependencies: { tailwindcss: '^4.0.0' },
+        }),
+    });
+    const result = larry(root, 'upgrade');
+    assert.equal(result.code, 0, result.err);
+    assert.doesNotMatch(result.out, /is not a gate spa projects run/);
+    const config = read(root, 'larry.config.ts');
+    assert.match(config, /'tailwind-standards': \{ roots: \['src'\] \}/);
+    assert.match(config, /'db-drift': \{\}/);
+    assert.doesNotMatch(config, /'scss-standards'/);
+});
+
+test('upgrade moves the gate scripts of the styling and database larry.config.ts names', (t) => {
+    const root = project(t, {
+        ...STYLED_AND_STORED,
+        'larry.config.ts': [
+            "import { defineConfig } from '@larrydarko/lint-config/config';",
+            '',
+            'export default defineConfig({',
+            "    family: 'spa',",
+            "    frontend: 'vue',",
+            "    styling: 'tailwind',",
+            "    database: 'supabase',",
+            '    gates: {},',
+            '});',
+            '',
+        ].join('\n'),
+    });
+    const result = larry(root, 'upgrade');
+    assert.equal(result.code, 0, result.err);
+    assert.doesNotMatch(result.out, /is not a gate spa projects run/);
+    const config = read(root, 'larry.config.ts');
+    assert.match(config, /'tailwind-standards': \{ roots: \['src'\] \}/);
+    assert.match(config, /'db-drift': \{\}/);
+});
+
 test('each gate script that only calls its gate moves into a new larry.config.ts, and what ran it runs larry check', (t) => {
     const root = project(t);
     const result = larry(root, 'upgrade');

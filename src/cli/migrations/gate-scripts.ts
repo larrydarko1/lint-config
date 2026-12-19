@@ -12,12 +12,14 @@ import path from 'node:path';
 import ts from 'typescript';
 
 import { CONFIG_FILES } from '../../config.ts';
+import { databaseOf, type Database } from '../../eslint/database.ts';
+import { frameworkOf, stylingOf, type Styling } from '../../eslint/frontend.ts';
 import { isFamily, type PresetName } from '../../eslint/presets.ts';
 import { isRecord } from '../../gates/lib/json.ts';
 import { plural } from '../../gates/lib/report.ts';
 import { gatesFor } from '../../gates/registry.ts';
 import { SELF_NAME } from '../../toolchain.ts';
-import { choiceLines, detectChoices } from '../choices.ts';
+import { choiceLines, detectChoices, type Choices } from '../choices.ts';
 import { prettify } from '../format.ts';
 import {
     applyEdits,
@@ -66,8 +68,9 @@ export async function moveGateScripts(tree: Tree): Promise<string[]> {
             `The project has gate scripts, but neither larry.config.ts nor eslint.config.js names the project's family. Add \`family\` to larry.config.ts (\`npx larry init <family>\` writes one) and run \`larry upgrade\` again.`,
         );
     }
-    const configText = (existing === undefined ? undefined : tree.read(existing)) ?? skeleton(tree, family);
-    const { source, gates } = parseConfig(configFile, configText);
+    const detected = detectChoices(tree, family);
+    const configText = (existing === undefined ? undefined : tree.read(existing)) ?? skeleton(family, detected);
+    const { source, gates, settings } = parseConfig(configFile, configText);
     if (gates === null) {
         throw new Error(
             `${configFile} does not default-export defineConfig({ family, gates: { … } }), so the gate scripts have nowhere to go.`,
@@ -76,7 +79,8 @@ export async function moveGateScripts(tree: Tree): Promise<string[]> {
 
     const manifest = readManifest(tree);
     const scripts = isRecord(manifest['scripts']) ? manifest['scripts'] : {};
-    const runs: readonly string[] = gatesFor(family);
+    const { styling, database } = chosen(family, settings, detected);
+    const runs: readonly string[] = gatesFor(family, styling, database);
     const taken = importsOf(source);
     /** The names the config declares at its top level, and those the moved scripts' `const`s add. */
     const declared = new Set(source.statements.flatMap(topLevelNames));
@@ -221,7 +225,7 @@ function familyOf(tree: Tree, configFile: string | undefined): PresetName | unde
     const configText = configFile === undefined ? undefined : tree.read(configFile);
     const named =
         configText !== undefined && configFile !== undefined
-            ? parseConfig(configFile, configText).family
+            ? parseConfig(configFile, configText).settings['family']
             : ESLINT_CONFIGS.map((file) => /\bpreset:\s*['"]([\w-]+)['"]/.exec(tree.read(file) ?? '')?.[1]).find(
                   (preset) => preset !== undefined,
               );
@@ -370,15 +374,33 @@ function readManifest(tree: Tree): Manifest {
     return manifest;
 }
 
+/**
+ * The styling and database the gates are listed by: what larry.config.ts names, where it
+ * names one the family takes, else what the project depends on.
+ */
+function chosen(
+    family: PresetName,
+    settings: Readonly<Record<string, string>>,
+    detected: Choices,
+): { styling: Styling | null; database: Database | null } {
+    const frontend = frameworkOf(family, settings['frontend']);
+    const styling = 'problem' in frontend ? frontend : stylingOf(family, frontend.frontend, settings['styling']);
+    const database = databaseOf(family, settings['database']);
+    return {
+        styling: 'problem' in styling ? detected.styling : styling.styling,
+        database: 'problem' in database ? detected.database : database.database,
+    };
+}
+
 /** A config naming the family and each choice it leaves, as `larry init` would detect them, with no gates yet. */
-const skeleton = (tree: Tree, family: PresetName): string =>
+const skeleton = (family: PresetName, choices: Choices): string =>
     [
         "// The gates `larry check` runs, and each one's options. The editor lists every option a gate takes.",
         `import { defineConfig } from '${SELF_NAME}/config';`,
         '',
         'export default defineConfig({',
         `    family: '${family}',`,
-        ...choiceLines(family, detectChoices(tree, family)),
+        ...choiceLines(family, choices),
         '    gates: {},',
         '});',
         '',
