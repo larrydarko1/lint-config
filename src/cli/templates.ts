@@ -17,8 +17,8 @@ import {
 } from '../eslint/presets.ts';
 import { SCHEMES, type Versioning } from '../gates/lib/versioning.ts';
 import { gatesFor } from '../gates/registry.ts';
-import { choiceLines, type Choices } from './choices.ts';
 import { SELF_NAME } from '../toolchain.ts';
+import { choiceLines, type Choices } from './choices.ts';
 
 export type Distribution = 'open' | 'closed';
 
