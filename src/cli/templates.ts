@@ -4,8 +4,7 @@
  * whose options name the project's own files skipped with what it needs.
  */
 import { databaseRules } from '../eslint/api/database-rules.ts';
-import type { Architecture } from '../eslint/architecture.ts';
-import { databaseTools, defaultDatabase, type Database } from '../eslint/database.ts';
+import { databaseTools, type Database } from '../eslint/database.ts';
 import { standardsName } from '../eslint/family.ts';
 import { isAppFamily, type Frontend, type Styling } from '../eslint/frontend.ts';
 import { databaseAdapterDir } from '../eslint/fullstack/hexagonal.ts';
@@ -18,6 +17,7 @@ import {
 } from '../eslint/presets.ts';
 import { SCHEMES, type Versioning } from '../gates/lib/versioning.ts';
 import { gatesFor } from '../gates/registry.ts';
+import { choiceLines, type Choices } from './choices.ts';
 import { SELF_NAME } from '../toolchain.ts';
 
 export type Distribution = 'open' | 'closed';
@@ -28,7 +28,7 @@ export type Runtime = 'node' | 'browser' | 'both';
 /** A full-stack repository's services and shared packages, as found on disk. */
 export type FoundRoles = { services: string[]; shared: string[] };
 
-type Scaffold = {
+type Scaffold = Choices & {
     family: PresetName;
     distribution: Distribution;
     /** How releases are numbered: the family's scheme, or the one a base project chose. */
@@ -41,14 +41,6 @@ type Scaffold = {
     ciScripts: string[];
     /** The Node major the code is written for, which CI installs: the family's, or the one a base project names. */
     nodeMajor: number;
-    /** The framework an app's frontend is built with, or null for a family that has none. */
-    frontend: Frontend | null;
-    /** How an app's frontend is styled, or null for a family that has none. */
-    styling: Styling | null;
-    /** What the backend stores its data in, or null for a family with no backend. */
-    database: Database | null;
-    /** How the backend is built, when init found it is not the family's default; null otherwise. */
-    architecture: Architecture | null;
     /** The full-stack family only: the services and shared packages there. */
     roles?: FoundRoles;
     /** The base family only: the paths its eslint.config.js names, since it assumes none. */
@@ -242,10 +234,7 @@ function larryConfig(scaffold: Scaffold): string {
         ...(family === 'base'
             ? [`    versioning: '${scaffold.versioning}',`, `    nodeMajor: ${scaffold.nodeMajor},`]
             : []),
-        ...(frontend !== null && frontend !== 'vue' ? [`    frontend: '${frontend}',`] : []),
-        ...(styling === 'tailwind' ? ["    styling: 'tailwind',"] : []),
-        ...(database !== null && database !== defaultDatabase(family) ? [`    database: '${database}',`] : []),
-        ...(scaffold.architecture === null ? [] : [`    architecture: '${scaffold.architecture}',`]),
+        ...choiceLines(family, scaffold),
         '    gates: {',
         ...configured.map(([name, options]) => `        '${name}': ${options},`),
         ...(skipped.length > 0

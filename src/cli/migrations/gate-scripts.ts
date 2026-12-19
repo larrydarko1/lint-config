@@ -17,6 +17,7 @@ import { isRecord } from '../../gates/lib/json.ts';
 import { plural } from '../../gates/lib/report.ts';
 import { gatesFor } from '../../gates/registry.ts';
 import { SELF_NAME } from '../../toolchain.ts';
+import { choiceLines, detectChoices } from '../choices.ts';
 import { prettify } from '../format.ts';
 import {
     applyEdits,
@@ -65,7 +66,7 @@ export async function moveGateScripts(tree: Tree): Promise<string[]> {
             `The project has gate scripts, but neither larry.config.ts nor eslint.config.js names the project's family. Add \`family\` to larry.config.ts (\`npx larry init <family>\` writes one) and run \`larry upgrade\` again.`,
         );
     }
-    const configText = (existing === undefined ? undefined : tree.read(existing)) ?? skeleton(family);
+    const configText = (existing === undefined ? undefined : tree.read(existing)) ?? skeleton(tree, family);
     const { source, gates } = parseConfig(configFile, configText);
     if (gates === null) {
         throw new Error(
@@ -369,12 +370,17 @@ function readManifest(tree: Tree): Manifest {
     return manifest;
 }
 
-const skeleton = (family: PresetName): string =>
+/** A config naming the family and each choice it leaves, as `larry init` would detect them, with no gates yet. */
+const skeleton = (tree: Tree, family: PresetName): string =>
     [
         "// The gates `larry check` runs, and each one's options. The editor lists every option a gate takes.",
         `import { defineConfig } from '${SELF_NAME}/config';`,
         '',
-        `export default defineConfig({ family: '${family}', gates: {} });`,
+        'export default defineConfig({',
+        `    family: '${family}',`,
+        ...choiceLines(family, detectChoices(tree, family)),
+        '    gates: {},',
+        '});',
         '',
     ].join('\n');
 

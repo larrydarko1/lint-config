@@ -19,21 +19,36 @@ import { fullstackStandards } from '../src/eslint/fullstack/index.ts';
 import { spaStandards } from '../src/eslint/spa/index.ts';
 import { tauriStandards } from '../src/eslint/tauri/index.ts';
 import { NAMING_CONVENTION, REACT_NAMING_CONVENTION } from '../src/eslint/rules/naming.ts';
+import { statedRoot, writeStatedConfig } from './presets/stated-root.js';
 
 const ROOT = '/tmp/lint-config-frontend-test';
 
 const roots = [];
 after(() => roots.forEach((root) => rmSync(root, { recursive: true, force: true })));
 
-/** A project root whose larry.config.ts holds `config`, the file's whole text. */
-const rootWith = (config) => {
+/** An empty project root, removed after the suite. */
+const emptyRoot = () => {
     const root = mkdtempSync(path.join(tmpdir(), 'lint-config-frontend-'));
     roots.push(root);
+    return root;
+};
+
+/** A project root whose larry.config.ts holds `config`, the file's whole text. */
+const rootWith = (config) => {
+    const root = emptyRoot();
     writeFileSync(path.join(root, 'larry.config.ts'), config);
     return root;
 };
 
-const REACT_ROOT = rootWith("export default { frontend: 'react' };\n");
+/** A root of its own for a single-page app built with `frontend`, to write source files into. */
+const spaRoot = (frontend) => {
+    const root = emptyRoot();
+    writeStatedConfig(root, 'spa', { frontend });
+    return root;
+};
+
+/** Where ESLint resolves files from; each config reads its family's choices from a root of its own. */
+const REACT_ROOT = emptyRoot();
 
 const resolve = async (config, file, root = ROOT) => {
     const eslint = new ESLint({ overrideConfigFile: true, baseConfig: config, cwd: root });
@@ -48,7 +63,8 @@ const REACT_APPS = [
     ['tauri', tauriStandards, 'src/components/Card.tsx', 'tests/components/Card.test.tsx'],
 ];
 
-const reactConfig = (preset, standards) => larry({ preset, rootDir: REACT_ROOT, standards: standards() });
+const reactConfig = (preset, standards) =>
+    larry({ preset, rootDir: statedRoot(preset, { frontend: 'react' }), standards: standards() });
 const resolveReact = (config, file) => resolve(config, file, REACT_ROOT);
 
 test('a React app keeps the app rules, with the notification module among its hooks', async () => {
@@ -99,7 +115,10 @@ test('a React app gets the hooks and React rules in its browser code, every one 
             assert.equal(rules[`@eslint-react/${rule}`]?.[0], 0, `${preset} @eslint-react/${rule}`);
         }
     }
-    const vue = await resolve(larry({ preset: 'spa', rootDir: ROOT, standards: spaStandards() }), 'src/App.vue');
+    const vue = await resolve(
+        larry({ preset: 'spa', rootDir: statedRoot('spa'), standards: spaStandards() }),
+        'src/App.vue',
+    );
     assert.deepEqual(
         Object.keys(vue.rules).filter((rule) => /^(?:react-hooks|@eslint-react)\//.test(rule)),
         [],
@@ -107,7 +126,7 @@ test('a React app gets the hooks and React rules in its browser code, every one 
 });
 
 test('a hook called conditionally is reported once, by the React team’s plugin', async () => {
-    const root = rootWith("export default { frontend: 'react' };\n");
+    const root = spaRoot('react');
     mkdirSync(path.join(root, 'src'));
     writeFileSync(
         path.join(root, 'tsconfig.json'),
@@ -150,7 +169,7 @@ test('a hook called conditionally is reported once, by the React team’s plugin
     ]);
 });
 
-const ANGULAR_ROOT = rootWith("export default { frontend: 'angular' };\n");
+const ANGULAR_ROOT = emptyRoot();
 
 /** Each app family as an Angular app: a component, its template, and a component test. */
 const ANGULAR_APPS = [
@@ -165,7 +184,8 @@ const ANGULAR_APPS = [
     ['tauri', tauriStandards, 'src/app/notes/note-list', 'tests/app/notes/note-list.test.ts'],
 ];
 
-const angularConfig = (preset, standards) => larry({ preset, rootDir: ANGULAR_ROOT, standards: standards() });
+const angularConfig = (preset, standards) =>
+    larry({ preset, rootDir: statedRoot(preset, { frontend: 'angular' }), standards: standards() });
 const resolveAngular = (config, file) => resolve(config, file, ANGULAR_ROOT);
 const on = (rules, rule) => rules[rule]?.[0] === 2;
 
@@ -234,7 +254,7 @@ test("an Angular app's CLI cache is not linted: `ng serve` leaves bundled depend
 });
 
 test("a component's inline template is linted as a template, through angular-eslint's processor", async () => {
-    const root = rootWith("export default { frontend: 'angular' };\n");
+    const root = spaRoot('angular');
     mkdirSync(path.join(root, 'src/app'), { recursive: true });
     writeFileSync(
         path.join(root, 'tsconfig.json'),
@@ -272,8 +292,8 @@ test("a component's inline template is linted as a template, through angular-esl
     }
 });
 
-test('a Vue app is the default, and keeps its notification module among its composables', async () => {
-    const config = larry({ preset: 'spa', rootDir: ROOT, standards: spaStandards() });
+test('a Vue app keeps its notification module among its composables', async () => {
+    const config = larry({ preset: 'spa', rootDir: statedRoot('spa'), standards: spaStandards() });
     const { rules } = await resolve(config, 'src/composables/useFeed.ts');
     assert.deepEqual(rules['larry/notify-usage'], [2, { folder: 'composables' }]);
     assert.equal(rules['vue/require-typed-ref']?.[0], 2);
@@ -282,12 +302,17 @@ test('a Vue app is the default, and keeps its notification module among its comp
 
 test('a frontend is refused where the family has none, or the framework is unknown', () => {
     assert.throws(
-        () => larry({ preset: 'api', rootDir: REACT_ROOT, standards: apiStandards() }),
+        () => larry({ preset: 'api', rootDir: statedRoot('api', { frontend: 'react' }), standards: apiStandards() }),
         /^Error: larry\.config\.ts: frontend is for a family that ships one: .* A api project has none/,
     );
-    const svelte = rootWith("export default { frontend: 'svelte' };\n");
-    assert.throws(() => larry({ preset: 'spa', rootDir: svelte }), /'vue', 'react' or 'angular', not "svelte"/);
-    assert.throws(() => larry({ preset: 'spa', rootDir: REACT_ROOT, vue: true }), /a React app has none/);
+    assert.throws(
+        () => larry({ preset: 'spa', rootDir: statedRoot('spa', { frontend: 'svelte' }) }),
+        /'vue', 'react' or 'angular', not "svelte"/,
+    );
+    assert.throws(
+        () => larry({ preset: 'spa', rootDir: statedRoot('spa', { frontend: 'react' }), vue: true }),
+        /a React app has none/,
+    );
 });
 
 test('the framework is read through defineConfig, satisfies and a const, as a config is written', async () => {
@@ -295,7 +320,7 @@ test('the framework is read through defineConfig, satisfies and a const, as a co
         [
             "import { defineConfig } from '@larrydarko/lint-config/config';",
             '',
-            "const config = defineConfig({ family: 'spa', 'frontend': 'react', gates: {} });",
+            "const config = defineConfig({ family: 'spa', 'frontend': 'react', styling: 'scss', database: 'none', gates: {} });",
             '',
             'export default (config satisfies object);',
         ].join('\n'),
@@ -309,7 +334,9 @@ test('the framework is read through defineConfig, satisfies and a const, as a co
 });
 
 test('a preset that is not the family larry.config.ts runs the gates of fails the config', () => {
-    const root = rootWith("export default defineConfig({ family: 'spa', gates: {} });\n");
+    const root = rootWith(
+        "export default defineConfig({ family: 'spa', frontend: 'vue', styling: 'scss', database: 'none', gates: {} });\n",
+    );
     assert.throws(
         () => larry({ preset: 'tauri', rootDir: root }),
         /larry\(\{ preset: 'tauri' \}\) lints as one family, and larry\.config\.ts runs the gates of another, "spa"/,
@@ -363,7 +390,7 @@ test('a React app may name a property that holds a component in PascalCase, and 
         (await resolve(config, 'src/router.tsx', root)).rules['@typescript-eslint/naming-convention'].slice(1);
     assert.deepEqual(await naming(reactConfig('spa', spaStandards), REACT_ROOT), REACT_NAMING_CONVENTION.slice(1));
     assert.deepEqual(
-        await naming(larry({ preset: 'spa', rootDir: ROOT, standards: spaStandards() })),
+        await naming(larry({ preset: 'spa', rootDir: statedRoot('spa'), standards: spaStandards() })),
         NAMING_CONVENTION.slice(1),
     );
 });

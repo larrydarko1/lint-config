@@ -10,7 +10,7 @@ import { ESLint, RuleTester } from 'eslint';
 import globals from 'globals';
 import ts from 'typescript-eslint';
 import vueParser from 'vue-eslint-parser';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -19,6 +19,7 @@ import { notificationRules } from '../src/eslint/rules/notifications.ts';
 import * as electron from '../src/eslint/electron/index.ts';
 import * as fullstack from '../src/eslint/fullstack/index.ts';
 import * as spa from '../src/eslint/spa/index.ts';
+import { statedRoot } from './presets/stated-root.js';
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -518,8 +519,16 @@ const severityOf = async (config, file, rule) => {
 };
 
 test('the notification rules run on the Vue app, catch-reports and notify-translated outside its tests', async () => {
-    const electronConfig = larry({ preset: 'electron', rootDir: ROOT, standards: electron.electronStandards() });
-    const fullstackConfig = larry({ preset: 'fullstack', rootDir: ROOT, standards: fullstack.fullstackStandards() });
+    const electronConfig = larry({
+        preset: 'electron',
+        rootDir: statedRoot('electron'),
+        standards: electron.electronStandards(),
+    });
+    const fullstackConfig = larry({
+        preset: 'fullstack',
+        rootDir: statedRoot('fullstack'),
+        standards: fullstack.fullstackStandards(),
+    });
     for (const rule of ['larry/notify-usage', 'larry/catch-reports', 'larry/notify-translated']) {
         assert.equal(await severityOf(electronConfig, 'src/renderer/composables/vault/useVault.ts', rule), 2, rule);
         assert.equal(await severityOf(fullstackConfig, 'frontend/src/composables/useFeed.ts', rule), 2, rule);
@@ -534,7 +543,11 @@ test('the notification rules run on the Vue app, catch-reports and notify-transl
 });
 
 test('a single-language app keeps the notify rules but not notify-translated', async () => {
-    const config = larry({ preset: 'electron', rootDir: ROOT, standards: electron.electronStandards({ i18n: false }) });
+    const config = larry({
+        preset: 'electron',
+        rootDir: statedRoot('electron'),
+        standards: electron.electronStandards({ i18n: false }),
+    });
     const file = 'src/renderer/composables/vault/useVault.ts';
     assert.equal(await severityOf(config, file, 'larry/notify-usage'), 2);
     assert.equal(await severityOf(config, file, 'larry/catch-reports'), 2);
@@ -542,11 +555,14 @@ test('a single-language app keeps the notify rules but not notify-translated', a
 });
 
 const angularRoot = mkdtempSync(path.join(tmpdir(), 'lint-config-notify-ng-'));
-writeFileSync(path.join(angularRoot, 'larry.config.ts'), "export default { frontend: 'angular' };\n");
 after(() => rmSync(angularRoot, { recursive: true, force: true }));
 
 test("an Angular app's notification rules run on its code and its app.html, with the service's own folder", async () => {
-    const config = larry({ preset: 'spa', rootDir: angularRoot, standards: spa.spaStandards() });
+    const config = larry({
+        preset: 'spa',
+        rootDir: statedRoot('spa', { frontend: 'angular' }),
+        standards: spa.spaStandards(),
+    });
     const eslint = new ESLint({ overrideConfigFile: true, baseConfig: config, cwd: angularRoot });
     const rules = async (file) => (await eslint.calculateConfigForFile(`${angularRoot}/${file}`))?.rules ?? {};
     const code = await rules('src/app/notes/note-list.ts');

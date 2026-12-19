@@ -16,8 +16,9 @@ import { pathToFileURL } from 'node:url';
 import { runGates, summarise } from '../src/cli/check.ts';
 import { loadConfig } from '../src/cli/load-config.ts';
 import { isRequired, unknownOptionProblems } from '../src/cli/options.ts';
-import { defaultDatabase } from '../src/eslint/database.ts';
+import { assumedDatabase } from '../src/eslint/database.ts';
 import { gatesFor } from '../src/gates/registry.ts';
+import { FAMILY_CHOICES } from './presets/stated-root.js';
 
 const LARRY = path.resolve(import.meta.dirname, '../src/cli/larry.ts');
 const CONFIG_MODULE = pathToFileURL(path.resolve(import.meta.dirname, '../src/config.ts')).href;
@@ -51,12 +52,15 @@ const larry = (cwd, ...args) => {
 };
 
 /** The gates a config must name, each skipped: the least `gates` the types accept. */
-const required = (family, styling, database = defaultDatabase(family)) =>
+const required = (family, styling, database = assumedDatabase(family)) =>
     Object.fromEntries(
         gatesFor(family, styling, database)
             .filter((name) => isRequired(name, database))
             .map((name) => [name, { skip: `${name} is not what this test reads` }]),
     );
+
+/** A full-stack project's settings, but for its database. */
+const FULLSTACK_WITHOUT_DATABASE = { family: 'fullstack', ...FAMILY_CHOICES.fullstack, database: undefined };
 
 /** A library config that skips every gate but secrets and licences. */
 const LIBRARY = {
@@ -126,7 +130,7 @@ test('every problem in the config is listed at once, and nothing runs', (t) => {
 
 test('a gate that needs options is named, if only to skip it; one with defaults may be left out', (t) => {
     const { licenses: _licenses, contrast: _contrast, ...rest } = required('spa');
-    const missing = larry(repo(t, configFile({ family: 'spa', gates: rest })), 'check');
+    const missing = larry(repo(t, configFile({ family: 'spa', ...FAMILY_CHOICES.spa, gates: rest })), 'check');
     assert.equal(missing.code, 2);
     assert.match(
         missing.err,
@@ -135,7 +139,11 @@ test('a gate that needs options is named, if only to skip it; one with defaults 
     assert.equal(missing.out, '');
 
     assert.ok(!isRequired('changelog'));
-    const named = larry(repo(t, configFile({ family: 'spa', gates: required('spa') })), 'check', 'changelog');
+    const named = larry(
+        repo(t, configFile({ family: 'spa', ...FAMILY_CHOICES.spa, gates: required('spa') })),
+        'check',
+        'changelog',
+    );
     assert.doesNotMatch(named.err, /need options only this project can give/);
 });
 
@@ -174,7 +182,10 @@ test('a base config names its versioning and Node major, and no other family may
 });
 
 test('an app names its frontend, the framework must be one larry knows, and a family without a frontend names none', (t) => {
-    const unknown = larry(repo(t, configFile({ family: 'spa', frontend: 'svelte', gates: {} })), 'check');
+    const unknown = larry(
+        repo(t, configFile({ family: 'spa', ...FAMILY_CHOICES.spa, frontend: 'svelte', gates: {} })),
+        'check',
+    );
     assert.equal(unknown.code, 2);
     assert.match(unknown.err, /frontend is 'vue', 'react' or 'angular', not "svelte"\./);
 
@@ -186,23 +197,61 @@ test('an app names its frontend, the framework must be one larry knows, and a fa
     );
 });
 
-test("the loaded config carries the app's frontend, Vue when it names none, and null without one, unless a base project names one", async (t) => {
+test("the loaded config carries the app's frontend, null without one, and a base project's when it names one", async (t) => {
     const frontend = async (config) => (await loadConfig(repo(t, configFile(config)))).frontend;
-    assert.equal(await frontend({ family: 'spa', gates: required('spa') }), 'vue');
-    assert.equal(await frontend({ family: 'electron', frontend: 'react', gates: required('electron') }), 'react');
-    assert.equal(await frontend({ family: 'fullstack', frontend: 'vue', gates: required('fullstack') }), 'vue');
+    assert.equal(await frontend({ family: 'spa', ...FAMILY_CHOICES.spa, gates: required('spa') }), 'vue');
+    assert.equal(
+        await frontend({
+            family: 'electron',
+            ...FAMILY_CHOICES.electron,
+            frontend: 'react',
+            gates: required('electron'),
+        }),
+        'react',
+    );
+    assert.equal(
+        await frontend({
+            family: 'fullstack',
+            ...FAMILY_CHOICES.fullstack,
+            frontend: 'vue',
+            gates: required('fullstack'),
+        }),
+        'vue',
+    );
     assert.equal(await frontend(LIBRARY), null);
-    assert.equal(await frontend({ family: 'api', gates: required('api') }), null);
+    assert.equal(await frontend({ family: 'api', ...FAMILY_CHOICES.api, gates: required('api') }), null);
     const base = { family: 'base', versioning: 'semver', nodeMajor: 26, gates: required('base', null) };
     assert.equal(await frontend(base), null);
-    assert.equal(await frontend({ ...base, frontend: 'react', gates: required('base', 'scss') }), 'react');
+    assert.equal(
+        await frontend({ ...base, frontend: 'react', styling: 'scss', gates: required('base', 'scss') }),
+        'react',
+    );
 });
 
-test('an app is styled with SCSS unless it names Tailwind, and only a project with a frontend names a styling', async (t) => {
+test('an app that names no frontend, styling or database is refused, each named once with what to write', (t) => {
+    const config = { family: 'spa', gates: required('spa') };
+    const result = larry(repo(t, configFile(config)), 'check');
+    assert.equal(result.code, 2);
+    const problems = result.err.split('\n').filter((line) => line.startsWith('  • '));
+    assert.deepEqual(problems, [
+        "  • spa projects name the framework their frontend is built with: frontend: 'vue', 'react' or 'angular'.",
+        "  • spa projects name what they store their data in: database: 'supabase' or 'none'.",
+    ]);
+    const noStyling = larry(repo(t, configFile({ ...config, frontend: 'vue', database: 'none' })), 'check');
+    assert.match(noStyling.err, /a project with a frontend names how it is styled: styling: 'scss' or 'tailwind'\./);
+    assert.doesNotMatch(noStyling.err, /would never be read/);
+});
+
+test("the loaded config carries the app's styling, and only a project with a frontend names one", async (t) => {
     const styling = async (config) => (await loadConfig(repo(t, configFile(config)))).styling;
-    assert.equal(await styling({ family: 'spa', gates: required('spa') }), 'scss');
+    assert.equal(await styling({ family: 'spa', ...FAMILY_CHOICES.spa, gates: required('spa') }), 'scss');
     assert.equal(
-        await styling({ family: 'tauri', styling: 'tailwind', gates: required('tauri', 'tailwind') }),
+        await styling({
+            family: 'tauri',
+            ...FAMILY_CHOICES.tauri,
+            styling: 'tailwind',
+            gates: required('tauri', 'tailwind'),
+        }),
         'tailwind',
     );
     assert.equal(await styling(LIBRARY), null);
@@ -215,7 +264,7 @@ test('an app is styled with SCSS unless it names Tailwind, and only a project wi
 
     const problems = (config) => larry(repo(t, configFile(config)), 'check').err;
     assert.match(
-        problems({ family: 'spa', styling: 'css', gates: {} }),
+        problems({ family: 'spa', ...FAMILY_CHOICES.spa, styling: 'css', gates: {} }),
         /styling is 'scss' or 'tailwind', not "css"\./,
     );
     assert.match(
@@ -226,6 +275,10 @@ test('an app is styled with SCSS unless it names Tailwind, and only a project wi
         problems({ ...base, styling: 'tailwind' }),
         /styling is for the frontend a base project names: add `frontend`, or remove the line\./,
     );
+    assert.match(
+        problems({ ...base, frontend: 'react' }),
+        /a project with a frontend names how it is styled: styling: 'scss' or 'tailwind'\./,
+    );
 });
 
 test("a Tailwind app doesn't run the SCSS gate, and configuring it says why", (t) => {
@@ -233,7 +286,12 @@ test("a Tailwind app doesn't run the SCSS gate, and configuring it says why", (t
     assert.ok(!gatesFor('spa', 'tailwind').includes('scss-standards'));
     assert.deepEqual(gatesFor('library'), gatesFor('library', null));
 
-    const config = { family: 'spa', styling: 'tailwind', gates: { 'scss-standards': { styles: 'src/styles' } } };
+    const config = {
+        family: 'spa',
+        ...FAMILY_CHOICES.spa,
+        styling: 'tailwind',
+        gates: { 'scss-standards': { styles: 'src/styles' } },
+    };
     const result = larry(repo(t, configFile(config)), 'check');
     assert.equal(result.code, 2);
     assert.match(
@@ -242,55 +300,91 @@ test("a Tailwind app doesn't run the SCSS gate, and configuring it says why", (t
     );
 });
 
-test('a backend stores its data in MongoDB unless it says none, an SPA in none unless it names Supabase', async (t) => {
+test('the loaded config carries the database a family stores its data in, which it names', async (t) => {
     const database = async (config) => (await loadConfig(repo(t, configFile(config)))).database;
-    assert.equal(await database({ family: 'api', gates: required('api') }), 'mongo');
-    assert.equal(await database({ family: 'fullstack', database: 'mongo', gates: required('fullstack') }), 'mongo');
-    assert.equal(await database({ family: 'api', database: 'none', gates: required('api', null, null) }), null);
-    assert.equal(await database({ family: 'spa', gates: required('spa') }), null);
+    assert.equal(await database({ family: 'api', ...FAMILY_CHOICES.api, gates: required('api') }), 'mongo');
     assert.equal(
-        await database({ family: 'spa', database: 'supabase', gates: required('spa', undefined, 'supabase') }),
+        await database({
+            family: 'fullstack',
+            ...FAMILY_CHOICES.fullstack,
+            database: 'mongo',
+            gates: required('fullstack'),
+        }),
+        'mongo',
+    );
+    assert.equal(
+        await database({ family: 'api', ...FAMILY_CHOICES.api, database: 'none', gates: required('api', null, null) }),
+        null,
+    );
+    assert.equal(await database({ family: 'spa', ...FAMILY_CHOICES.spa, gates: required('spa') }), null);
+    assert.equal(
+        await database({
+            family: 'spa',
+            ...FAMILY_CHOICES.spa,
+            database: 'supabase',
+            gates: required('spa', undefined, 'supabase'),
+        }),
         'supabase',
     );
 
     const problems = (config) => larry(repo(t, configFile(config)), 'check').err;
     assert.match(
-        problems({ family: 'api', database: 'sqlite', gates: {} }),
+        problems({ family: 'api', ...FAMILY_CHOICES.api, database: 'sqlite', gates: {} }),
         /database is 'mongo', 'postgres' or 'none', not "sqlite"\./,
     );
     assert.match(
-        problems({ family: 'spa', database: 'mongo', gates: required('spa') }),
+        problems({ family: 'spa', ...FAMILY_CHOICES.spa, database: 'mongo', gates: required('spa') }),
         /in spa projects, database is 'supabase' or 'none', not "mongo"\./,
     );
     assert.match(
-        problems({ family: 'api', database: 'supabase', gates: required('api') }),
+        problems({ family: 'api', ...FAMILY_CHOICES.api, database: 'supabase', gates: required('api') }),
         /in api projects, database is 'mongo', 'postgres' or 'none', not "supabase"\./,
     );
     const base = { family: 'base', versioning: 'semver', nodeMajor: 26, gates: required('base', null) };
     assert.match(problems({ ...base, database: 'none' }), /base projects have none: remove the line\./);
+    const unnamed = problems({ ...FULLSTACK_WITHOUT_DATABASE, gates: required('fullstack') });
+    assert.match(
+        unnamed,
+        /fullstack projects name what they store their data in: database: 'mongo', 'postgres' or 'none'\./,
+    );
+    assert.doesNotMatch(unnamed, /would never be read/);
 });
 
-test('a backend is layered unless it says hexagonal, which only a full-stack project may', async (t) => {
+test("the loaded config carries the backend's architecture, which only a full-stack project may make hexagonal", async (t) => {
     const architecture = async (config) => (await loadConfig(repo(t, configFile(config)))).architecture;
-    assert.equal(await architecture({ family: 'api', gates: required('api') }), 'layered');
+    assert.equal(await architecture({ family: 'api', ...FAMILY_CHOICES.api, gates: required('api') }), 'layered');
     assert.equal(
-        await architecture({ family: 'fullstack', architecture: 'hexagonal', gates: required('fullstack') }),
+        await architecture({
+            family: 'fullstack',
+            ...FAMILY_CHOICES.fullstack,
+            architecture: 'hexagonal',
+            gates: required('fullstack'),
+        }),
         'hexagonal',
     );
-    assert.equal(await architecture({ family: 'spa', gates: required('spa') }), null);
+    assert.equal(await architecture({ family: 'spa', ...FAMILY_CHOICES.spa, gates: required('spa') }), null);
 
     const problems = (config) => larry(repo(t, configFile(config)), 'check').err;
     assert.match(
-        problems({ family: 'api', architecture: 'hexagonal', gates: required('api') }),
+        problems({ family: 'api', ...FAMILY_CHOICES.api, architecture: 'hexagonal', gates: required('api') }),
         /in api projects, architecture is 'layered', not "hexagonal"\. A hexagonal core is a package of its own/,
     );
     assert.match(
-        problems({ family: 'fullstack', architecture: 'onion', gates: required('fullstack') }),
+        problems({
+            family: 'fullstack',
+            ...FAMILY_CHOICES.fullstack,
+            architecture: 'onion',
+            gates: required('fullstack'),
+        }),
         /in fullstack projects, architecture is 'layered' or 'hexagonal', not "onion"\./,
     );
     assert.match(
-        problems({ family: 'spa', architecture: 'layered', gates: required('spa') }),
+        problems({ family: 'spa', ...FAMILY_CHOICES.spa, architecture: 'layered', gates: required('spa') }),
         /architecture is for a family with a backend: api, fullstack\. A spa project has none: remove the line\./,
+    );
+    assert.match(
+        problems({ family: 'api', database: 'mongo', gates: required('api') }),
+        /api projects name how their backend is built: architecture: 'layered'\./,
     );
 });
 
@@ -299,7 +393,12 @@ test("a backend with no database doesn't run db-drift, and configuring it says w
     assert.ok(!gatesFor('api', null, null).includes('db-drift'));
     assert.ok(gatesFor('api', null, null).includes('security-drift'), 'only the database gate goes');
 
-    const config = { family: 'api', database: 'none', gates: { 'db-drift': { skip: 'no database yet' } } };
+    const config = {
+        family: 'api',
+        ...FAMILY_CHOICES.api,
+        database: 'none',
+        gates: { 'db-drift': { skip: 'no database yet' } },
+    };
     const result = larry(repo(t, configFile(config)), 'check');
     assert.equal(result.code, 2);
     assert.match(
@@ -310,10 +409,30 @@ test("a backend with no database doesn't run db-drift, and configuring it says w
 
 test('a setting larry check cannot read refuses no gate for it: the setting alone is named', (t) => {
     for (const config of [
-        { family: 'spa', frontend: 'svelte', gates: { 'scss-standards': { skip: 'styled elsewhere' } } },
-        { family: 'spa', styling: 'less', gates: { 'scss-standards': { skip: 'styled elsewhere' } } },
-        { family: 'api', database: 'mysql', gates: { 'db-drift': { skip: 'no migrations yet' } } },
-        { family: 'spa', database: 'firebase', gates: { 'db-drift': { skip: 'no migrations yet' } } },
+        {
+            family: 'spa',
+            ...FAMILY_CHOICES.spa,
+            frontend: 'svelte',
+            gates: { 'scss-standards': { skip: 'styled elsewhere' } },
+        },
+        {
+            family: 'spa',
+            ...FAMILY_CHOICES.spa,
+            styling: 'less',
+            gates: { 'scss-standards': { skip: 'styled elsewhere' } },
+        },
+        {
+            family: 'api',
+            ...FAMILY_CHOICES.api,
+            database: 'mysql',
+            gates: { 'db-drift': { skip: 'no migrations yet' } },
+        },
+        {
+            family: 'spa',
+            ...FAMILY_CHOICES.spa,
+            database: 'firebase',
+            gates: { 'db-drift': { skip: 'no migrations yet' } },
+        },
     ]) {
         const result = larry(repo(t, configFile(config)), 'check');
         assert.equal(result.code, 2);
@@ -322,7 +441,12 @@ test('a setting larry check cannot read refuses no gate for it: the setting alon
 });
 
 test("an spa with no database doesn't run db-drift either, and configuring it says why", (t) => {
-    const config = { family: 'spa', database: 'none', gates: { 'db-drift': { skip: 'no database yet' } } };
+    const config = {
+        family: 'spa',
+        ...FAMILY_CHOICES.spa,
+        database: 'none',
+        gates: { 'db-drift': { skip: 'no database yet' } },
+    };
     const result = larry(repo(t, configFile(config)), 'check');
     assert.equal(result.code, 2);
     assert.match(
@@ -335,7 +459,7 @@ test("an option only another database's rules read stops the run, though the gat
     const check = (database, gate, options) => {
         const stored = database === 'none' ? null : database;
         const gates = { ...required('api', null, stored), [gate]: options };
-        return larry(repo(t, configFile({ family: 'api', database, gates })), 'check');
+        return larry(repo(t, configFile({ family: 'api', ...FAMILY_CHOICES.api, database, gates })), 'check');
     };
 
     const postgres = check('postgres', 'db-drift', { manifest: 'src/db/manifest.ts' });
@@ -434,9 +558,12 @@ test("refactoring's files to leave unread are set from the config, and `skip` is
 test("the loaded config carries the family's scheme, or the one a base project names", async (t) => {
     const scheme = async (config) => (await loadConfig(repo(t, configFile(config)))).versioning;
     assert.equal(await scheme(LIBRARY), 'semver');
-    assert.equal(await scheme({ family: 'tauri', gates: required('tauri') }), 'semver');
-    assert.equal(await scheme({ family: 'spa', gates: required('spa') }), 'calver');
-    assert.equal(await scheme({ family: 'fullstack', gates: required('fullstack') }), 'calver');
+    assert.equal(await scheme({ family: 'tauri', ...FAMILY_CHOICES.tauri, gates: required('tauri') }), 'semver');
+    assert.equal(await scheme({ family: 'spa', ...FAMILY_CHOICES.spa, gates: required('spa') }), 'calver');
+    assert.equal(
+        await scheme({ family: 'fullstack', ...FAMILY_CHOICES.fullstack, gates: required('fullstack') }),
+        'calver',
+    );
     assert.equal(
         await scheme({ family: 'base', versioning: 'calver', nodeMajor: 26, gates: required('base', null) }),
         'calver',
@@ -446,9 +573,9 @@ test("the loaded config carries the family's scheme, or the one a base project n
 test("the loaded config carries the family's Node major, or the one a base project names", async (t) => {
     const major = async (config) => (await loadConfig(repo(t, configFile(config)))).nodeMajor;
     assert.equal(await major(LIBRARY), 24);
-    assert.equal(await major({ family: 'electron', gates: required('electron') }), 24);
-    assert.equal(await major({ family: 'spa', gates: required('spa') }), 26);
-    assert.equal(await major({ family: 'api', gates: required('api') }), 26);
+    assert.equal(await major({ family: 'electron', ...FAMILY_CHOICES.electron, gates: required('electron') }), 24);
+    assert.equal(await major({ family: 'spa', ...FAMILY_CHOICES.spa, gates: required('spa') }), 26);
+    assert.equal(await major({ family: 'api', ...FAMILY_CHOICES.api, gates: required('api') }), 26);
     assert.equal(
         await major({ family: 'base', versioning: 'semver', nodeMajor: 24, gates: required('base', null) }),
         24,
@@ -506,7 +633,7 @@ test('a TypeScript config is loaded with its types stripped, from any subdirecto
         'larry.config.ts': [
             `import { defineConfig } from '${CONFIG_MODULE}';`,
             `const distribution: 'open' | 'closed' = 'open';`,
-            `export default defineConfig({ family: 'spa', gates: { ...${JSON.stringify(required('spa'))}, licenses: { distribution } } });`,
+            `export default defineConfig({ family: 'spa', frontend: 'vue', styling: 'scss', database: 'none', gates: { ...${JSON.stringify(required('spa'))}, licenses: { distribution } } });`,
         ].join('\n'),
         'src/app.ts': 'export {};\n',
     });

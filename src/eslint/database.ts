@@ -1,7 +1,7 @@
 /**
  * The database a project stores its data in, named once in larry.config.ts as `database`:
- * `larry()` reads it from there and `larry check` gives it to the gates. A project with
- * none says `'none'`; a family no database is for leaves the line out.
+ * `larry()` reads it from there and `larry check` gives it to the gates. A family some
+ * database is for names one, or `'none'`; a family no database is for leaves the line out.
  *
  * Each database is a stack of rule groups: for a backend's, the rules every backend's
  * database shares, then its own. ESLint's rules (api/database-rules.ts) and db-drift's checks
@@ -75,8 +75,8 @@ export const DATABASES = {
     },
 } as const satisfies Record<string, DatabaseEntry>;
 
-/** What a backend stores its data in when larry.config.ts names none. Any other family has none unless it says. */
-const BACKEND_DEFAULT: Database = 'mongo';
+/** What a backend is assumed to store its data in where no project names one: `larry init`'s guess when the manifest lists no client, and what `gatesFor` lists by. */
+const BACKEND_ASSUMED: Database = 'mongo';
 
 /** Widened, so any family can be looked up in it. */
 const BACKENDS: readonly PresetName[] = BACKEND_FAMILIES;
@@ -92,10 +92,10 @@ const DATABASE_FAMILIES: readonly PresetName[] = [
 /**
  * @param family The project's family.
  * @param stated `database` as larry.config.ts states it, `undefined` when left out.
- * @returns The database, null for a project with none, or what is wrong with the value.
+ * @returns The database, null for a project with none, or what is wrong with the value, a missing one included.
  */
 export function databaseOf(family: PresetName, stated: unknown): { database: Database | null } | { problem: string } {
-    if (!DATABASE_FAMILIES.includes(family)) {
+    if (!isDatabaseFamily(family)) {
         return stated === undefined
             ? { database: null }
             : {
@@ -103,32 +103,33 @@ export function databaseOf(family: PresetName, stated: unknown): { database: Dat
               };
     }
     if (stated === NO_DATABASE) return { database: null };
-    if (stated === undefined) return { database: defaultDatabase(family) };
     const names = [...databasesFor(family), NO_DATABASE].map((name) => `'${name}'`);
+    const choices = `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`;
+    if (stated === undefined) {
+        return { problem: `${family} projects name what they store their data in: database: ${choices}.` };
+    }
     if (!isDatabase(stated) || !databasesFor(family).includes(stated)) {
-        return {
-            problem: `in ${family} projects, database is ${names.slice(0, -1).join(', ')} or ${names.at(-1)}, not ${JSON.stringify(stated)}.`,
-        };
+        return { problem: `in ${family} projects, database is ${choices}, not ${JSON.stringify(stated)}.` };
     }
     return { database: stated };
 }
 
 /**
  * The database larry.config.ts names, held to the family.
- * @param config The config's file name and its `database`, or null for a project without one.
+ * @param config The config's file name and its `database`.
  */
-export function resolveDatabase(
-    preset: PresetName,
-    config: { file: string; database: unknown } | null,
-): Database | null {
-    const found = databaseOf(preset, config?.database);
-    if ('problem' in found) throw new Error(`${config?.file ?? 'larry.config.ts'}: ${found.problem}`);
+export function resolveDatabase(preset: PresetName, config: { file: string; database: unknown }): Database | null {
+    const found = databaseOf(preset, config.database);
+    if ('problem' in found) throw new Error(`${config.file}: ${found.problem}`);
     return found.database;
 }
 
-/** The database a project of `family` stores its data in when larry.config.ts names none. */
-export const defaultDatabase = (family: PresetName): Database | null =>
-    BACKENDS.includes(family) ? BACKEND_DEFAULT : null;
+/** Whether a project of `family` names a database, so its larry.config.ts has the line. */
+export const isDatabaseFamily = (family: PresetName): boolean => DATABASE_FAMILIES.includes(family);
+
+/** The database a project of `family` is assumed to store its data in where none is named: mongo for a backend, none for any other. */
+export const assumedDatabase = (family: PresetName): Database | null =>
+    BACKENDS.includes(family) ? BACKEND_ASSUMED : null;
 
 /** What `database`'s own tools write and check, and the commands they run: nothing for none. */
 export const databaseTools = (

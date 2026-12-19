@@ -166,6 +166,23 @@ test('a project with nothing from an older release has nothing to upgrade', (t) 
 
 // ── Gate scripts → larry.config.ts ───────────────────────────────────────────
 
+test('the larry.config.ts that upgrade writes names the frontend, styling and database the project depends on', (t) => {
+    const manifest = JSON.parse(LEGACY['package.json']);
+    const root = project(t, {
+        'package.json': JSON.stringify({
+            ...manifest,
+            dependencies: { 'react': '^19.0.0', '@supabase/supabase-js': '^2.0.0' },
+            devDependencies: { tailwindcss: '^4.0.0' },
+        }),
+    });
+    const result = larry(root, 'upgrade');
+    assert.equal(result.code, 0, result.err);
+    assert.match(
+        read(root, 'larry.config.ts'),
+        /^ {4}family: 'spa',\n {4}frontend: 'react',\n {4}styling: 'tailwind',\n {4}database: 'supabase',$/m,
+    );
+});
+
 test('each gate script that only calls its gate moves into a new larry.config.ts, and what ran it runs larry check', (t) => {
     const root = project(t);
     const result = larry(root, 'upgrade');
@@ -188,7 +205,11 @@ test('each gate script that only calls its gate moves into a new larry.config.ts
         config,
         /^import path from 'node:path';\n\nimport \{ defineConfig \} from '@larrydarko\/lint-config\/config';\nimport \{ THEMES \} from '\.\/src\/themes\.ts';$/m,
     );
-    assert.match(config, /family: 'spa'/);
+    // The choices the spa leaves, read from what it depends on: nothing here, so Vue, SCSS and no database.
+    assert.match(
+        config,
+        /^ {4}family: 'spa',\n {4}frontend: 'vue',\n {4}styling: 'scss',\n {4}database: 'none',\n {4}gates: \{$/m,
+    );
     // The constants its options use, with their comments, between the imports and the export.
     assert.match(
         config,

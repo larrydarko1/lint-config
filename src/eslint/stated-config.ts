@@ -28,12 +28,16 @@ type StatedConfig = {
 /**
  * @param rootDir The project root, where larry.config.ts sits.
  * @param preset The preset `larry()` was given, which must be the family whose gates `larry check` runs.
- * @returns What the config states, or null when the project has none.
- * @throws When the config names another family, or a value it reads is not written as a literal, so it cannot be known without running the file.
+ * @returns What the config states.
+ * @throws When the project has no config, the config names another family, or a value it reads is not written as a literal, so it cannot be known without running the file.
  */
-export function readStatedConfig(rootDir: string, preset: string): StatedConfig | null {
+export function readStatedConfig(rootDir: string, preset: string): StatedConfig {
     const file = CONFIG_FILES.find((name) => fs.existsSync(path.join(rootDir, name)));
-    if (file === undefined) return null;
+    if (file === undefined) {
+        throw new Error(
+            `larry() reads the project's frontend, styling, database and architecture from ${CONFIG_FILES[0]}, and ${rootDir} has none. Run \`npx larry init ${preset}\` to write one.`,
+        );
+    }
 
     const source = ts.createSourceFile(file, fs.readFileSync(path.join(rootDir, file), 'utf8'), ts.ScriptTarget.Latest);
     const config = configObject(source);

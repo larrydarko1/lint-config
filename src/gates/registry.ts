@@ -7,7 +7,7 @@
  * and running one gate should not load the rest.
  */
 import type { Architecture } from '../eslint/architecture.ts';
-import { BACKEND_FAMILIES, defaultDatabase, type Database } from '../eslint/database.ts';
+import { BACKEND_FAMILIES, assumedDatabase, type Database } from '../eslint/database.ts';
 import { APP_FAMILIES, isAppFamily, type Frontend, type Styling } from '../eslint/frontend.ts';
 import type { PresetName } from '../eslint/presets.ts';
 import type { Versioning } from './lib/versioning.ts';
@@ -198,13 +198,13 @@ export const GATES = {
 
 /**
  * The gates a project of `family` runs, in the order they are listed above.
- * @param styling How its frontend is styled: the family's default, SCSS for an app, when left out.
- * @param database What it stores data in: the family's default when left out.
+ * @param styling How its frontend is styled: SCSS for an app when not given, for a listing that has no project to ask.
+ * @param database What it stores data in: the family's assumed database when not given, for the same reason.
  */
 export function gatesFor<TFamily extends PresetName>(
     family: TFamily,
     styling: Styling | null = isAppFamily(family) ? 'scss' : null,
-    database: Database | null = defaultDatabase(family),
+    database: Database | null = assumedDatabase(family),
 ): FamilyGate<TFamily, Styling, Database | null>[] {
     return Object.keys(GATES)
         .filter(isGateName)

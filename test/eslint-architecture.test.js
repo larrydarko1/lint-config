@@ -17,6 +17,7 @@ import { apiStandards } from '../src/eslint/api/index.ts';
 import { fullstackStandards } from '../src/eslint/fullstack/index.ts';
 import { architectureRules } from '../src/eslint/rules/architecture.ts';
 import { larryPlugin } from '../src/eslint/rules/larry-plugin.ts';
+import { statedConfig } from './presets/stated-root.js';
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -301,7 +302,7 @@ const lint = async (config, root, file, code) => {
     return messages.map(({ line, ruleId }) => `${line} ${ruleId}`);
 };
 
-const apiRoot = rootWith("export default { family: 'api' };\n");
+const apiRoot = rootWith(statedConfig('api'));
 const api = larry({ preset: 'api', rootDir: apiRoot, standards: apiStandards() });
 const TS_IMPORTS = '@typescript-eslint/no-restricted-imports';
 
@@ -384,7 +385,7 @@ test('a domain is reached through its index, its index only re-exports, and conn
 });
 
 test('a full-stack project gets the layers in its api and the jobs in its worker, unless it is hexagonal', async () => {
-    const root = rootWith("export default { family: 'fullstack' };\n");
+    const root = rootWith(statedConfig('fullstack'));
     const config = larry({ preset: 'fullstack', rootDir: root, standards: fullstackStandards() });
     const service = "import { emitNotification } from '@/gateway/socket.js';";
     assert.deepEqual(await lint(config, root, 'api/src/services/social/notification.ts', service), [`1 ${TS_IMPORTS}`]);
@@ -401,7 +402,7 @@ test('a full-stack project gets the layers in its api and the jobs in its worker
     const pure = "import { getDb } from '@/lib/db.js';";
     assert.deepEqual(await lint(config, root, 'worker/src/utils/buckets.ts', pure), [`1 ${TS_IMPORTS}`]);
 
-    const hexRoot = rootWith("export default { family: 'fullstack', architecture: 'hexagonal' };\n");
+    const hexRoot = rootWith(statedConfig('fullstack', { architecture: 'hexagonal' }));
     const hex = larry({ preset: 'fullstack', rootDir: hexRoot, standards: fullstackStandards() });
     assert.deepEqual(await lint(hex, hexRoot, 'worker/src/index.ts', job), []);
 });

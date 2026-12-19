@@ -20,6 +20,7 @@ import { fullstackStandards } from '../src/eslint/fullstack/index.ts';
 import { libraryStandards } from '../src/eslint/library/index.ts';
 import { spaStandards } from '../src/eslint/spa/index.ts';
 import { tauriStandards } from '../src/eslint/tauri/index.ts';
+import { statedRoot, writeStatedConfig } from './presets/stated-root.js';
 
 /** No package.json here, so the guard has nothing to hold the roles to and stays out of the way. */
 const ROOT = '/tmp/lint-config-layout-test';
@@ -71,7 +72,7 @@ test("the preset's paths are built from the same roles", () => {
 test('electron: the main and preload rules move with the processes, and the renderer gets the window', async () => {
     const config = larry({
         preset: 'electron',
-        rootDir: ROOT,
+        rootDir: statedRoot('electron'),
         layout: { src: 'app' },
         standards: electronStandards(),
     });
@@ -86,7 +87,12 @@ test('electron: the main and preload rules move with the processes, and the rend
 });
 
 test('spa: the app and its locale files move together', async () => {
-    const config = larry({ preset: 'spa', rootDir: ROOT, layout: { src: 'web' }, standards: spaStandards() });
+    const config = larry({
+        preset: 'spa',
+        rootDir: statedRoot('spa'),
+        layout: { src: 'web' },
+        standards: spaStandards(),
+    });
     assert.equal(await severityOf(config, 'web/main.ts', 'no-console'), 2);
     assert.equal(
         await severityOf(config, 'web/i18n/locales/en.json', '@intlify/vue-i18n/no-duplicate-keys-in-locale'),
@@ -98,7 +104,7 @@ test('spa: the app and its locale files move together', async () => {
 test('tauri: the bridge is wherever the layout puts it', async () => {
     const config = larry({
         preset: 'tauri',
-        rootDir: ROOT,
+        rootDir: statedRoot('tauri'),
         layout: { bridge: 'src/native' },
         standards: tauriStandards(),
     });
@@ -109,7 +115,12 @@ test('tauri: the bridge is wherever the layout puts it', async () => {
 });
 
 test('api: the config module is the one that reads process.env, wherever it is', async () => {
-    const config = larry({ preset: 'api', rootDir: ROOT, layout: { config: 'src/env.ts' }, standards: apiStandards() });
+    const config = larry({
+        preset: 'api',
+        rootDir: statedRoot('api'),
+        layout: { config: 'src/env.ts' },
+        standards: apiStandards(),
+    });
     assert.equal(await severityOf(config, 'src/env.ts', 'no-process-env'), 0);
     assert.equal(await severityOf(config, 'src/lib/config.ts', 'no-process-env'), 2);
 });
@@ -117,7 +128,7 @@ test('api: the config module is the one that reads process.env, wherever it is',
 test('library: the no-exit rule and the suites follow src and tests', async () => {
     const config = larry({
         preset: 'library',
-        rootDir: ROOT,
+        rootDir: statedRoot('library'),
         layout: { src: 'lib', tests: 'spec' },
         standards: libraryStandards(),
     });
@@ -132,31 +143,38 @@ test('library: the no-exit rule and the suites follow src and tests', async () =
 
 test("a role the family does not have fails the config, naming the family's roles", () => {
     assert.throws(
-        () => larry({ preset: 'spa', rootDir: ROOT, layout: { main: 'src/main' } }),
+        () => larry({ preset: 'spa', rootDir: statedRoot('spa'), layout: { main: 'src/main' } }),
         /names 'main', which the spa preset has no role for\. Its roles: src, locales\./,
     );
 });
 
 test("layout is not the full-stack preset's: its roles are workspaces", () => {
     assert.throws(
-        () => larry({ preset: 'fullstack', rootDir: ROOT, layout: { src: 'app' }, standards: fullstackStandards() }),
+        () =>
+            larry({
+                preset: 'fullstack',
+                rootDir: statedRoot('fullstack'),
+                layout: { src: 'app' },
+                standards: fullstackStandards(),
+            }),
         /the full-stack preset's roles are `workspaces`/,
     );
 });
 
 test("a family's standards belong to its preset", () => {
     assert.throws(
-        () => larry({ preset: 'spa', rootDir: ROOT, standards: electronStandards() }),
+        () => larry({ preset: 'spa', rootDir: statedRoot('spa'), standards: electronStandards() }),
         /electronStandards\(\) needs preset: 'electron', not 'spa'/,
     );
 });
 
 // ── The guard ───────────────────────────────────────────────────────────────
 
-/** A throwaway project: a package.json, and each of `paths` as a folder. */
-const project = (t, paths) => {
+/** A throwaway project of `preset`: its larry.config.ts, a package.json, and each of `paths` as a folder. */
+const project = (t, paths, preset = 'electron') => {
     const root = mkdtempSync(path.join(tmpdir(), 'lint-config-layout-'));
     t.after(() => rmSync(root, { recursive: true, force: true }));
+    writeStatedConfig(root, preset);
     writeFileSync(path.join(root, 'package.json'), '{}');
     for (const dir of paths) mkdirSync(path.join(root, dir), { recursive: true });
     return root;
@@ -194,12 +212,12 @@ test('GUARD: the locales role is read only while i18n is on and reads the family
 });
 
 test('GUARD: a role the switches turn off is not read', (t) => {
-    const root = project(t, ['src/routes', 'src/lib', 'src/middleware']);
+    const root = project(t, ['src/routes', 'src/lib', 'src/middleware'], 'api');
     writeFileSync(path.join(root, 'src/lib/config.ts'), '');
     writeFileSync(path.join(root, 'src/middleware/error-handler.ts'), '');
     assert.throws(() => larry({ preset: 'api', rootDir: root, standards: apiStandards() }), /'dbModule'.*'gateway'/s);
     // An API with no database has no client module to read.
-    writeFileSync(path.join(root, 'larry.config.ts'), "export default { family: 'api', database: 'none' };\n");
+    writeStatedConfig(root, 'api', { database: 'none' });
     assert.doesNotThrow(() => larry({ preset: 'api', rootDir: root, standards: apiStandards({ ws: false }) }));
 });
 

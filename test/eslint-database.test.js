@@ -16,6 +16,7 @@ import { apiStandards } from '../src/eslint/api/index.ts';
 import { fullstackStandards } from '../src/eslint/fullstack/index.ts';
 import { spaStandards } from '../src/eslint/spa/index.ts';
 import { postgresSelectors } from '../src/eslint/api/postgres.ts';
+import { statedRoot } from './presets/stated-root.js';
 
 const roots = [];
 after(() => roots.forEach((root) => rmSync(root, { recursive: true, force: true })));
@@ -61,9 +62,9 @@ const BACKENDS = [
     ],
 ];
 
-test('a backend stores its data in MongoDB when larry.config.ts names no database', async () => {
+test("database: 'mongo' holds every backend area to the Mongo rules", async () => {
     for (const [family, standards, files, migration] of BACKENDS) {
-        const root = rootWith(`export default { family: '${family}' };\n`);
+        const root = statedRoot(family);
         const config = larry({ preset: family, rootDir: root, standards: standards() });
         for (const file of files) {
             const { selectors, imports } = await restrictionsOf(config, root, file);
@@ -75,7 +76,7 @@ test('a backend stores its data in MongoDB when larry.config.ts names no databas
 
 test("database: 'none' drops the Mongo rules from every backend area, and nothing else", async () => {
     for (const [family, standards, files, migration] of BACKENDS) {
-        const root = rootWith(`export default { family: '${family}', database: 'none' };\n`);
+        const root = statedRoot(family, { database: 'none' });
         const config = larry({ preset: family, rootDir: root, standards: standards() });
         for (const file of files) {
             const { selectors, imports } = await restrictionsOf(config, root, file);
@@ -86,20 +87,42 @@ test("database: 'none' drops the Mongo rules from every backend area, and nothin
     }
 });
 
+test('a family that stores data fails the config when it names no database, saying what to write', () => {
+    const expected = {
+        api: /api projects name what they store their data in: database: 'mongo', 'postgres' or 'none'\./,
+        fullstack: /fullstack projects name what they store their data in: database: 'mongo', 'postgres' or 'none'\./,
+        spa: /spa projects name what they store their data in: database: 'supabase' or 'none'\./,
+    };
+    for (const [family, message] of Object.entries(expected)) {
+        assert.throws(() => larry({ preset: family, rootDir: statedRoot(family, { database: undefined }) }), message);
+    }
+});
+
+test('a family with a backend fails the config when it names no architecture, saying what to write', () => {
+    assert.throws(
+        () => larry({ preset: 'api', rootDir: statedRoot('api', { architecture: undefined }) }),
+        /api projects name how their backend is built: architecture: 'layered'\.$/,
+    );
+    assert.throws(
+        () => larry({ preset: 'fullstack', rootDir: statedRoot('fullstack', { architecture: undefined }) }),
+        /fullstack projects name how their backend is built: architecture: 'layered' or 'hexagonal'\. layered for routes, services and lib\/; hexagonal for a core package/,
+    );
+});
+
 test('database names one the family stores its data in, and one larry() knows', () => {
-    const spa = rootWith("export default { family: 'spa', database: 'mongo' };\n");
+    const spa = statedRoot('spa', { database: 'mongo' });
     assert.throws(
         () => larry({ preset: 'spa', rootDir: spa, standards: spaStandards() }),
         /in spa projects, database is 'supabase' or 'none', not "mongo"\./,
     );
-    const supabase = rootWith("export default { family: 'spa', database: 'supabase' };\n");
+    const supabase = statedRoot('spa', { database: 'supabase' });
     assert.doesNotThrow(() => larry({ preset: 'spa', rootDir: supabase, standards: spaStandards() }));
-    const onApi = rootWith("export default { family: 'api', database: 'supabase' };\n");
+    const onApi = statedRoot('api', { database: 'supabase' });
     assert.throws(
         () => larry({ preset: 'api', rootDir: onApi, standards: apiStandards() }),
         /in api projects, database is 'mongo', 'postgres' or 'none', not "supabase"\./,
     );
-    const api = rootWith("export default { family: 'api', database: 'mysql' };\n");
+    const api = statedRoot('api', { database: 'mysql' });
     assert.throws(
         () => larry({ preset: 'api', rootDir: api, standards: apiStandards() }),
         /database is 'mongo', 'postgres' or 'none', not "mysql"\./,
@@ -135,7 +158,7 @@ const POSTGRES_BACKENDS = [
 
 test("database: 'postgres' swaps the Mongo rules for its own in every backend area", async () => {
     for (const [family, standards, dbModules, queries, migration] of POSTGRES_BACKENDS) {
-        const root = rootWith(`export default { family: '${family}', database: 'postgres' };\n`);
+        const root = statedRoot(family, { database: 'postgres' });
         const config = larry({ preset: family, rootDir: root, standards: standards() });
         for (const file of [...dbModules, ...queries]) {
             const { selectors, imports } = await restrictionsOf(config, root, file);
@@ -149,7 +172,7 @@ test("database: 'postgres' swaps the Mongo rules for its own in every backend ar
 
 test('the Postgres driver is imported in the db module only, and as a type anywhere', async () => {
     for (const [family, standards, dbModules, queries] of POSTGRES_BACKENDS) {
-        const root = rootWith(`export default { family: '${family}', database: 'postgres' };\n`);
+        const root = statedRoot(family, { database: 'postgres' });
         const config = larry({ preset: family, rootDir: root, standards: standards() });
         for (const file of dbModules) {
             const { imports } = await restrictionsOf(config, root, file);
@@ -163,7 +186,7 @@ test('the Postgres driver is imported in the db module only, and as a type anywh
 });
 
 test('a db module moved out of lib/ loads the driver, with neither import rule refusing it', async () => {
-    const root = rootWith("export default { family: 'api', database: 'postgres' };\n");
+    const root = statedRoot('api', { database: 'postgres' });
     const config = larry({
         preset: 'api',
         rootDir: root,
@@ -181,14 +204,14 @@ test('a db module moved out of lib/ loads the driver, with neither import rule r
 });
 
 test("a Postgres project's generated types are not linted, and a Mongo project lints the same file", async () => {
-    const postgres = rootWith("export default { family: 'api', database: 'postgres' };\n");
+    const postgres = statedRoot('api', { database: 'postgres' });
     const eslint = new ESLint({
         overrideConfigFile: true,
         baseConfig: larry({ preset: 'api', rootDir: postgres, standards: apiStandards() }),
         cwd: postgres,
     });
     assert.equal(await eslint.isPathIgnored(`${postgres}/db/types.generated.ts`), true);
-    const mongo = rootWith("export default { family: 'api' };\n");
+    const mongo = statedRoot('api');
     const mongoLint = new ESLint({
         overrideConfigFile: true,
         baseConfig: larry({ preset: 'api', rootDir: mongo, standards: apiStandards() }),
@@ -230,8 +253,7 @@ test('a Postgres query takes values as parameters and names its columns and tabl
 });
 
 test("database: 'supabase' leaves the CLI's types to the CLI, and still lints the functions", async () => {
-    const ignored = async (config) => {
-        const root = rootWith(config);
+    const ignored = async (root) => {
         const eslint = new ESLint({
             overrideConfigFile: true,
             baseConfig: larry({ preset: 'spa', rootDir: root, standards: spaStandards() }),
@@ -242,25 +264,27 @@ test("database: 'supabase' leaves the CLI's types to the CLI, and still lints th
             functions: await eslint.isPathIgnored(`${root}/supabase/functions/notes/index.ts`),
         };
     };
-    assert.deepEqual(await ignored("export default { family: 'spa', database: 'supabase' };\n"), {
+    assert.deepEqual(await ignored(statedRoot('spa', { database: 'supabase' })), {
         types: true,
         functions: false,
     });
-    assert.deepEqual(await ignored("export default { family: 'spa' };\n"), { types: false, functions: false });
+    assert.deepEqual(await ignored(statedRoot('spa')), { types: false, functions: false });
 });
 
 test('architecture names one the family is built as, and one larry() knows', () => {
-    const hexagonalApi = rootWith("export default { family: 'api', architecture: 'hexagonal' };\n");
+    const hexagonalApi = statedRoot('api', { architecture: 'hexagonal' });
     assert.throws(
         () => larry({ preset: 'api', rootDir: hexagonalApi, standards: apiStandards() }),
         /in api projects, architecture is 'layered', not "hexagonal"\./,
     );
-    const spa = rootWith("export default { family: 'spa', architecture: 'layered' };\n");
+    const spa = statedRoot('spa', { architecture: 'layered' });
     assert.throws(
         () => larry({ preset: 'spa', rootDir: spa, standards: spaStandards() }),
         /architecture is for a family with a backend/,
     );
-    const computed = rootWith("const a = 'layered';\nexport default { family: 'api', architecture: a };\n");
+    const computed = rootWith(
+        "const a = 'layered';\nexport default { family: 'api', database: 'mongo', architecture: a };\n",
+    );
     assert.throws(
         () => larry({ preset: 'api', rootDir: computed, standards: apiStandards() }),
         /write `architecture` as a string in the object itself/,

@@ -12,6 +12,7 @@ import { larry } from '../src/eslint/index.ts';
 import { larryPlugin } from '../src/eslint/rules/larry-plugin.ts';
 import * as electron from '../src/eslint/electron/index.ts';
 import * as fullstack from '../src/eslint/fullstack/index.ts';
+import { statedRoot } from './presets/stated-root.js';
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -106,8 +107,16 @@ const severityOf = async (config, file, rule) => {
     return Array.isArray(entry) ? entry[0] : entry;
 };
 
-const electronConfig = larry({ preset: 'electron', rootDir: ROOT, standards: electron.electronStandards() });
-const fullstackConfig = larry({ preset: 'fullstack', rootDir: ROOT, standards: fullstack.fullstackStandards() });
+const electronConfig = larry({
+    preset: 'electron',
+    rootDir: statedRoot('electron'),
+    standards: electron.electronStandards(),
+});
+const fullstackConfig = larry({
+    preset: 'fullstack',
+    rootDir: statedRoot('fullstack'),
+    standards: fullstack.fullstackStandards(),
+});
 
 test('unchecked casts are banned in every typed file of both families, tests most of all', async () => {
     const rule = '@typescript-eslint/no-unsafe-type-assertion';
@@ -142,7 +151,7 @@ test('the message-leak rule covers the side that answers someone outside the pro
 test('a workspace given the services role gets the message-leak rule too', async () => {
     const config = larry({
         preset: 'fullstack',
-        rootDir: ROOT,
+        rootDir: statedRoot('fullstack'),
         standards: fullstack.fullstackStandards(),
         workspaces: { services: ['worker', 'ingestor'] },
     });

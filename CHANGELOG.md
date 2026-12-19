@@ -123,6 +123,13 @@ Run each step, then `npm run ci:check` at the end.
 27. Where `npx larry check dead-code` lists an export hidden by a knip tag, delete the `@internal`
     or `@beta` from its comment and run the gate again. Fix what it reports then, as its message
     says; tag the export `/** @public */` only if code outside the repository uses it.
+28. In `larry.config.ts`, name each choice the family has, beside `family`, as the project is:
+    an `electron`, `fullstack`, `spa` or `tauri` app adds `frontend` (`'vue'`, `'react'` or
+    `'angular'`) and `styling` (`'scss'` or `'tailwind'`), as does a `base` project that names a
+    `frontend`; an `api` or `fullstack` project adds `database` (`'mongo'`, `'postgres'` or
+    `'none'`) and `architecture` (`'layered'`, or `'hexagonal'` in `fullstack`); an `spa` adds
+    `database` (`'supabase'` or `'none'`). A line left out meant `'vue'`, `'scss'`, `'mongo'` in a
+    backend and `'none'` in an spa, and `'layered'`. `npx larry check` names each one missing.
 
 ### Added
 
@@ -343,6 +350,12 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Changed
 
+- **Breaking:** `larry.config.ts` names every choice its family has: `frontend` and `styling` in an
+  app, `database` where the family can store data, and `architecture` in a backend. Before, a line
+  left out meant Vue, SCSS, MongoDB (none in an spa) and layered, so a config could stay silent on
+  the setting that decides which rules and gates run. `larry check` and ESLint's `larry()` fail a
+  config that leaves one out and say what to write, `larry()` fails in a project with no
+  `larry.config.ts`, and `larry init` and the config `larry upgrade` writes name every one.
 - **Breaking:** `dead-code` fails an export, or an enum, class or namespace member, tagged
   `@internal` or `@beta`. knip leaves an `@internal` export out of its production run, so one only
   tests import was never reported, and a `@beta` one out of every run, as it does `@public`. Either

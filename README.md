@@ -353,8 +353,9 @@ Redis and a socket gateway are assumed. Each is a switch that defaults to on:
 | `redis` | in-process caches and fixed-window limiters are allowed; `compression` stays banned |
 | `ws`    | no `src/gateway/` rules                                                             |
 
-The database is larry.config.ts's `database` (see [Database](#database)): MongoDB unless it says
-`'none'`, which drops the ODM ban, collection typing, client singleton and migration rules.
+The database is larry.config.ts's `database` (see [Database](#database)): `'mongo'` adds the ODM
+ban, collection typing, client singleton and migration rules, `'postgres'` its own, and `'none'`
+neither.
 
 ```js
 // eslint.config.js
@@ -730,7 +731,8 @@ quietly find no tsconfig.
 [Frontend](#frontend)), so a project names it once. ESLint builds its config without running
 that file, so `larry()` parses it and reads `frontend` as written: a string in the object
 `defineConfig` is given. A value it cannot read that way, from a variable or a spread, fails the
-config rather than linting a React app as Vue.
+config rather than linting a React app as Vue, and so does a project with no `larry.config.ts`,
+with a message to run `larry init`.
 
 **`frontend: 'react'`** keeps every rule that isn't Vue's own: the HTML sinks, native dialogs,
 `notify` from `@/hooks/ui/useNotifications`, catch reports, `notify.error` translated at the call,
@@ -1265,13 +1267,15 @@ to `package-json`, so the gate run from a script of its own takes it as an optio
 ### Frontend
 
 **An app names the framework its frontend is built with**, here and nowhere else: ESLint's
-`larry()` reads it from this file too, so write it as a string. Vue is the default, so a Vue app
-leaves the line out:
+`larry()` reads it from this file too, so write it as a string. Every app names it, a Vue app
+included, and `larry check` and `larry()` both fail a config that leaves it out:
 
 ```ts
 export default defineConfig({
     family: 'spa',
     frontend: 'react',
+    styling: 'scss',
+    database: 'none',
     gates: {/* … */},
 });
 ```
@@ -1282,8 +1286,9 @@ then cover what its `paths.browser` lists (`larry()` fails a React one that list
 On any other family it is a type error in the editor, and `larry check` refuses it, as it refuses a
 framework other than `'vue'`, `'react'` or `'angular'`. `larry init` writes `frontend: 'react'`
 when package.json depends on `react` (a full-stack app's, or its frontend workspace's), and
-`frontend: 'angular'` when it depends on `@angular/core`, and points `duplication` at `.tsx`, or at
-Angular's `.html` templates as jscpd's `markup`, rather than `.vue`.
+`frontend: 'angular'` when it depends on `@angular/core`, and `frontend: 'vue'` otherwise. It
+points `duplication` at a React app's `.tsx`, or at an Angular app's `.html` templates as jscpd's
+`markup`, rather than `.vue`.
 
 **An Angular app keeps in angular.json what a Vite app keeps in its Vite config and `main.ts`**,
 and the gates read it there, from the nearest angular.json above the folder they are given.
@@ -1380,23 +1385,25 @@ a comment: `/** t(errors.NOT_FOUND, errors.VALIDATION_FAILED) */`.
 ### Styling
 
 **An app names how its frontend is styled**, beside `frontend` and for the same families: SCSS
-modules and tokens, the default, or Tailwind's utility classes. ESLint's `larry()` reads it from
-this file too, so write it as a string:
+modules and tokens, or Tailwind's utility classes. ESLint's `larry()` reads it from this file too,
+so write it as a string. Like `frontend`, every app names it:
 
 ```ts
 export default defineConfig({
     family: 'spa',
+    frontend: 'vue',
     styling: 'tailwind',
+    database: 'none',
     gates: {/* … */},
 });
 ```
 
 It decides which styling gate runs: `scss-standards` under `'scss'`, `tailwind-standards` under
-`'tailwind'`. `larry init` writes `styling: 'tailwind'` when the app depends on `tailwindcss`, with
-`tailwindPrettierConfig` in `prettier.config.js` and `styling: 'tailwind'` in `.stylelintrc.mjs`. A styling gate the
-project doesn't run is a type error under `gates`, and `larry check` refuses it with the reason. A
-`base` project names a styling only beside its `frontend`, and the other families have none to
-name.
+`'tailwind'`. `larry init` writes `styling: 'tailwind'` when the app depends on `tailwindcss`, and
+`'scss'` otherwise; with Tailwind it also writes `tailwindPrettierConfig` in `prettier.config.js`
+and `styling: 'tailwind'` in `.stylelintrc.mjs`. A styling gate the project doesn't run is a type
+error under `gates`, and `larry check` refuses it with the reason. A `base` project that names a
+`frontend` names its styling too, and the other families have none to name.
 
 Under `'tailwind'`, `larry()` reads every class list with
 [eslint-plugin-better-tailwindcss](https://github.com/schoero/eslint-plugin-better-tailwindcss),
@@ -1438,23 +1445,27 @@ token or to Tailwind's own default theme, minus what the project reset. Prettier
 ### Database
 
 **A project names what it stores its data in**, here and nowhere else: ESLint's `larry()` reads it
-from this file too, so write it as a string. MongoDB is a backend's default, so a Mongo backend
-leaves the line out, and one with no database says `'none'`:
+from this file too, so write it as a string. Every family that can store data names it, a Mongo
+backend included, and one with no database says `'none'`. `larry check` and `larry()` both fail a
+config that leaves it out:
 
 ```ts
 export default defineConfig({
     family: 'api',
     database: 'none',
+    architecture: 'layered',
     gates: {/* … */},
 });
 ```
 
 The families with an Express backend take `'mongo'`, `'postgres'` or `'none'`: `api` and
 `fullstack`. An `spa` takes `'supabase'`, a browser app whose database is reached through
-Supabase's API, and has none when the line is left out. On any other family it is a type error in
-the editor, and `larry check` refuses it, as it refuses a database the family doesn't take. `larry init` writes `database: 'postgres'` for a backend that
-depends on `kysely` or `pg` (in any workspace package.json lists), and `database: 'supabase'` for an spa that depends on
-`@supabase/supabase-js`. It decides whether `db-drift` runs: under `'none'` the gate is a type error
+Supabase's API, or `'none'`. On any other family it is a type error in the editor, and
+`larry check` refuses it, as it refuses a database the family doesn't take. `larry init` writes
+`database: 'postgres'` for a backend that depends on `kysely` or `pg` (in any workspace package.json
+lists), and `database: 'supabase'` for an spa that depends on `@supabase/supabase-js`. Otherwise
+it writes `'mongo'` for a backend, to correct to `'none'` if it stores nothing, and `'none'` for
+an spa. The setting decides whether `db-drift` runs: under `'none'` the gate is a type error
 under `gates`, and `larry check` refuses it with the reason. ESLint drops the Mongo rules (the ODM
 ban, typed collections, one client in `src/lib/db.ts`, indexes in the manifest, forward-only
 migrations) from the api, its services and `db/migrations/`, and no longer needs the api's
@@ -1619,12 +1630,15 @@ supabase/functions
 ### Architecture
 
 **A backend names how it is built**, here and nowhere else: ESLint's `larry()` reads it from this
-file too, so write it as a string. Layered is the default, so a layered backend leaves the line
-out:
+file too, so write it as a string. Every backend names it, a layered one included, and
+`larry check` and `larry()` both fail a config that leaves it out:
 
 ```ts
 export default defineConfig({
     family: 'fullstack',
+    frontend: 'vue',
+    styling: 'scss',
+    database: 'mongo',
     architecture: 'hexagonal',
     gates: {/* … */},
 });
@@ -1638,7 +1652,8 @@ export default defineConfig({
 
 On any other family the line is a type error in the editor, and `larry check` and `larry()` both
 refuse it, as they refuse an architecture the family doesn't take. `larry init fullstack` writes
-`architecture: 'hexagonal'` when the repository has a `packages/core/src/`.
+`architecture: 'hexagonal'` when the repository has a `packages/core/src/`, and `'layered'`
+otherwise.
 
 **A layered backend's layers are gated by ESLint**, in the api and in each `services` workspace.
 `import type` crosses every layer line, since it is erased before anything runs; a module ban

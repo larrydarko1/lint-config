@@ -450,7 +450,7 @@ test('an app that depends on React names it in larry.config.ts, where ESLint rea
     const vue = repo(t, { 'src/main.ts': 'export {};\n' });
     assert.equal(larry(vue, 'init', 'spa', '--distribution', 'closed').code, 0);
     assert.doesNotMatch(read(vue, 'eslint.config.js'), /frontend/);
-    assert.doesNotMatch(read(vue, 'larry.config.ts'), /frontend/);
+    assert.match(read(vue, 'larry.config.ts'), /^ {4}frontend: 'vue',\n {4}styling: 'scss',$/m);
     assert.deepEqual(JSON.parse(read(vue, '.jscpd.json')).format, ['typescript', 'vue']);
 });
 
@@ -598,10 +598,10 @@ test('a backend that depends on kysely or pg stores its data in Postgres: its co
     assert.equal(larry(fullstack, 'init', 'fullstack', '--distribution', 'closed').code, 0);
     assert.match(read(fullstack, 'larry.config.ts'), /^ {4}database: 'postgres',$/m);
 
-    // MongoDB is the default, so a backend without a Postgres driver names no database.
+    // A backend without a Postgres driver is written as MongoDB, for the project to correct.
     const mongo = repo(t);
     assert.equal(larry(mongo, 'init', 'api', '--distribution', 'closed').code, 0);
-    assert.doesNotMatch(read(mongo, 'larry.config.ts'), /database:/);
+    assert.match(read(mongo, 'larry.config.ts'), /^ {4}database: 'mongo',\n {4}architecture: 'layered',$/m);
     assert.match(read(mongo, 'larry.config.ts'), /'db-drift': \{\s+skip: '[^']*`manifestSpecifier`/);
     assert.doesNotMatch(read(mongo, '.prettierignore'), /generated/);
 });
@@ -663,7 +663,7 @@ test('a full-stack repo with a packages/core is built hexagonal: its config says
         'packages/shared/src/index.ts': 'export {};\n',
     });
     assert.equal(larry(layered, 'init', 'fullstack', '--distribution', 'closed').code, 0);
-    assert.doesNotMatch(read(layered, 'larry.config.ts'), /^ {4}architecture:/m);
+    assert.match(read(layered, 'larry.config.ts'), /^ {4}architecture: 'layered',$/m);
     assert.doesNotMatch(read(layered, 'eslint.config.js'), /workspaces: \{/);
 });
 
@@ -678,16 +678,16 @@ test('an SPA that depends on supabase-js stores its data in Supabase: its config
     assert.match(prettierignore, /^supabase\/types\/database\.generated\.ts$/m);
     assert.match(prettierignore, /^supabase\/functions$/m);
 
-    // Supabase is an SPA's database alone: an API with the client in it is still on the default.
+    // Supabase is an SPA's database alone: an API with the client in it is written as MongoDB.
     const api = repo(t, { 'package.json': JSON.stringify(client) });
     assert.equal(larry(api, 'init', 'api', '--distribution', 'closed').code, 0);
-    assert.doesNotMatch(read(api, 'larry.config.ts'), /database:/);
+    assert.match(read(api, 'larry.config.ts'), /^ {4}database: 'mongo',$/m);
     assert.doesNotMatch(read(api, '.prettierignore'), /supabase/);
 
     // An SPA without the client stores nothing.
     const plain = repo(t);
     assert.equal(larry(plain, 'init', 'spa', '--distribution', 'closed').code, 0);
-    assert.doesNotMatch(read(plain, 'larry.config.ts'), /database:/);
+    assert.match(read(plain, 'larry.config.ts'), /^ {4}database: 'none',$/m);
 });
 
 test('every family, a React, an Angular and a Tailwind app, a Postgres API and a Supabase SPA: the larry.config.ts init writes type-checks, with no required gate left out', (t) => {

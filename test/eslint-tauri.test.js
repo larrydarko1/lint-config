@@ -13,6 +13,7 @@ import ts from 'typescript-eslint';
 import { larry } from '../src/eslint/index.ts';
 import { tauriRules } from '../src/eslint/rules/tauri.ts';
 import * as tauri from '../src/eslint/tauri/index.ts';
+import { statedRoot } from './presets/stated-root.js';
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -48,7 +49,8 @@ tester.run('no-tauri-outside-bridge', tauriRules['no-tauri-outside-bridge'], {
 });
 
 const ROOT = '/tmp/lint-config-eslint-test';
-const config = (options) => larry({ preset: 'tauri', rootDir: ROOT, standards: tauri.tauriStandards(options) });
+const config = (options) =>
+    larry({ preset: 'tauri', rootDir: statedRoot('tauri'), standards: tauri.tauriStandards(options) });
 
 const severityOf = async (baseConfig, file, rule) => {
     const eslint = new ESLint({ overrideConfigFile: true, baseConfig, cwd: ROOT });

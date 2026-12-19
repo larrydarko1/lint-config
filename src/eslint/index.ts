@@ -54,7 +54,7 @@ export type LarryOptions = PresetOptions & {
      * role the standards read, or one named here, must exist. See presets.ts for the roles.
      */
     layout?: LayoutOverrides;
-    /** Load the Vue plugin and parse `.vue` files. Defaults to true when larry.config.ts names a Vue frontend, which an app family's does when it names none. */
+    /** Load the Vue plugin and parse `.vue` files. Defaults to true when larry.config.ts names a Vue frontend. */
     vue?: boolean;
     /** Enforce import specifiers: no extension on TS/JS, but `.vue` and `.json` keep theirs. Defaults to false.*/
     importExtensions?: boolean | ImportExtensionsOptions;
@@ -179,8 +179,8 @@ export function larry(options: LarryOptions): Linter.Config[] {
         // ── The framework's own plugins ──────────────────────────────────────
         ...frameworkPlugins(frontend, useVue, paths.browser, styling),
         // A skipped gate has named no styles folder yet, and the class rules read the same entry.
-        ...(styling === 'tailwind' && (stated?.tailwindStyles !== undefined || stated?.tailwindSkipped !== true)
-            ? tailwindBlocks(rootDir, stated?.tailwindStyles, classFiles)
+        ...(styling === 'tailwind' && (stated.tailwindStyles !== undefined || !stated.tailwindSkipped)
+            ? tailwindBlocks(rootDir, stated.tailwindStyles, classFiles)
             : []),
 
         // ── Which globals exist where ────────────────────────────────────────
