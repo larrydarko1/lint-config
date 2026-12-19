@@ -82,7 +82,7 @@ const BACKEND_ASSUMED: Database = 'mongo';
 const BACKENDS: readonly PresetName[] = BACKEND_FAMILIES;
 
 /** What larry.config.ts writes for a project with no database. */
-const NO_DATABASE = 'none';
+export const NO_DATABASE = 'none';
 
 /** Every family some database is for. */
 const DATABASE_FAMILIES: readonly PresetName[] = [

@@ -55,7 +55,14 @@ const ask = async (root, given, answers) => {
     });
     const code = await initInteractively(
         root,
-        { family: undefined, distribution: undefined, runtime: undefined, versioning: undefined, ...given },
+        {
+            family: undefined,
+            distribution: undefined,
+            runtime: undefined,
+            versioning: undefined,
+            choices: {},
+            ...given,
+        },
         { input, output },
     );
     return { code, screen, unanswered: pending.map(([question]) => question) };
@@ -95,11 +102,61 @@ test('the family question starts on the one package.json points at', async (t) =
     const result = await ask(root, {}, [
         ['What kind of project is this?', ENTER],
         ["Is the app's own source published?", ENTER],
+        ['Which framework is the frontend built with?', ENTER],
+        ['How is the frontend styled?', DOWN + ENTER],
+        ['What does it store its data in?', DOWN.repeat(2) + ENTER],
     ]);
     assert.equal(result.code, 0, result.screen);
+    assert.deepEqual(result.unanswered, []);
     assert.match(result.screen, /package\.json depends on vue/);
     assert.match(read(root, 'larry.config.ts'), /family: 'spa'/);
     assert.match(read(root, 'larry.config.ts'), /distribution: 'closed'/);
+});
+
+test('a choice the project shows starts on it, with the reason beside it', async (t) => {
+    const manifest = JSON.stringify({
+        name: 'app',
+        version: '1.0.0',
+        type: 'module',
+        dependencies: { react: '19.0.0' },
+    });
+    const root = repo(t, { 'package.json': manifest });
+    const result = await ask(root, { family: 'spa', distribution: 'closed' }, [
+        ['Which framework is the frontend built with?', ENTER],
+        ['How is the frontend styled?', DOWN + ENTER],
+        ['What does it store its data in?', DOWN.repeat(2) + ENTER],
+    ]);
+    assert.equal(result.code, 0, result.screen);
+    assert.match(result.screen, /components in \.tsx; the project depends on react/);
+    const config = read(root, 'larry.config.ts');
+    assert.match(config, /frontend: 'react'/);
+    assert.match(config, /styling: 'scss'/);
+    assert.match(config, /database: 'none'/);
+    assert.match(
+        result.screen,
+        /npx larry init spa --distribution closed --frontend react --styling scss --database none/,
+    );
+});
+
+test('a choice nothing shows starts on a placeholder, and Enter on it asks again', async (t) => {
+    const root = repo(t);
+    const result = await ask(
+        root,
+        { family: 'spa', distribution: 'closed', choices: { frontend: 'vue', styling: 'scss' } },
+        [
+            ['What does it store its data in?', ENTER],
+            ["init won't guess what it stores its data in", DOWN + ENTER],
+        ],
+    );
+    assert.equal(result.code, 0, result.screen);
+    assert.deepEqual(result.unanswered, []);
+    assert.match(result.screen, /choose one .*nothing in the project shows it/);
+    assert.match(read(root, 'larry.config.ts'), /database: 'supabase'/);
+    assert.doesNotMatch(
+        result.screen,
+        /Which framework|How is the frontend styled/,
+        'the stated choices are not asked',
+    );
 });
 
 test('what the command line gave is not asked again, and only base is asked where it runs and how it is versioned', async (t) => {

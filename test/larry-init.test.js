@@ -12,6 +12,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { FAMILIES } from '../src/eslint/presets.ts';
+import { findChoices } from '../src/cli/choices.ts';
+import { createTree } from '../src/cli/migrations/tree.ts';
 import { inspectChangelog } from '../src/gates/changelog.ts';
 
 const REPO = path.resolve(import.meta.dirname, '..');
@@ -48,8 +50,20 @@ const larry = (cwd, ...args) => {
 
 const read = (root, rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 
-/** What init needs besides the distribution: the base family's runtime and versioning, which no file says. */
-const runtimeFor = (family) => (family === 'base' ? ['--runtime', 'node', '--versioning', 'semver'] : []);
+/** What init needs besides the distribution: the base family's runtime and versioning, and each choice the family leaves. */
+const flagsFor = (family) =>
+    ({
+        base: ['--runtime', 'node', '--versioning', 'semver'],
+        electron: ['--frontend', 'vue', '--styling', 'scss'],
+        tauri: ['--frontend', 'vue', '--styling', 'scss'],
+        spa: ['--frontend', 'vue', '--styling', 'scss', '--database', 'none'],
+        api: ['--database', 'mongo'],
+        fullstack: ['--frontend', 'vue', '--styling', 'scss', '--database', 'mongo', '--architecture', 'layered'],
+    })[family] ?? [];
+
+/** A family's flags with some of its choices made otherwise. */
+const flagsWith = (family, choices) =>
+    flagsFor(family).map((flag, at, flags) => choices[flags[at - 1]?.slice(2)] ?? flag);
 
 /** larry.config.ts with its imports pointed at this checkout's source, so Node can load it from a temp repo. */
 const loadable = (root) => {
@@ -125,9 +139,78 @@ test('the base family needs --versioning, and every other family is told its sch
     assert.deepEqual(fs.readdirSync(root).sort(), ['.git', 'package.json']);
 });
 
+test('a family with choices needs a flag for each, is told what the project shows, and nothing is written', (t) => {
+    const manifest = JSON.stringify({
+        name: 'app',
+        type: 'module',
+        dependencies: { 'react': '19.0.0', '@supabase/supabase-js': '2.0.0' },
+    });
+    const root = repo(t, { 'package.json': manifest });
+    const spa = larry(root, 'init', 'spa', '--distribution', 'closed');
+    assert.equal(spa.code, 2);
+    assert.match(spa.err, /the spa family has choices init won't guess, so it needs a flag for each:/);
+    assert.match(
+        spa.err,
+        /--frontend vue, react or angular: the framework its frontend is built with\. The project depends on react\./,
+    );
+    assert.match(spa.err, /--styling scss or tailwind: how its frontend is styled\.\n/);
+    assert.match(
+        spa.err,
+        /--database supabase or none: what it stores its data in\. The project depends on @supabase\/supabase-js\./,
+    );
+
+    // A choice the command line states is not listed again.
+    const stated = larry(root, 'init', 'spa', '--distribution', 'closed', '--frontend', 'react', '--styling', 'scss');
+    assert.equal(stated.code, 2);
+    assert.doesNotMatch(stated.err.split('\n\nUsage:')[0], /--frontend|--styling/);
+    assert.match(stated.err, /--database supabase or none/);
+
+    const api = larry(root, 'init', 'api', '--distribution', 'closed');
+    assert.equal(api.code, 2);
+    assert.match(api.err, /--database mongo, postgres or none/);
+    assert.doesNotMatch(
+        api.err.split('\n\nUsage:')[0],
+        /--architecture/,
+        'an api has one architecture, so nothing to choose',
+    );
+    assert.deepEqual(fs.readdirSync(root).sort(), ['.git', 'package.json']);
+});
+
+test('a choice flag is refused without a family, in a family without that choice, or with a value the family lacks', (t) => {
+    const root = repo(t);
+    const refusals = [
+        [
+            ['--distribution', 'open', '--frontend', 'react'],
+            /--frontend is a family's choice: name the family, as in `larry init <family> --frontend react`/,
+        ],
+        [
+            ['library', '--distribution', 'open', '--database', 'mongo'],
+            /the library family has no database to choose: leave out --database\./,
+        ],
+        [
+            ['api', '--distribution', 'open', '--styling', 'scss'],
+            /the api family has no styling to choose: leave out --styling\./,
+        ],
+        [
+            ['spa', '--distribution', 'open', ...flagsWith('spa', { database: 'mongo' })],
+            /in the spa family, --database is supabase or none, not "mongo"\./,
+        ],
+        [
+            ['api', '--distribution', 'open', '--database', 'mongo', '--architecture', 'hexagonal'],
+            /in the api family, --architecture is layered, not "hexagonal"\./,
+        ],
+    ];
+    for (const [args, message] of refusals) {
+        const result = larry(root, 'init', ...args);
+        assert.equal(result.code, 2, args.join(' '));
+        assert.match(result.err, message);
+    }
+    assert.deepEqual(fs.readdirSync(root).sort(), ['.git', 'package.json']);
+});
+
 test("the changelog init writes names the family's scheme, and a base project's config names its own", (t) => {
     const spa = repo(t);
-    assert.equal(larry(spa, 'init', 'spa', '--distribution', 'closed').code, 0);
+    assert.equal(larry(spa, 'init', 'spa', '--distribution', 'closed', ...flagsFor('spa')).code, 0);
     assert.match(read(spa, 'CHANGELOG.md'), /\[calendar versioning\]\(https:\/\/calver\.org\/\)/);
     assert.doesNotMatch(read(spa, 'larry.config.ts'), /versioning/);
 
@@ -149,7 +232,7 @@ test("the changelog init writes names the family's scheme, and a base project's 
 
 test('a calendar-versioned project whose package.json says 1.0.0 is told to start at 0.0.0', (t) => {
     const root = repo(t);
-    const result = larry(root, 'init', 'fullstack', '--distribution', 'closed');
+    const result = larry(root, 'init', 'fullstack', '--distribution', 'closed', ...flagsFor('fullstack'));
     assert.equal(result.code, 0, result.err);
     assert.match(result.out, /package\.json's version is 1\.0\.0, .* set it to 0\.0\.0 until the first release/);
     assert.doesNotMatch(
@@ -168,7 +251,7 @@ test('init with no package.json says to run npm init', (t) => {
 
 test('a fresh spa gets every config file, the hooks, CI and the scripts, and says what is left', (t) => {
     const root = repo(t, { 'src/main.ts': 'export {};\n', 'test/main.test.ts': 'export {};\n' });
-    const result = larry(root, 'init', 'spa', '--distribution=closed');
+    const result = larry(root, 'init', 'spa', '--distribution=closed', ...flagsFor('spa'));
     assert.equal(result.code, 0, result.err);
 
     for (const file of [
@@ -357,7 +440,7 @@ test('package.json is written in the order the package-json gate holds it to, wh
         devDependencies: { vite: '^8.0.0' },
     };
     const root = repo(t, { 'package.json': JSON.stringify(template, null, 2) });
-    const result = larry(root, 'init', 'spa', '--distribution=closed');
+    const result = larry(root, 'init', 'spa', '--distribution=closed', ...flagsFor('spa'));
     assert.equal(result.code, 0, result.err);
     assert.deepEqual(Object.keys(JSON.parse(read(root, 'package.json'))), [
         'name',
@@ -378,7 +461,7 @@ test("CI installs the project's Node major: the family's, or the one a base proj
         repo(t, { 'package.json': JSON.stringify({ name: 'app', type: 'module', engines: { node } }) });
 
     const spa = declaring('>=25');
-    const spaResult = larry(spa, 'init', 'spa', '--distribution', 'closed');
+    const spaResult = larry(spa, 'init', 'spa', '--distribution', 'closed', ...flagsFor('spa'));
     assert.equal(spaResult.code, 0);
     assert.equal(nodeOf(spa), '26');
     assert.deepEqual(enginesOf(spa), { node: '>=25' }, 'a declared range is kept');
@@ -389,7 +472,7 @@ test("CI installs the project's Node major: the family's, or the one a base proj
 
     for (const family of ['electron', 'library', 'vs-extension']) {
         const root = repo(t);
-        assert.equal(larry(root, 'init', family, '--distribution', 'open').code, 0, family);
+        assert.equal(larry(root, 'init', family, '--distribution', 'open', ...flagsFor(family)).code, 0, family);
         assert.equal(nodeOf(root), '24', family);
         assert.deepEqual(enginesOf(root), { node: '>=24' }, family);
     }
@@ -425,57 +508,76 @@ test('a full-stack project scans its workspaces', (t) => {
         'web/src/main.ts': 'export {};\n',
         'api/src/index.ts': 'export {};\n',
     });
-    assert.equal(larry(root, 'init', 'fullstack', '--distribution', 'closed').code, 0);
+    assert.equal(larry(root, 'init', 'fullstack', '--distribution', 'closed', ...flagsFor('fullstack')).code, 0);
     assert.match(read(root, 'larry.config.ts'), /'code-style': \{ scan: \['web', 'api'\] \}/);
 });
 
-test('an app that depends on React names it in larry.config.ts, where ESLint reads it, and duplication reads its .tsx', (t) => {
-    const react = { name: 'app', type: 'module', dependencies: { 'react': '^19.2.0', 'react-dom': '^19.2.0' } };
-    const spa = repo(t, { 'package.json': JSON.stringify(react), 'src/main.tsx': 'export {};\n' });
-    assert.equal(larry(spa, 'init', 'spa', '--distribution', 'closed').code, 0);
+test('a React app names it in larry.config.ts, where ESLint reads it, and duplication reads its .tsx', (t) => {
+    const spa = repo(t, { 'src/main.tsx': 'export {};\n' });
+    assert.equal(
+        larry(spa, 'init', 'spa', '--distribution', 'closed', ...flagsWith('spa', { frontend: 'react' })).code,
+        0,
+    );
     assert.doesNotMatch(read(spa, 'eslint.config.js'), /frontend/);
     assert.match(read(spa, 'larry.config.ts'), /^ {4}frontend: 'react',$/m);
     assert.match(read(spa, 'larry.config.ts'), /ceilings: \{ typescript: 2, tsx: 2 \}/);
     assert.deepEqual(JSON.parse(read(spa, '.jscpd.json')).format, ['typescript', 'tsx']);
 
-    // A full-stack app's frontend lists its dependencies in its own workspace.
-    const workspaces = { name: 'app', type: 'module', workspaces: ['frontend', 'api'] };
     const fullstack = repo(t, {
-        'package.json': JSON.stringify(workspaces),
-        'frontend/package.json': JSON.stringify({ name: 'frontend', devDependencies: { react: '^19.2.0' } }),
+        'package.json': JSON.stringify({ name: 'app', type: 'module', workspaces: ['frontend', 'api'] }),
     });
-    assert.equal(larry(fullstack, 'init', 'fullstack', '--distribution', 'closed').code, 0);
+    assert.equal(
+        larry(
+            fullstack,
+            'init',
+            'fullstack',
+            '--distribution',
+            'closed',
+            ...flagsWith('fullstack', { frontend: 'react' }),
+        ).code,
+        0,
+    );
     assert.match(read(fullstack, 'larry.config.ts'), /^ {4}frontend: 'react',$/m);
 
     const vue = repo(t, { 'src/main.ts': 'export {};\n' });
-    assert.equal(larry(vue, 'init', 'spa', '--distribution', 'closed').code, 0);
+    assert.equal(larry(vue, 'init', 'spa', '--distribution', 'closed', ...flagsFor('spa')).code, 0);
     assert.doesNotMatch(read(vue, 'eslint.config.js'), /frontend/);
     assert.match(read(vue, 'larry.config.ts'), /^ {4}frontend: 'vue',\n {4}styling: 'scss',$/m);
     assert.deepEqual(JSON.parse(read(vue, '.jscpd.json')).format, ['typescript', 'vue']);
 });
 
-test('an app that depends on Angular names it, and duplication reads its .html templates as markup', (t) => {
-    const angular = { name: 'app', type: 'module', dependencies: { '@angular/core': '^22.0.0', 'rxjs': '^7.8.0' } };
-    const spa = repo(t, { 'package.json': JSON.stringify(angular), 'src/main.ts': 'export {};\n' });
-    assert.equal(larry(spa, 'init', 'spa', '--distribution', 'closed').code, 0);
+test('an Angular app names it, and duplication reads its .html templates as markup', (t) => {
+    const spa = repo(t, { 'src/main.ts': 'export {};\n' });
+    assert.equal(
+        larry(spa, 'init', 'spa', '--distribution', 'closed', ...flagsWith('spa', { frontend: 'angular' })).code,
+        0,
+    );
     assert.doesNotMatch(read(spa, 'eslint.config.js'), /frontend/);
     assert.match(read(spa, 'larry.config.ts'), /^ {4}frontend: 'angular',$/m);
     assert.match(read(spa, 'larry.config.ts'), /ceilings: \{ typescript: 2, markup: 2 \}/);
     assert.match(read(spa, 'larry.config.ts'), /`viteConfigs` \(`\[\]` in an Angular app\)/);
     assert.deepEqual(JSON.parse(read(spa, '.jscpd.json')).format, ['typescript', 'markup']);
 
-    const workspaces = { name: 'app', type: 'module', workspaces: ['frontend', 'api'] };
     const fullstack = repo(t, {
-        'package.json': JSON.stringify(workspaces),
-        'frontend/package.json': JSON.stringify({ name: 'frontend', dependencies: { '@angular/core': '^22.0.0' } }),
+        'package.json': JSON.stringify({ name: 'app', type: 'module', workspaces: ['frontend', 'api'] }),
     });
-    assert.equal(larry(fullstack, 'init', 'fullstack', '--distribution', 'closed').code, 0);
+    assert.equal(
+        larry(
+            fullstack,
+            'init',
+            'fullstack',
+            '--distribution',
+            'closed',
+            ...flagsWith('fullstack', { frontend: 'angular' }),
+        ).code,
+        0,
+    );
     assert.match(read(fullstack, 'larry.config.ts'), /^ {4}frontend: 'angular',$/m);
 });
 
 test('the package.json without "type": "module" is reported, not changed', (t) => {
     const root = repo(t, { 'package.json': JSON.stringify({ name: 'app' }) });
-    const result = larry(root, 'init', 'api', '--distribution', 'closed');
+    const result = larry(root, 'init', 'api', '--distribution', 'closed', ...flagsFor('api'));
     assert.equal(result.code, 0);
     assert.match(result.out, /package\.json has no `"type": "module"`/);
     assert.equal(JSON.parse(read(root, 'package.json')).type, undefined);
@@ -493,7 +595,7 @@ test('a second run writes nothing, and a project file or script is never overwri
         '.github/workflows/ci.yml': ownWorkflow,
     });
 
-    const first = larry(root, 'init', 'electron', '--distribution', 'closed');
+    const first = larry(root, 'init', 'electron', '--distribution', 'closed', ...flagsFor('electron'));
     assert.equal(first.code, 0, first.err);
     assert.match(first.out, /^= eslint\.config\.js \(exists, left as it is\)$/m);
     assert.equal(read(root, 'eslint.config.js'), ownEslint);
@@ -506,7 +608,7 @@ test('a second run writes nothing, and a project file or script is never overwri
     assert.match(first.out, /had a `ci:check` already: chain `npm run check` into it/);
 
     const before = read(root, 'package.json');
-    const second = larry(root, 'init', 'electron', '--distribution', 'open');
+    const second = larry(root, 'init', 'electron', '--distribution', 'open', ...flagsFor('electron'));
     assert.equal(second.code, 0);
     assert.match(second.out, /✓ larry init: electron, 0 files written\./);
     assert.doesNotMatch(second.out, /^\+/m);
@@ -521,7 +623,7 @@ test('every family: the files are formatted, the pipeline gate passes, and larry
     for (const family of FAMILIES) {
         const lockfile = JSON.stringify({ lockfileVersion: 3, packages: { '': { name: 'app' } } });
         const root = repo(t, { 'src/index.ts': 'export {};\n', 'package-lock.json': lockfile });
-        assert.equal(larry(root, 'init', family, '--distribution', 'open', ...runtimeFor(family)).code, 0, family);
+        assert.equal(larry(root, 'init', family, '--distribution', 'open', ...flagsFor(family)).code, 0, family);
 
         const format = spawnSync(
             process.execPath,
@@ -537,14 +639,16 @@ test('every family: the files are formatted, the pipeline gate passes, and larry
     }
 });
 
-test('an app that depends on tailwindcss is styled with Tailwind: its config, its Prettier and its Stylelint say so', (t) => {
-    const tailwind = {
-        name: 'app',
-        type: 'module',
-        devDependencies: { 'tailwindcss': '^4.2.0', '@tailwindcss/vite': '^4.2.0' },
-    };
-    const spa = repo(t, { 'package.json': JSON.stringify(tailwind), 'src/main.ts': 'export {};\n' });
-    const { code, out } = larry(spa, 'init', 'spa', '--distribution', 'closed');
+test('an app styled with Tailwind: its config, its Prettier and its Stylelint say so', (t) => {
+    const spa = repo(t, { 'src/main.ts': 'export {};\n' });
+    const { code, out } = larry(
+        spa,
+        'init',
+        'spa',
+        '--distribution',
+        'closed',
+        ...flagsWith('spa', { styling: 'tailwind' }),
+    );
     assert.equal(code, 0);
     const config = read(spa, 'larry.config.ts');
     assert.match(config, /^ {4}styling: 'tailwind',$/m);
@@ -555,58 +659,68 @@ test('an app that depends on tailwindcss is styled with Tailwind: its config, it
     assert.match(out, /\.stylelintrc\.mjs sets only `styling`/);
 
     // A full-stack app's entry is in its frontend workspace.
-    const workspaces = { name: 'app', type: 'module', workspaces: ['frontend', 'api'] };
     const fullstack = repo(t, {
-        'package.json': JSON.stringify(workspaces),
-        'frontend/package.json': JSON.stringify({ name: 'frontend', devDependencies: { tailwindcss: '^4.2.0' } }),
+        'package.json': JSON.stringify({ name: 'app', type: 'module', workspaces: ['frontend', 'api'] }),
     });
-    assert.equal(larry(fullstack, 'init', 'fullstack', '--distribution', 'closed').code, 0);
+    assert.equal(
+        larry(
+            fullstack,
+            'init',
+            'fullstack',
+            '--distribution',
+            'closed',
+            ...flagsWith('fullstack', { styling: 'tailwind' }),
+        ).code,
+        0,
+    );
     assert.match(read(fullstack, 'prettier.config.js'), /'\.\/frontend\/src\/styles\/index\.css'/);
 });
 
 test("an api project names error-handling's paths itself: the defaults are the full-stack api/src/", (t) => {
     const api = repo(t);
-    assert.equal(larry(api, 'init', 'api', '--distribution', 'closed').code, 0);
+    assert.equal(larry(api, 'init', 'api', '--distribution', 'closed', ...flagsFor('api')).code, 0);
     assert.match(read(api, 'larry.config.ts'), /'error-handling\/fullstack': \{\s+skip: '[^']*`apiDir`/);
 
     const workspaces = { name: 'app', type: 'module', workspaces: ['frontend', 'api'] };
     const fullstack = repo(t, { 'package.json': JSON.stringify(workspaces) });
-    assert.equal(larry(fullstack, 'init', 'fullstack', '--distribution', 'closed').code, 0);
+    assert.equal(larry(fullstack, 'init', 'fullstack', '--distribution', 'closed', ...flagsFor('fullstack')).code, 0);
     assert.doesNotMatch(read(fullstack, 'larry.config.ts'), /'error-handling\/fullstack'/);
 });
 
-test('a backend that depends on kysely or pg stores its data in Postgres: its config says so, db-drift asks for its files, and Prettier skips the generated types', (t) => {
-    const api = repo(t, {
-        'package.json': JSON.stringify({
-            name: 'api',
-            type: 'module',
-            dependencies: { kysely: '^0.28.0', pg: '^8.16.0' },
-        }),
-    });
-    assert.equal(larry(api, 'init', 'api', '--distribution', 'closed').code, 0);
+test('a backend that stores its data in Postgres: its config says so, db-drift asks for its files, and Prettier skips the generated types', (t) => {
+    const api = repo(t);
+    assert.equal(larry(api, 'init', 'api', '--distribution', 'closed', '--database', 'postgres').code, 0);
     const config = read(api, 'larry.config.ts');
     assert.match(config, /^ {4}database: 'postgres',$/m);
     assert.match(config, /'db-drift': \{\s+skip: '[^']*`dbModules`/);
     assert.doesNotMatch(config, /manifestSpecifier/);
     assert.match(read(api, '.prettierignore'), /^db\/types\.generated\.ts$/m);
 
-    // A full-stack app's driver is in its api workspace.
     const fullstack = repo(t, {
         'package.json': JSON.stringify({ name: 'app', type: 'module', workspaces: ['frontend', 'api'] }),
-        'api/package.json': JSON.stringify({ name: 'api', dependencies: { pg: '^8.16.0' } }),
     });
-    assert.equal(larry(fullstack, 'init', 'fullstack', '--distribution', 'closed').code, 0);
+    assert.equal(
+        larry(
+            fullstack,
+            'init',
+            'fullstack',
+            '--distribution',
+            'closed',
+            ...flagsWith('fullstack', { database: 'postgres' }),
+        ).code,
+        0,
+    );
     assert.match(read(fullstack, 'larry.config.ts'), /^ {4}database: 'postgres',$/m);
 
-    // A backend without a Postgres driver is written as MongoDB, for the project to correct.
+    // An api project is layered, the one architecture it has, so it needs no flag for it.
     const mongo = repo(t);
-    assert.equal(larry(mongo, 'init', 'api', '--distribution', 'closed').code, 0);
+    assert.equal(larry(mongo, 'init', 'api', '--distribution', 'closed', ...flagsFor('api')).code, 0);
     assert.match(read(mongo, 'larry.config.ts'), /^ {4}database: 'mongo',\n {4}architecture: 'layered',$/m);
     assert.match(read(mongo, 'larry.config.ts'), /'db-drift': \{\s+skip: '[^']*`manifestSpecifier`/);
     assert.doesNotMatch(read(mongo, '.prettierignore'), /generated/);
 });
 
-test('a full-stack repo with a packages/core is built hexagonal: its config says so, the adapters list its driver, and eslint.config.js loads', async (t) => {
+test('a hexagonal full-stack repo: its config says so, the adapters hold the generated types, and eslint.config.js loads', async (t) => {
     const root = repo(t, {
         'package.json': JSON.stringify({
             name: 'app',
@@ -618,10 +732,9 @@ test('a full-stack repo with a packages/core is built hexagonal: its config says
         'packages/shared/src/index.ts': 'export {};\n',
         'packages/core/src/index.ts': 'export {};\n',
         'packages/adapters/src/index.ts': 'export {};\n',
-        // Only the database adapter loads the driver, so only its package lists it.
-        'packages/adapters/package.json': JSON.stringify({ name: 'adapters', dependencies: { kysely: '^0.28.0' } }),
     });
-    assert.equal(larry(root, 'init', 'fullstack', '--distribution', 'closed').code, 0);
+    const hexagonal = flagsWith('fullstack', { database: 'postgres', architecture: 'hexagonal' });
+    assert.equal(larry(root, 'init', 'fullstack', '--distribution', 'closed', ...hexagonal).code, 0);
     const config = read(root, 'larry.config.ts');
     assert.match(config, /^ {4}architecture: 'hexagonal',$/m);
     assert.match(config, /^ {4}database: 'postgres',$/m);
@@ -662,15 +775,17 @@ test('a full-stack repo with a packages/core is built hexagonal: its config says
         'worker/src/index.ts': 'export {};\n',
         'packages/shared/src/index.ts': 'export {};\n',
     });
-    assert.equal(larry(layered, 'init', 'fullstack', '--distribution', 'closed').code, 0);
+    assert.equal(larry(layered, 'init', 'fullstack', '--distribution', 'closed', ...flagsFor('fullstack')).code, 0);
     assert.match(read(layered, 'larry.config.ts'), /^ {4}architecture: 'layered',$/m);
     assert.doesNotMatch(read(layered, 'eslint.config.js'), /workspaces: \{/);
 });
 
-test('an SPA that depends on supabase-js stores its data in Supabase: its config says so, db-drift needs nothing named, and Prettier skips what the CLI writes and Deno formats', (t) => {
-    const client = { name: 'app', type: 'module', dependencies: { '@supabase/supabase-js': '^2.80.0' } };
-    const spa = repo(t, { 'package.json': JSON.stringify(client) });
-    assert.equal(larry(spa, 'init', 'spa', '--distribution', 'closed').code, 0);
+test('an SPA that stores its data in Supabase: its config says so, db-drift needs nothing named, and Prettier skips what the CLI writes and Deno formats', (t) => {
+    const spa = repo(t);
+    assert.equal(
+        larry(spa, 'init', 'spa', '--distribution', 'closed', ...flagsWith('spa', { database: 'supabase' })).code,
+        0,
+    );
     const config = read(spa, 'larry.config.ts');
     assert.match(config, /^ {4}database: 'supabase',$/m);
     assert.doesNotMatch(config, /'db-drift'/);
@@ -678,15 +793,8 @@ test('an SPA that depends on supabase-js stores its data in Supabase: its config
     assert.match(prettierignore, /^supabase\/types\/database\.generated\.ts$/m);
     assert.match(prettierignore, /^supabase\/functions$/m);
 
-    // Supabase is an SPA's database alone: an API with the client in it is written as MongoDB.
-    const api = repo(t, { 'package.json': JSON.stringify(client) });
-    assert.equal(larry(api, 'init', 'api', '--distribution', 'closed').code, 0);
-    assert.match(read(api, 'larry.config.ts'), /^ {4}database: 'mongo',$/m);
-    assert.doesNotMatch(read(api, '.prettierignore'), /supabase/);
-
-    // An SPA without the client stores nothing.
     const plain = repo(t);
-    assert.equal(larry(plain, 'init', 'spa', '--distribution', 'closed').code, 0);
+    assert.equal(larry(plain, 'init', 'spa', '--distribution', 'closed', ...flagsFor('spa')).code, 0);
     assert.match(read(plain, 'larry.config.ts'), /^ {4}database: 'none',$/m);
 });
 
@@ -695,29 +803,25 @@ test('every family, a React, an Angular and a Tailwind app, a Postgres API and a
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     for (const family of FAMILIES) {
         const root = repo(t, { 'src/index.ts': 'export {};\n' });
-        assert.equal(larry(root, 'init', family, '--distribution', 'closed', ...runtimeFor(family)).code, 0, family);
+        assert.equal(larry(root, 'init', family, '--distribution', 'closed', ...flagsFor(family)).code, 0, family);
         fs.copyFileSync(path.join(root, 'larry.config.ts'), path.join(dir, `${family}.ts`));
     }
-    const react = { name: 'app', type: 'module', dependencies: { react: '^19.2.0' } };
-    const spa = repo(t, { 'package.json': JSON.stringify(react) });
-    assert.equal(larry(spa, 'init', 'spa', '--distribution', 'closed').code, 0);
-    fs.copyFileSync(path.join(spa, 'larry.config.ts'), path.join(dir, 'spa-react.ts'));
-    const angular = { name: 'app', type: 'module', dependencies: { '@angular/core': '^22.0.0' } };
-    const ngSpa = repo(t, { 'package.json': JSON.stringify(angular) });
-    assert.equal(larry(ngSpa, 'init', 'spa', '--distribution', 'closed').code, 0);
-    fs.copyFileSync(path.join(ngSpa, 'larry.config.ts'), path.join(dir, 'spa-angular.ts'));
-    const tailwind = { name: 'app', type: 'module', devDependencies: { tailwindcss: '^4.2.0' } };
-    const twSpa = repo(t, { 'package.json': JSON.stringify(tailwind) });
-    assert.equal(larry(twSpa, 'init', 'spa', '--distribution', 'closed').code, 0);
-    fs.copyFileSync(path.join(twSpa, 'larry.config.ts'), path.join(dir, 'spa-tailwind.ts'));
-    const postgres = { name: 'api', type: 'module', dependencies: { kysely: '^0.28.0' } };
-    const pgApi = repo(t, { 'package.json': JSON.stringify(postgres) });
-    assert.equal(larry(pgApi, 'init', 'api', '--distribution', 'closed').code, 0);
-    fs.copyFileSync(path.join(pgApi, 'larry.config.ts'), path.join(dir, 'api-postgres.ts'));
-    const supabase = { name: 'app', type: 'module', dependencies: { '@supabase/supabase-js': '^2.80.0' } };
-    const sbSpa = repo(t, { 'package.json': JSON.stringify(supabase) });
-    assert.equal(larry(sbSpa, 'init', 'spa', '--distribution', 'closed').code, 0);
-    fs.copyFileSync(path.join(sbSpa, 'larry.config.ts'), path.join(dir, 'spa-supabase.ts'));
+    const variants = {
+        'spa-react': ['spa', { frontend: 'react' }],
+        'spa-angular': ['spa', { frontend: 'angular' }],
+        'spa-tailwind': ['spa', { styling: 'tailwind' }],
+        'api-postgres': ['api', { database: 'postgres' }],
+        'spa-supabase': ['spa', { database: 'supabase' }],
+    };
+    for (const [name, [family, choices]] of Object.entries(variants)) {
+        const root = repo(t);
+        assert.equal(
+            larry(root, 'init', family, '--distribution', 'closed', ...flagsWith(family, choices)).code,
+            0,
+            name,
+        );
+        fs.copyFileSync(path.join(root, 'larry.config.ts'), path.join(dir, `${name}.ts`));
+    }
     fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ type: 'module' }));
     fs.writeFileSync(
         path.join(dir, 'tsconfig.json'),
@@ -744,4 +848,61 @@ test('every family, a React, an Angular and a Tailwind app, a Postgres API and a
         encoding: 'utf8',
     });
     assert.equal(tsc.status, 0, tsc.stdout);
+});
+
+// ── What init finds ──────────────────────────────────────────────────────────
+
+test('what the project shows for each choice, and the family guess where nothing does', (t) => {
+    const found = (family, files) => findChoices(createTree(repo(t, files)), family);
+    const manifest = (dependencies) => JSON.stringify({ name: 'app', type: 'module', dependencies });
+
+    assert.deepEqual(found('spa', {}), {
+        frontend: { value: 'vue', shownBy: null },
+        styling: { value: 'scss', shownBy: null },
+        database: { value: 'none', shownBy: null },
+    });
+    assert.deepEqual(found('spa', { 'package.json': manifest({ vue: '3', sass: '1' }) }), {
+        frontend: { value: 'vue', shownBy: 'depends on vue' },
+        styling: { value: 'scss', shownBy: 'depends on sass' },
+        database: { value: 'none', shownBy: null },
+    });
+    assert.deepEqual(
+        found('spa', { 'package.json': manifest({ 'react': '19', 'tailwindcss': '4', '@supabase/supabase-js': '2' }) }),
+        {
+            frontend: { value: 'react', shownBy: 'depends on react' },
+            styling: { value: 'tailwind', shownBy: 'depends on tailwindcss' },
+            database: { value: 'supabase', shownBy: 'depends on @supabase/supabase-js' },
+        },
+    );
+    assert.equal(found('tauri', { 'package.json': manifest({ '@angular/core': '21' }) }).frontend.value, 'angular');
+
+    assert.deepEqual(found('api', {}), {
+        database: { value: 'mongo', shownBy: null },
+        architecture: { value: 'layered', shownBy: null },
+    });
+    assert.deepEqual(found('api', { 'package.json': manifest({ mongodb: '7' }) }).database, {
+        value: 'mongo',
+        shownBy: 'depends on mongodb',
+    });
+    assert.equal(found('api', { 'package.json': manifest({ pg: '8' }) }).database.value, 'postgres');
+    // An api may only name mongo, postgres or none, so a Supabase client says nothing about its database.
+    assert.deepEqual(found('api', { 'package.json': manifest({ '@supabase/supabase-js': '2' }) }).database, {
+        value: 'mongo',
+        shownBy: null,
+    });
+
+    const workspaces = {
+        'package.json': JSON.stringify({ name: 'app', type: 'module', workspaces: ['packages/*', 'api', 'frontend'] }),
+        'frontend/package.json': manifest({ react: '19' }),
+        'packages/core/src/index.ts': 'export {};\n',
+        'packages/adapters/package.json': manifest({ kysely: '0.28' }),
+    };
+    assert.deepEqual(found('fullstack', workspaces), {
+        frontend: { value: 'react', shownBy: 'depends on react' },
+        styling: { value: 'scss', shownBy: null },
+        database: { value: 'postgres', shownBy: 'depends on kysely' },
+        architecture: { value: 'hexagonal', shownBy: 'has packages/core/src' },
+    });
+
+    assert.deepEqual(found('library', { 'package.json': manifest({ react: '19', mongodb: '7' }) }), {});
 });

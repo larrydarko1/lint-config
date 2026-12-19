@@ -74,7 +74,7 @@ export function resolveArchitecture(
 }
 
 /** The architectures a project of `family` may name. */
-const architecturesFor = (family: PresetName): Architecture[] =>
+export const architecturesFor = (family: PresetName): Architecture[] =>
     Object.keys(ARCHITECTURES)
         .filter(isArchitecture)
         .filter((name) => {

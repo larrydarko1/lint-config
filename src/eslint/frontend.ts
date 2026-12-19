@@ -15,7 +15,7 @@ export type Styling = (typeof STYLINGS)[number];
 /** A family that ships a frontend, so one that chooses its framework. */
 export type AppFamily = (typeof APP_FAMILIES)[number];
 
-const FRONTENDS = ['vue', 'react', 'angular'] as const;
+export const FRONTENDS = ['vue', 'react', 'angular'] as const;
 
 export const STYLINGS = ['scss', 'tailwind'] as const;
 

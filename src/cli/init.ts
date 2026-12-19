@@ -15,9 +15,8 @@ import { isRecord, readJson, stringAt } from '../gates/lib/json.ts';
 import { FAMILY_NODE_MAJOR, NEWEST_LTS, firstMajor, isFloorOf, isNodeMajor } from '../gates/lib/node-major.ts';
 import { CALVER_VERSION, FAMILY_VERSIONING, UNRELEASED_VERSION, type Versioning } from '../gates/lib/versioning.ts';
 import { CANONICAL_ORDER } from '../gates/package-json.ts';
-import { detectChoices } from './choices.ts';
+import type { Choices } from './choices.ts';
 import { FORMATTED, prettify } from './format.ts';
-import { createTree } from './migrations/tree.ts';
 import { scaffoldFiles, unconfiguredGates, type Distribution, type FoundRoles, type Runtime } from './templates.ts';
 
 type Manifest = Record<string, unknown>;
@@ -30,6 +29,8 @@ export type InitOptions = {
     runtime: Runtime | null;
     /** How a base project's releases are numbered. Null for every other family, which fixes it. */
     versioning: Versioning | null;
+    /** What the project chose wherever the family leaves a choice: its frontend, styling, database and architecture. */
+    choices: Choices;
 };
 
 type InitResult = {
@@ -54,7 +55,7 @@ const RUNS_CHECK = /\bnpm run check(?![\w:.-])|\blarry check\b/;
  * @returns What was written, kept and added, and what is left to do.
  */
 export async function init(root: string, options: InitOptions): Promise<InitResult> {
-    const { family, distribution, runtime, versioning } = options;
+    const { family, distribution, runtime, versioning, choices } = options;
     const manifestPath = path.join(root, 'package.json');
     const manifest = readManifest(root);
     const scripts = isRecord(manifest['scripts']) ? manifest['scripts'] : {};
@@ -75,7 +76,6 @@ export async function init(root: string, options: InitOptions): Promise<InitResu
     const { scan, sources } = sourceFolders(root, family);
     const engines = isRecord(manifest['engines']) ? manifest['engines'] : {};
     const nodeMajor = nodeMajorOf(family, stringAt(engines, 'node'));
-    const choices = detectChoices(createTree(root), family);
     const { styling, database } = choices;
     const files = scaffoldFiles({
         family,

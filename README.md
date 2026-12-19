@@ -64,16 +64,27 @@ npx --no larry doctor                           # checks the install
 called `larry`, so where the install above failed or `node_modules` is out of date, a plain
 `npx larry` offers to download that one and run it, and in a script or CI it does so without asking.
 
+A family with choices needs a flag for each, since init doesn't guess what the project is built
+with: `--frontend` (`vue`, `react` or `angular`) and `--styling` (`scss` or `tailwind`) for an app,
+`--database` for an `api`, `fullstack` (`mongo`, `postgres` or `none`) or `spa` (`supabase` or
+`none`), and `--architecture` (`layered` or `hexagonal`) for `fullstack`. The command above, for
+an spa, becomes
+`npx --no larry init spa --distribution closed --frontend vue --styling scss --database none`.
+Run without one, init lists the flags still needed and what the project shows for each, such as a
+dependency on `react`.
+
 The base family also needs `--runtime node`, `browser` or `both`, since nothing in the repository
 says where its source runs, and `--versioning semver` or `calver`, since no family decides how its
 releases are numbered (see [Versioning](#versioning)):
 `npx --no larry init base --distribution open --runtime node --versioning semver`.
 
 At a terminal, `npx --no larry init` on its own asks for each of these: the family (starting on the one
-package.json points at, such as spa for a project that depends on Vue), the distribution and, for
-base, the runtime and the versioning. A flag that is given is not asked again. When it finishes it prints the command
-that skips the questions. In CI or a pipe nothing is asked: a missing option is a usage error, as
-it is above. Stopping at a question writes nothing and exits 130.
+package.json points at, such as spa for a project that depends on Vue), the distribution, the
+family's choices and, for base, the runtime and the versioning. A choice the project shows starts
+highlighted with the reason beside it; where nothing shows one, the question starts on "choose
+one", and Enter there asks again. A flag that is given is not asked again. When it finishes it
+prints the command that skips the questions. In CI or a pipe nothing is asked: a missing option is
+a usage error, as it is above. Stopping at a question writes nothing and exits 130.
 
 `larry init` writes what the sections below describe: each tool's config file, the git hooks,
 `larry.config.ts`, a CI workflow that `pipeline` accepts, `.jscpd.json`, `.prettierignore`, a
@@ -1284,9 +1295,7 @@ The families that ship a frontend take it: `electron`, `fullstack`, `spa` and `t
 `base` project with code in a browser, with no default: it names the framework, and React's rules
 then cover what its `paths.browser` lists (`larry()` fails a React one that lists nothing there).
 On any other family it is a type error in the editor, and `larry check` refuses it, as it refuses a
-framework other than `'vue'`, `'react'` or `'angular'`. `larry init` writes `frontend: 'react'`
-when package.json depends on `react` (a full-stack app's, or its frontend workspace's), and
-`frontend: 'angular'` when it depends on `@angular/core`, and `frontend: 'vue'` otherwise. It
+framework other than `'vue'`, `'react'` or `'angular'`. `larry init` writes the one it is given, and
 points `duplication` at a React app's `.tsx`, or at an Angular app's `.html` templates as jscpd's
 `markup`, rather than `.vue`.
 
@@ -1399,11 +1408,11 @@ export default defineConfig({
 ```
 
 It decides which styling gate runs: `scss-standards` under `'scss'`, `tailwind-standards` under
-`'tailwind'`. `larry init` writes `styling: 'tailwind'` when the app depends on `tailwindcss`, and
-`'scss'` otherwise; with Tailwind it also writes `tailwindPrettierConfig` in `prettier.config.js`
-and `styling: 'tailwind'` in `.stylelintrc.mjs`. A styling gate the project doesn't run is a type
-error under `gates`, and `larry check` refuses it with the reason. A `base` project that names a
-`frontend` names its styling too, and the other families have none to name.
+`'tailwind'`. `larry init` writes the one it is given; with Tailwind it also writes
+`tailwindPrettierConfig` in `prettier.config.js` and `styling: 'tailwind'` in `.stylelintrc.mjs`.
+A styling gate the project doesn't run is a type error under `gates`, and `larry check` refuses it
+with the reason. A `base` project that names a `frontend` names its styling too, and the other
+families have none to name.
 
 Under `'tailwind'`, `larry()` reads every class list with
 [eslint-plugin-better-tailwindcss](https://github.com/schoero/eslint-plugin-better-tailwindcss),
@@ -1462,12 +1471,9 @@ The families with an Express backend take `'mongo'`, `'postgres'` or `'none'`: `
 `fullstack`. An `spa` takes `'supabase'`, a browser app whose database is reached through
 Supabase's API, or `'none'`. On any other family it is a type error in the editor, and
 `larry check` refuses it, as it refuses a database the family doesn't take. `larry init` writes
-`database: 'postgres'` for a backend that depends on `kysely` or `pg` (in any workspace package.json
-lists), and `database: 'supabase'` for an spa that depends on `@supabase/supabase-js`. Otherwise
-it writes `'mongo'` for a backend, to correct to `'none'` if it stores nothing, and `'none'` for
-an spa. The setting decides whether `db-drift` runs: under `'none'` the gate is a type error
-under `gates`, and `larry check` refuses it with the reason. ESLint drops the Mongo rules (the ODM
-ban, typed collections, one client in `src/lib/db.ts`, indexes in the manifest, forward-only
+the one it is given. The setting decides whether `db-drift` runs: under `'none'` the gate is a
+type error under `gates`, and `larry check` refuses it with the reason. ESLint drops the Mongo
+rules (the ODM ban, typed collections, one client in `src/lib/db.ts`, indexes in the manifest, forward-only
 migrations) from the api, its services and `db/migrations/`, and no longer needs the api's
 `dbModule` to exist.
 
@@ -1652,8 +1658,7 @@ export default defineConfig({
 
 On any other family the line is a type error in the editor, and `larry check` and `larry()` both
 refuse it, as they refuse an architecture the family doesn't take. `larry init fullstack` writes
-`architecture: 'hexagonal'` when the repository has a `packages/core/src/`, and `'layered'`
-otherwise.
+the one it is given.
 
 **A layered backend's layers are gated by ESLint**, in the api and in each `services` workspace.
 `import type` crosses every layer line, since it is erased before anything runs; a module ban

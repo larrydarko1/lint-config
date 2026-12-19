@@ -1,13 +1,28 @@
 /**
- * The settings larry.config.ts names wherever the family leaves a choice, read from what
- * the project depends on and how it is laid out. `larry init` writes them into a new config,
- * and `larry upgrade` into the one it writes for a project that had none.
+ * The settings larry.config.ts names wherever the family leaves a choice. `larry init` asks
+ * for each, offering the value the project shows: what it depends on and how it is laid out.
+ * `larry upgrade` writes that value into a config that leaves a choice out, and says to check it.
  */
 import path from 'node:path';
 
-import type { Architecture } from '../eslint/architecture.ts';
-import { BACKEND_FAMILIES, DATABASES, assumedDatabase, isDatabaseFamily, type Database } from '../eslint/database.ts';
-import { isAppFamily, type Frontend, type Styling } from '../eslint/frontend.ts';
+import { architectureOf, architecturesFor, type Architecture } from '../eslint/architecture.ts';
+import {
+    NO_DATABASE,
+    assumedDatabase,
+    databaseOf,
+    databasesFor,
+    isDatabaseFamily,
+    type Database,
+} from '../eslint/database.ts';
+import {
+    FRONTENDS,
+    STYLINGS,
+    frameworkOf,
+    isAppFamily,
+    stylingOf,
+    type Frontend,
+    type Styling,
+} from '../eslint/frontend.ts';
 import { HEXAGONAL_WORKSPACES } from '../eslint/fullstack-layout.ts';
 import { FULLSTACK_WORKSPACES, type PresetName } from '../eslint/presets.ts';
 import { isRecord } from '../gates/lib/json.ts';
@@ -24,15 +39,89 @@ export type Choices = {
     architecture: Architecture | null;
 };
 
-export function detectChoices(tree: Tree, family: PresetName): Choices {
+/** A setting larry.config.ts names where the family leaves a choice. */
+export type Choice = (typeof CHOICES)[number];
+
+/** A choice as the project shows it: the value, and what shows it, or null when nothing does and the value is the family's guess. */
+export type Found = { value: string; shownBy: string | null };
+
+/** In the order init asks: the styling once the frontend is known. */
+export const CHOICES = ['frontend', 'styling', 'database', 'architecture'] as const;
+
+/** What each choice says about a project, for a message naming its flag. */
+export const CHOICE_MEANINGS: Record<Choice, string> = {
+    frontend: 'the framework its frontend is built with',
+    styling: 'how its frontend is styled',
+    database: 'what it stores its data in',
+    architecture: 'how its backend is built',
+};
+
+/** Each database with a client that shows it, the first a project depends on winning. */
+const DATABASE_CLIENTS: readonly (readonly [string, string])[] = [
+    ['postgres', 'kysely'],
+    ['postgres', 'pg'],
+    ['supabase', '@supabase/supabase-js'],
+    ['mongo', 'mongodb'],
+];
+
+/** Each choice the family has, as the project shows it. */
+export function findChoices(tree: Tree, family: PresetName): Partial<Record<Choice, Found>> {
     const lists = dependencyLister(tree, family);
-    const app = isAppFamily(family);
-    return {
-        frontend: app ? frontendOf(lists) : null,
-        styling: app ? (lists('tailwindcss') ? 'tailwind' : 'scss') : null,
-        database: detectDatabase(family, lists),
-        architecture: detectArchitecture(tree, family),
+    const found: Record<Choice, Found> = {
+        frontend: frontendFrom(lists),
+        styling: stylingFrom(lists),
+        database: databaseFrom(family, lists),
+        architecture: architectureFrom(tree, family),
     };
+    return Object.fromEntries(
+        CHOICES.filter((choice) => optionsFor(family, choice).length > 0).map((choice) => [choice, found[choice]]),
+    );
+}
+
+/** What the project shows for each choice, the family's guess where nothing does. */
+export function detectChoices(tree: Tree, family: PresetName): Choices {
+    const found = Object.entries(findChoices(tree, family)).map(([choice, { value }]): [string, string] => [
+        choice,
+        value,
+    ]);
+    const choices = choicesOf(family, Object.fromEntries(found));
+    // Every value found is one of the family's options, so a problem here is a bug.
+    if ('problem' in choices) throw new Error(choices.problem);
+    return choices;
+}
+
+/** The values `choice` may take in a project of `family`, in the order init offers them: none where the family leaves no choice. */
+export function optionsFor(family: PresetName, choice: Choice): readonly string[] {
+    switch (choice) {
+        case 'frontend':
+            return isAppFamily(family) ? FRONTENDS : [];
+        case 'styling':
+            return isAppFamily(family) ? STYLINGS : [];
+        case 'database':
+            return isDatabaseFamily(family) ? [...databasesFor(family), NO_DATABASE] : [];
+        case 'architecture':
+            return architecturesFor(family);
+    }
+}
+
+/**
+ * The choices `stated` names, held to the family. A choice with a single value needs none
+ * stated: there is nothing to choose.
+ */
+export function choicesOf(family: PresetName, stated: Partial<Record<Choice, string>>): Choices | { problem: string } {
+    const value = (choice: Choice): string | undefined => {
+        const options = optionsFor(family, choice);
+        return stated[choice] ?? (options.length === 1 ? options[0] : undefined);
+    };
+    const frontend = frameworkOf(family, value('frontend'));
+    if ('problem' in frontend) return frontend;
+    const styling = stylingOf(family, frontend.frontend, value('styling'));
+    if ('problem' in styling) return styling;
+    const database = databaseOf(family, value('database'));
+    if ('problem' in database) return database;
+    const architecture = architectureOf(family, value('architecture'));
+    if ('problem' in architecture) return architecture;
+    return { ...frontend, ...styling, ...database, ...architecture };
 }
 
 /** The lines naming each choice the family has, for larry.config.ts's `defineConfig({ … })`. */
@@ -88,23 +177,30 @@ function declaredWorkspaces(tree: Tree): string[] {
         });
 }
 
-/** The framework an app depends on: Angular when it lists `@angular/core`, React when it lists `react`, Vue otherwise. */
-function frontendOf(lists: (name: string) => boolean): Frontend {
-    if (lists('@angular/core')) return 'angular';
-    return lists('react') ? 'react' : 'vue';
+function frontendFrom(lists: (name: string) => boolean): Found {
+    if (lists('@angular/core')) return { value: 'angular', shownBy: 'depends on @angular/core' };
+    if (lists('react')) return { value: 'react', shownBy: 'depends on react' };
+    return { value: 'vue', shownBy: lists('vue') ? 'depends on vue' : null };
 }
 
-/** The database the client in the manifest talks to, where the family may store data there; else the family's assumed one, which the config then names for the project to correct. */
-function detectDatabase(family: PresetName, lists: (name: string) => boolean): Database | null {
-    const fallback = assumedDatabase(family);
-    if (fallback !== null && (lists('kysely') || lists('pg'))) return 'postgres';
-    const supabase: readonly PresetName[] = DATABASES.supabase.families;
-    return supabase.includes(family) && lists('@supabase/supabase-js') ? 'supabase' : fallback;
+function stylingFrom(lists: (name: string) => boolean): Found {
+    if (lists('tailwindcss')) return { value: 'tailwind', shownBy: 'depends on tailwindcss' };
+    return { value: 'scss', shownBy: lists('sass') ? 'depends on sass' : null };
 }
 
-/** Hexagonal for a full-stack repository with a core package where its standard puts one, layered for any other backend, null for a family with none. */
-function detectArchitecture(tree: Tree, family: PresetName): Architecture | null {
-    const backends: readonly PresetName[] = BACKEND_FAMILIES;
-    if (!backends.includes(family)) return null;
-    return family === 'fullstack' && tree.list(HEXAGONAL_WORKSPACES.core).includes('src') ? 'hexagonal' : 'layered';
+/** The database whose client the project depends on, where the family may name it; else the family's guess. */
+function databaseFrom(family: PresetName, lists: (name: string) => boolean): Found {
+    const options = optionsFor(family, 'database');
+    const shown = DATABASE_CLIENTS.find(([database, client]) => options.includes(database) && lists(client));
+    if (shown !== undefined) return { value: shown[0], shownBy: `depends on ${shown[1]}` };
+    return { value: assumedDatabase(family) ?? NO_DATABASE, shownBy: null };
+}
+
+/** Hexagonal where the family allows it and the core package has source, layered otherwise. */
+function architectureFrom(tree: Tree, family: PresetName): Found {
+    const { core } = HEXAGONAL_WORKSPACES;
+    if (optionsFor(family, 'architecture').includes('hexagonal') && tree.list(core).includes('src')) {
+        return { value: 'hexagonal', shownBy: `has ${core}/src` };
+    }
+    return { value: 'layered', shownBy: null };
 }
