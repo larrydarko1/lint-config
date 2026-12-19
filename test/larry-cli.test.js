@@ -308,6 +308,29 @@ test("a backend with no database doesn't run db-drift, and configuring it says w
     );
 });
 
+test('a setting larry check cannot read refuses no gate for it: the setting alone is named', (t) => {
+    for (const config of [
+        { family: 'spa', frontend: 'svelte', gates: { 'scss-standards': { skip: 'styled elsewhere' } } },
+        { family: 'spa', styling: 'less', gates: { 'scss-standards': { skip: 'styled elsewhere' } } },
+        { family: 'api', database: 'mysql', gates: { 'db-drift': { skip: 'no migrations yet' } } },
+        { family: 'spa', database: 'firebase', gates: { 'db-drift': { skip: 'no migrations yet' } } },
+    ]) {
+        const result = larry(repo(t, configFile(config)), 'check');
+        assert.equal(result.code, 2);
+        assert.doesNotMatch(result.err, /would never be read/, JSON.stringify(config));
+    }
+});
+
+test("an spa with no database doesn't run db-drift either, and configuring it says why", (t) => {
+    const config = { family: 'spa', database: 'none', gates: { 'db-drift': { skip: 'no database yet' } } };
+    const result = larry(repo(t, configFile(config)), 'check');
+    assert.equal(result.code, 2);
+    assert.match(
+        result.err,
+        /"db-drift" checks the project's database, and this one's database is none, so its options would never be read\./,
+    );
+});
+
 test("an option only another database's rules read stops the run, though the gate takes it", (t) => {
     const check = (database, gate, options) => {
         const stored = database === 'none' ? null : database;

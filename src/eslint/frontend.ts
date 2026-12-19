@@ -17,7 +17,7 @@ export type AppFamily = (typeof APP_FAMILIES)[number];
 
 const FRONTENDS = ['vue', 'react', 'angular'] as const;
 
-const STYLINGS = ['scss', 'tailwind'] as const;
+export const STYLINGS = ['scss', 'tailwind'] as const;
 
 export const APP_FAMILIES = ['electron', 'fullstack', 'spa', 'tauri'] as const satisfies readonly PresetName[];
 

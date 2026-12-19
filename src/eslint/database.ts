@@ -137,7 +137,7 @@ export const databaseTools = (
     database === null ? { written: [], ownToolchain: [], binaries: [] } : DATABASES[database];
 
 /** The databases a project of `family` may name. */
-const databasesFor = (family: PresetName): Database[] =>
+export const databasesFor = (family: PresetName): Database[] =>
     Object.keys(DATABASES)
         .filter(isDatabase)
         .filter((name) => {

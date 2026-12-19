@@ -593,6 +593,11 @@ Run each step, then `npm run ci:check` at the end.
   `manifest` with `database: 'postgres'`, or `security-drift`'s `regexDirs` with
   `database: 'none'`. It accepted any option one of the gate's databases takes, so the gate ran
   and never read the line.
+- When `larry check` can't read a `frontend`, `styling` or `database` (`frontend: 'svelte'`), it
+  names that setting alone. Before, it also said the options of each gate that setting decides
+  would never be read, and that the frontend was "styled with null". An spa that configures
+  `db-drift` with no database is told the database is why, as a backend is, not that spa projects
+  don't run the gate.
 
 ## [0.4.1] - 2026-11-28
 
