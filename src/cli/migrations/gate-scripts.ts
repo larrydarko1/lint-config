@@ -19,7 +19,7 @@ import { isRecord } from '../../gates/lib/json.ts';
 import { plural } from '../../gates/lib/report.ts';
 import { gatesFor } from '../../gates/registry.ts';
 import { SELF_NAME } from '../../toolchain.ts';
-import { choiceLines, detectChoices, type Choices } from '../choices.ts';
+import { detectChoices, type Choices } from '../choices.ts';
 import { prettify } from '../format.ts';
 import {
     applyEdits,
@@ -69,7 +69,7 @@ export async function moveGateScripts(tree: Tree): Promise<string[]> {
         );
     }
     const detected = detectChoices(tree, family);
-    const configText = (existing === undefined ? undefined : tree.read(existing)) ?? skeleton(family, detected);
+    const configText = (existing === undefined ? undefined : tree.read(existing)) ?? skeleton(family);
     const { source, gates, settings } = parseConfig(configFile, configText);
     if (gates === null) {
         throw new Error(
@@ -392,15 +392,14 @@ function chosen(
     };
 }
 
-/** A config naming the family and each choice it leaves, as `larry init` would detect them, with no gates yet. */
-const skeleton = (family: PresetName, choices: Choices): string =>
+/** A config naming the family, with no gates yet. The next migration writes its choices, each with a note to check it. */
+const skeleton = (family: PresetName): string =>
     [
         "// The gates `larry check` runs, and each one's options. The editor lists every option a gate takes.",
         `import { defineConfig } from '${SELF_NAME}/config';`,
         '',
         'export default defineConfig({',
         `    family: '${family}',`,
-        ...choiceLines(family, choices),
         '    gates: {},',
         '});',
         '',

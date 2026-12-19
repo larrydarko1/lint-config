@@ -13,6 +13,8 @@ export type Binding = { local: string; imported: string; module: string; typeOnl
 
 type ConfigSource = {
     source: ts.SourceFile;
+    /** The object the default export configures, or null when there is none. */
+    config: ts.ObjectLiteralExpression | null;
     /** The `gates` object of the default export, or null when the file is not `defineConfig({ …, gates: { … } })`. */
     gates: ts.ObjectLiteralExpression | null;
     /** Each top-level setting of the default export written as a string: `family`, `styling`, `database`. */
@@ -30,7 +32,9 @@ export function parseConfig(file: string, text: string): ConfigSource {
     if (config !== undefined && ts.isCallExpression(config) && config.arguments[0] !== undefined) {
         config = unwrap(config.arguments[0]);
     }
-    if (config === undefined || !ts.isObjectLiteralExpression(config)) return { source, gates: null, settings: {} };
+    if (config === undefined || !ts.isObjectLiteralExpression(config)) {
+        return { source, config: null, gates: null, settings: {} };
+    }
     const gates = valueOf(config, 'gates');
     const settings = config.properties.flatMap((property): [string, string][] => {
         const name = propertyName(property);
@@ -39,6 +43,7 @@ export function parseConfig(file: string, text: string): ConfigSource {
     });
     return {
         source,
+        config,
         gates: gates !== undefined && ts.isObjectLiteralExpression(gates) ? gates : null,
         settings: Object.fromEntries(settings),
     };

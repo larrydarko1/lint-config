@@ -123,13 +123,16 @@ Run each step, then `npm run ci:check` at the end.
 27. Where `npx larry check dead-code` lists an export hidden by a knip tag, delete the `@internal`
     or `@beta` from its comment and run the gate again. Fix what it reports then, as its message
     says; tag the export `/** @public */` only if code outside the repository uses it.
-28. In `larry.config.ts`, name each choice the family has, beside `family`, as the project is:
-    an `electron`, `fullstack`, `spa` or `tauri` app adds `frontend` (`'vue'`, `'react'` or
-    `'angular'`) and `styling` (`'scss'` or `'tailwind'`), as does a `base` project that names a
-    `frontend`; an `api` or `fullstack` project adds `database` (`'mongo'`, `'postgres'` or
-    `'none'`) and `architecture` (`'layered'`, or `'hexagonal'` in `fullstack`); an `spa` adds
-    `database` (`'supabase'` or `'none'`). A line left out meant `'vue'`, `'scss'`, `'mongo'` in a
-    backend and `'none'` in an spa, and `'layered'`. `npx larry check` names each one missing.
+28. Run `npx larry upgrade`, then read each line it says to check. It names every choice the
+    family has in `larry.config.ts`, beside `family`: an `electron`, `fullstack`, `spa` or `tauri`
+    app gets `frontend` (`'vue'`, `'react'` or `'angular'`) and `styling` (`'scss'` or
+    `'tailwind'`); an `api` or `fullstack` project gets `database` (`'mongo'`, `'postgres'` or
+    `'none'`) and `architecture` (`'layered'`, or `'hexagonal'` in `fullstack`); an `spa` gets
+    `database` (`'supabase'` or `'none'`). It writes what the project shows, such as a dependency
+    on `react`, or else what a line left out used to mean: `'vue'`, `'scss'`, `'mongo'` in a
+    backend and `'none'` in an spa, and `'layered'`. A `base` project that names a `frontend` adds
+    `styling` by hand. Change any line the project is not; `npx larry check` names any still
+    missing.
 29. A script or CI job that runs `larry init` for a family with choices passes each one as a flag:
     `--frontend` and `--styling` for an app, `--database` for an `api`, `fullstack` or `spa`, and
     `--architecture` for `fullstack`, as in
@@ -357,7 +360,8 @@ Run each step, then `npm run ci:check` at the end.
   left out meant Vue, SCSS, MongoDB (none in an spa) and layered, so a config could stay silent on
   the setting that decides which rules and gates run. `larry check` and ESLint's `larry()` fail a
   config that leaves one out and say what to write, `larry()` fails in a project with no
-  `larry.config.ts`, and `larry init` and the config `larry upgrade` writes name every one.
+  `larry.config.ts`. `larry init` names every one, and `larry upgrade` writes any an older config
+  leaves out, from what the project shows or else the old default, and prints each line to check.
 - **Breaking:** `larry init` no longer guesses a choice. At a terminal it asks for each one the
   family has: a value the project shows (a dependency on `react`, a `packages/core/src/`) is
   highlighted with the reason beside it, and where nothing shows one, Enter asks again rather than

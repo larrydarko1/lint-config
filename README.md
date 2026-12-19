@@ -163,6 +163,11 @@ runs.
   Upgrade knows every rename ever made, so it catches up a project that skipped releases. An option
   whose job moved out of `larry.config.ts` is refused the same way, with where it went; upgrade
   deletes it when nothing in it needs carrying over.
+- **Choices left out.** A `larry.config.ts` from before every choice was required may leave out
+  `frontend`, `styling`, `database` or `architecture`. Upgrade writes each one the family has
+  beside `family`: what the project shows, such as a dependency on `react`, or else what the line
+  left out used to mean. For each choice with more than one value it prints the line it wrote, why,
+  and the values the family takes. Check each one before running `ci:check`.
 
 ## Config files
 
