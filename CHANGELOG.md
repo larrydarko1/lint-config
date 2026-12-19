@@ -123,6 +123,21 @@ Run each step, then `npm run ci:check` at the end.
 27. Where `npx larry check dead-code` lists an export hidden by a knip tag, delete the `@internal`
     or `@beta` from its comment and run the gate again. Fix what it reports then, as its message
     says; tag the export `/** @public */` only if code outside the repository uses it.
+28. Run `npx larry upgrade`, then read each line it says to check. It names every choice the
+    family has in `larry.config.ts`, beside `family`: an `electron`, `fullstack`, `spa` or `tauri`
+    app gets `frontend` (`'vue'`, `'react'` or `'angular'`) and `styling` (`'scss'` or
+    `'tailwind'`); an `api` or `fullstack` project gets `database` (`'mongo'`, `'postgres'` or
+    `'none'`) and `architecture` (`'layered'`, or `'hexagonal'` in `fullstack`); an `spa` gets
+    `database` (`'supabase'` or `'none'`). It writes what the project shows, such as a dependency
+    on `react`, or else what a line left out used to mean: `'vue'`, `'scss'`, `'mongo'` in a
+    backend and `'none'` in an spa, and `'layered'`. A `base` project that names a `frontend` adds
+    `styling` by hand. Change any line the project is not; `npx larry check` names any still
+    missing.
+29. A script or CI job that runs `larry init` for a family with choices passes each one as a flag:
+    `--frontend` and `--styling` for an app, `--database` for an `api`, `fullstack` or `spa`, and
+    `--architecture` for `fullstack`, as in
+    `larry init spa --distribution closed --frontend vue --styling scss --database none`. Run
+    without them, it lists the ones missing.
 
 ### Added
 
@@ -201,8 +216,8 @@ Run each step, then `npm run ci:check` at the end.
   does. With `frontend: 'react'`, React's own rules cover its `paths.browser`; with `'vue'`, `.vue`
   files are parsed without `larry({ vue: true })`. Left out, it has none, as before.
 - `larry check` and `larry()` refuse a `frontend` on a family without one, or other than `'vue'`
-  (the default) or `'react'`. `larry init` writes it for an app that depends on `react`, and has
-  `duplication` read `.tsx` instead of `.vue`.
+  `'react'` or `'angular'`. `larry init` writes the one it is given, and has `duplication` read a
+  React app's `.tsx` instead of `.vue`.
 - The `i18n` gate reads a React app's react-i18next setup: `i18next.init` sets
   `interpolation: { escapeValue: false }`, `fallbackLng` and `supportedLngs`, and `ci:check` runs
   i18next-cli's `extract --ci --dry-run` and `lint`, with `checkTranslationPlaceholders: 'error'`
@@ -250,8 +265,7 @@ Run each step, then `npm run ci:check` at the end.
   or `ngOnDestroy`.
 - `knip()` makes `transloco.config.ts` (or `.js`, `.mjs`, `.cjs`, `.json`) an entry point of the
   workspace that holds it, as it does i18next-cli's config.
-- `larry init` writes `frontend: 'angular'` for an app that depends on `@angular/core`, and has
-  `duplication` read its `.html` templates as `markup`.
+- `larry init` has `duplication` read an Angular app's `.html` templates as `markup`.
 - `prettierConfig` formats an Angular template with Angular's parser, which keeps the contents of
   an `@if` or `@for` block indented; `index.html` keeps the HTML parser. `lintStaged()` formats and
   lints staged `.html` files, and passes over one no ESLint config reads.
@@ -273,9 +287,8 @@ Run each step, then `npm run ci:check` at the end.
   installs it too, in every project. While `tailwind-standards` is skipped, the class rules are
   off, since they read the entry its `styles` names. An Angular component's inline `styles` fail
   too: under Tailwind a component has none.
-- `larry init` writes `styling: 'tailwind'` for an app that depends on `tailwindcss`, skips
-  `tailwind-standards` rather than `scss-standards`, and writes the Tailwind Prettier and
-  Stylelint configs.
+- `larry init` for an app styled with Tailwind skips `tailwind-standards` rather than
+  `scss-standards`, and writes the Tailwind Prettier and Stylelint configs.
 - `tailwindPrettierConfig(stylesheet)` from `@larrydarko/lint-config/prettier`: the Prettier config
   with `prettier-plugin-tailwindcss`, which sorts each class list against the project's entry
   stylesheet, so a token's class sorts among Tailwind's own.
@@ -297,8 +310,7 @@ Run each step, then `npm run ci:check` at the end.
   replays the migrations with Postgres's own parser into the schema they build, and holds it to the
   architecture doc, the example rows and kysely-codegen's types; it also checks each migration's
   name, lock timeout and column types, every foreign key's `ON DELETE` and index, each pool's
-  timeouts and the backup script. `larry init` names it for a backend that depends on `kysely` or
-  `pg`, in a full-stack app's api or services too, and lists the generated types in
+  timeouts and the backup script. `larry init` for a backend on Postgres lists the generated types in
   `.prettierignore`. `dead-code` reports no export in the generated types, so knip needs no
   `ignoreIssues` for them. The README's Database section lists every rule.
 - **Breaking:** `security-drift` runs the rules of the backend's database. Under
@@ -329,8 +341,8 @@ Run each step, then `npm run ci:check` at the end.
   reads the database from `larry.config.ts`, as ESLint does.
 - `secrets` fails on a Supabase secret key (`sb_secret_…`), which bypasses row level security.
   The one every local stack gets from `supabase start` passes: it opens nothing but that stack.
-- `larry init` writes `database: 'supabase'` for an spa that depends on `@supabase/supabase-js`,
-  and lists the generated types and `supabase/functions` in `.prettierignore`.
+- `larry init` for an spa on Supabase lists the generated types and `supabase/functions` in
+  `.prettierignore`.
 - Under `database: 'supabase'`, `db-drift` holds Auth's settings in `config.jsonc` to the
   security baseline: access tokens live at most 15 minutes, refresh tokens rotate, and passwords
   are at least 8 characters with all four character classes.
@@ -343,6 +355,21 @@ Run each step, then `npm run ci:check` at the end.
 
 ### Changed
 
+- **Breaking:** `larry.config.ts` names every choice its family has: `frontend` and `styling` in an
+  app, `database` where the family can store data, and `architecture` in a backend. Before, a line
+  left out meant Vue, SCSS, MongoDB (none in an spa) and layered, so a config could stay silent on
+  the setting that decides which rules and gates run. `larry check` and ESLint's `larry()` fail a
+  config that leaves one out and say what to write, `larry()` fails in a project with no
+  `larry.config.ts`. `larry init` names every one, and `larry upgrade` writes any an older config
+  leaves out, from what the project shows or else the old default, and prints each line to check.
+- **Breaking:** `larry init` no longer guesses a choice. At a terminal it asks for each one the
+  family has: a value the project shows (a dependency on `react`, a `packages/core/src/`) is
+  highlighted with the reason beside it, and where nothing shows one, Enter asks again rather than
+  picking the first. In a script or CI each choice needs its flag, `--frontend`, `--styling`,
+  `--database` and `--architecture`, and one left out is a usage error that lists the flags still
+  needed and what the project shows for each. Before, init wrote Vue, SCSS, MongoDB (none in an
+  spa) and layered wherever nothing said otherwise, so a Postgres app set up before its driver was
+  installed was written as a MongoDB one, with nothing saying so.
 - **Breaking:** `dead-code` fails an export, or an enum, class or namespace member, tagged
   `@internal` or `@beta`. knip leaves an `@internal` export out of its production run, so one only
   tests import was never reported, and a `@beta` one out of every run, as it does `@public`. Either
@@ -518,9 +545,7 @@ Run each step, then `npm run ci:check` at the end.
 - `dead-code` no longer reports a hexagonal backend's in-memory adapters
   (`packages/adapters/src/memory/`) as "used only by tests". They exist for the tests: every driven
   port has one, and no process wires it in. One that no test uses is still reported.
-- `larry init fullstack` sets up a hexagonal backend: it writes `architecture: 'hexagonal'` when
-  there is a `packages/core/src/`, finds the database driver in any workspace `package.json` lists
-  (a hexagonal backend's is in `packages/adapters`), and lists the generated Kysely types beside
+- `larry init fullstack` sets up a hexagonal backend: it lists the generated Kysely types beside
   the database adapter in `.prettierignore`. A repository with no `worker/` or `packages/shared/`
   gets `workspaces` naming what is there, where ESLint failed its first run on the missing folder,
   and `code-style` scans a workspace listed through a glob (`packages/*`).
@@ -593,6 +618,17 @@ Run each step, then `npm run ci:check` at the end.
   `manifest` with `database: 'postgres'`, or `security-drift`'s `regexDirs` with
   `database: 'none'`. It accepted any option one of the gate's databases takes, so the gate ran
   and never read the line.
+- When `larry check` can't read a `frontend`, `styling` or `database` (`frontend: 'svelte'`), it
+  names that setting alone. Before, it also said the options of each gate that setting decides
+  would never be read, and that the frontend was "styled with null". An spa that configures
+  `db-drift` with no database is told the database is why, as a backend is, not that spa projects
+  don't run the gate.
+- A setting another family has no use for is refused in plain English: "The api family has none",
+  not "A api project has none".
+- `larry upgrade` moves a Tailwind project's `tailwind-standards` script, and an spa's `db-drift`
+  script, into `larry.config.ts`. It listed the gates as though every app were styled with SCSS and
+  every spa stored no data, so it left those scripts in place as gates the project doesn't run. It
+  now goes by the `styling` and `database` the config names, or the ones the project depends on.
 
 ## [0.4.1] - 2026-11-28
 

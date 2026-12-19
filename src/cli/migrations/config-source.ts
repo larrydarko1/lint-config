@@ -13,10 +13,12 @@ export type Binding = { local: string; imported: string; module: string; typeOnl
 
 type ConfigSource = {
     source: ts.SourceFile;
+    /** The object the default export configures, or null when there is none. */
+    config: ts.ObjectLiteralExpression | null;
     /** The `gates` object of the default export, or null when the file is not `defineConfig({ …, gates: { … } })`. */
     gates: ts.ObjectLiteralExpression | null;
-    /** The `family` the file names, when it is a string. */
-    family: string | undefined;
+    /** Each top-level setting of the default export written as a string: `family`, `styling`, `database`. */
+    settings: Readonly<Record<string, string>>;
 };
 
 export function parseSource(file: string, text: string): ts.SourceFile {
@@ -31,14 +33,19 @@ export function parseConfig(file: string, text: string): ConfigSource {
         config = unwrap(config.arguments[0]);
     }
     if (config === undefined || !ts.isObjectLiteralExpression(config)) {
-        return { source, gates: null, family: undefined };
+        return { source, config: null, gates: null, settings: {} };
     }
     const gates = valueOf(config, 'gates');
-    const family = valueOf(config, 'family');
+    const settings = config.properties.flatMap((property): [string, string][] => {
+        const name = propertyName(property);
+        const value = ts.isPropertyAssignment(property) ? unwrap(property.initializer) : undefined;
+        return name !== undefined && value !== undefined && ts.isStringLiteralLike(value) ? [[name, value.text]] : [];
+    });
     return {
         source,
+        config,
         gates: gates !== undefined && ts.isObjectLiteralExpression(gates) ? gates : null,
-        family: family !== undefined && ts.isStringLiteralLike(family) ? family.text : undefined,
+        settings: Object.fromEntries(settings),
     };
 }
 

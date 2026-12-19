@@ -10,8 +10,10 @@ import { cancel, intro, isCancel, log, note, outro, select, spinner, type Common
 import { FAMILIES, type PresetName } from '../eslint/presets.ts';
 import { plural } from '../gates/lib/report.ts';
 import type { Versioning } from '../gates/lib/versioning.ts';
+import { CHOICE_MEANINGS, CHOICES, choicesOf, findChoices, optionsFor, type Choice, type Found } from './choices.ts';
 import { familyFit } from './family-fit.ts';
 import { init, readManifest } from './init.ts';
+import { createTree } from './migrations/tree.ts';
 import type { Distribution, Runtime } from './templates.ts';
 
 /** What the command line said. Each one left out is asked for. */
@@ -20,10 +22,15 @@ type Given = {
     distribution: Distribution | undefined;
     runtime: Runtime | undefined;
     versioning: Versioning | undefined;
+    /** The choices the family leaves, each one the command line stated. */
+    choices: Partial<Record<Choice, string>>;
 };
 
 /** The exit code when the person stops at a question: the shell's for Ctrl+C. */
 const CANCELLED = 130;
+
+/** The placeholder a choice starts on when nothing in the project shows it. */
+const UNCHOSEN = '';
 
 /** What each family is for, as the README's list puts it. */
 const FAMILY_HINTS: Record<PresetName, string> = {
@@ -35,6 +42,34 @@ const FAMILY_HINTS: Record<PresetName, string> = {
     'spa': 'a Vue app built by Vite, with no server of its own',
     'tauri': 'a Vue app in a Tauri webview, with a Rust side',
     'vs-extension': 'a VS Code extension, bundled for the editor',
+};
+
+/** What init asks for each choice the family leaves, and what each value means. */
+const QUESTIONS: Record<Choice, { message: string; hints: Record<string, string> }> = {
+    frontend: {
+        message: 'Which framework is the frontend built with?',
+        hints: { vue: 'single-file components', react: 'components in .tsx', angular: "Angular's CLI and components" },
+    },
+    styling: {
+        message: 'How is the frontend styled?',
+        hints: { scss: 'SCSS files and design tokens', tailwind: "Tailwind's utility classes" },
+    },
+    database: {
+        message: 'What does it store its data in?',
+        hints: {
+            mongo: 'MongoDB through the native driver',
+            postgres: 'PostgreSQL through Kysely',
+            supabase: 'Postgres behind row-level security, with Edge Functions',
+            none: 'no data of its own',
+        },
+    },
+    architecture: {
+        message: 'How is the backend built?',
+        hints: {
+            layered: 'routes call services, services call lib/',
+            hexagonal: 'a core package with ports, and adapters around it',
+        },
+    },
 };
 
 /** Base last, since it is for what no other family describes. */
@@ -127,11 +162,29 @@ export async function initInteractively(
         versioning = answer;
     }
 
+    const chosen = { ...given.choices };
+    const found = findChoices(createTree(root), family);
+    for (const choice of CHOICES) {
+        if (chosen[choice] !== undefined || optionsFor(family, choice).length < 2) continue;
+        const answer = await askChoice(family, choice, found[choice], io);
+        if (answer === null) return stopped();
+        chosen[choice] = answer;
+    }
+    const choices = choicesOf(family, chosen);
+    // Each answer is one of the family's options, and every choice with more than one is answered.
+    if ('problem' in choices) throw new Error(choices.problem);
+
     const writing = spinner(io);
     writing.start('Writing the config files');
     let result;
     try {
-        result = await init(root, { family, distribution, runtime: runtime ?? null, versioning: versioning ?? null });
+        result = await init(root, {
+            family,
+            distribution,
+            runtime: runtime ?? null,
+            versioning: versioning ?? null,
+            choices,
+        });
     } catch (error) {
         writing.error(reason(error));
         cancel('larry init stopped.', io);
@@ -151,10 +204,50 @@ export async function initInteractively(
         given.family === undefined ||
         given.distribution === undefined ||
         runtime !== given.runtime ||
-        versioning !== given.versioning;
-    const command = `npx larry init ${family} --distribution ${distribution}${runtime === undefined ? '' : ` --runtime ${runtime}`}${versioning === undefined ? '' : ` --versioning ${versioning}`}`;
+        versioning !== given.versioning ||
+        CHOICES.some((choice) => chosen[choice] !== given.choices[choice]);
+    const flags = CHOICES.flatMap((choice) => {
+        const value = chosen[choice];
+        return value === undefined ? [] : [` --${choice} ${value}`];
+    });
+    const command = `npx larry init ${family} --distribution ${distribution}${runtime === undefined ? '' : ` --runtime ${runtime}`}${versioning === undefined ? '' : ` --versioning ${versioning}`}${flags.join('')}`;
     outro(asked ? `Done. To skip the questions next time: ${styleText('cyan', command)}` : 'Done.', io);
     return 0;
+}
+
+/**
+ * One choice's question. What the project shows starts highlighted; when nothing shows a
+ * value, a placeholder does, and Enter on it asks again rather than writing a guess.
+ * @returns The value picked, or null when the person stopped.
+ */
+async function askChoice(
+    family: PresetName,
+    choice: Choice,
+    found: Found | undefined,
+    io: Pick<CommonOptions, 'input' | 'output'>,
+): Promise<string | null> {
+    const { message, hints } = QUESTIONS[choice];
+    const shown = found?.shownBy == null ? undefined : { value: found.value, shownBy: found.shownBy };
+    const options = optionsFor(family, choice).map((value) => ({
+        value,
+        label: value,
+        hint:
+            shown?.value === value ? `${hints[value] ?? value}; the project ${shown.shownBy}` : (hints[value] ?? value),
+    }));
+    for (;;) {
+        const answer = await select<string>({
+            message,
+            options:
+                shown === undefined
+                    ? [{ value: UNCHOSEN, label: 'choose one', hint: 'nothing in the project shows it' }, ...options]
+                    : options,
+            ...(shown === undefined ? {} : { initialValue: shown.value }),
+            ...io,
+        });
+        if (isCancel(answer)) return null;
+        if (answer !== UNCHOSEN) return answer;
+        log.warn(`init won't guess ${CHOICE_MEANINGS[choice]}: pick one with the arrow keys.`, io);
+    }
 }
 
 const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error));

@@ -80,7 +80,7 @@ test("the project's own ignores and plugin settings are kept, and win", () => {
 
 const LARRY_CONFIG = {
     'larry.config.ts':
-        "import { defineConfig } from '@larrydarko/lint-config/config';\n\nexport default defineConfig({ family: 'spa', gates: {} });\n",
+        "import { defineConfig } from '@larrydarko/lint-config/config';\n\nexport default defineConfig({ family: 'spa', frontend: 'vue', styling: 'scss', database: 'none', gates: {} });\n",
 };
 
 test('larry.config.ts, which nothing imports, is an entry point, so knip does not report it unused', (t) => {
@@ -189,16 +189,16 @@ test('packageEntries reads the sources back from every entry point the manifest 
 test("a Supabase project's functions are Deno's to resolve, and its CLI is no npm package's", (t) => {
     const own = { ...OWN, project: ['src/**/*.ts', 'supabase/**/*.ts', '*.{js,ts}'] };
     const project = (database) => ({
-        'larry.config.ts': LARRY_CONFIG['larry.config.ts'].replace("family: 'spa', ", `family: 'spa', ${database}`),
+        'larry.config.ts': LARRY_CONFIG['larry.config.ts'].replace("database: 'none'", `database: '${database}'`),
         'package.json': JSON.stringify({ name: 'app', type: 'module', scripts: { 'db:test': 'supabase test db' } }),
         'supabase/functions/notes/index.ts':
             "import { withSupabase } from '@supabase/server';\n\nexport default withSupabase;\n",
     });
-    const without = run(t, (root) => knip(own, root), project(''));
+    const without = run(t, (root) => knip(own, root), project('none'));
     assert.ok(without.files.includes('supabase/functions/notes/index.ts'), without.files.join(', '));
     assert.ok(without.binaries.includes('supabase'), without.binaries.join(', '));
     assert.deepEqual(
-        run(t, (root) => knip(own, root), project("database: 'supabase', ")),
+        run(t, (root) => knip(own, root), project('supabase')),
         { files: [], binaries: [] },
     );
 });

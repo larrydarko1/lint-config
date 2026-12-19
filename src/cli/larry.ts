@@ -13,13 +13,14 @@
 import path from 'node:path';
 import { styleText } from 'node:util';
 
-import { FAMILIES, isFamily } from '../eslint/presets.ts';
+import { FAMILIES, isFamily, type PresetName } from '../eslint/presets.ts';
 import { findRepoRoot } from '../gates/lib/repo-root.ts';
 import { plural } from '../gates/lib/report.ts';
 import { FAMILY_VERSIONING, VERSIONINGS, isVersioning } from '../gates/lib/versioning.ts';
 import { gatesFor } from '../gates/registry.ts';
 import { SELF_VERSION } from '../toolchain.ts';
 import { runGates, summarise } from './check.ts';
+import { CHOICES, CHOICE_MEANINGS, choicesOf, findChoices, optionsFor, type Choice } from './choices.ts';
 import type { InitOptions } from './init.ts';
 import { loadConfig } from './load-config.ts';
 import type { Distribution, Runtime } from './templates.ts';
@@ -27,6 +28,8 @@ import type { Distribution, Runtime } from './templates.ts';
 const USAGE = `Usage: larry check [gate…] [--fix] [--all]
        larry init <family> --distribution <open|closed>
                   [--runtime <node|browser|both>] [--versioning <semver|calver>]
+                  [--frontend <vue|react|angular>] [--styling <scss|tailwind>]
+                  [--database <mongo|postgres|supabase|none>] [--architecture <layered|hexagonal>]
        larry doctor
        larry upgrade [--dry-run]
 
@@ -46,6 +49,14 @@ const USAGE = `Usage: larry check [gate…] [--fix] [--all]
                      assumes no layout, so its eslint.config.js names the folders init finds.
     --versioning     base only, and required there: semver if someone can stay on an old copy,
                      calver if everyone gets the latest. Every other family's is fixed.
+    --frontend       The framework the frontend is built with: electron, fullstack, spa, tauri.
+    --styling        How the frontend is styled: electron, fullstack, spa, tauri.
+    --database       What the project stores its data in: mongo, postgres or none for api and
+                     fullstack, supabase or none for spa.
+    --architecture   How the backend is built: layered, or hexagonal for a fullstack project
+                     with a core package. An api project is layered, so it needs none.
+                     Each of these is required where the family has the choice. At a terminal
+                     init asks, offering what package.json depends on; in CI it says what to pass.
 
   larry doctor             Check Node, the install, the git hooks and the config files.
 
@@ -59,7 +70,7 @@ const USAGE = `Usage: larry check [gate…] [--fix] [--all]
 /** The flags a gate reads from the command line itself. */
 const GATE_FLAGS = new Set(['--fix', '--all']);
 
-const INIT_FLAGS = ['--distribution', '--runtime', '--versioning'];
+const INIT_FLAGS = ['--distribution', '--runtime', '--versioning', ...CHOICES.map((choice) => `--${choice}`)];
 
 const NEEDS_DISTRIBUTION =
     "init needs --distribution open or --distribution closed: whether this app's own source is published. The licenses gate allows copyleft dependencies only in an open one.";
@@ -195,12 +206,30 @@ async function initProject(args: string[]): Promise<number> {
         );
     }
     if (versioning !== undefined && !isVersioning(versioning)) return usage(NEEDS_VERSIONING);
+    const stated: Partial<Record<Choice, string>> = {};
+    for (const choice of CHOICES) {
+        const value = flagValue(flags, `--${choice}`);
+        if (value === undefined) continue;
+        if (named === undefined) {
+            return usage(
+                `--${choice} is a family's choice: name the family, as in \`larry init <family> --${choice} ${value}\`.`,
+            );
+        }
+        const options = optionsFor(named, choice);
+        if (options.length === 0) {
+            return usage(`the ${named} family has no ${choice} to choose: leave out --${choice}.`);
+        }
+        if (!options.includes(value)) {
+            return usage(`in the ${named} family, --${choice} is ${orList(options)}, not "${value}".`);
+        }
+        stated[choice] = value;
+    }
 
     if (interactive()) {
         const root = repoRoot();
         if (root === null) return 2;
         const { initInteractively } = await import('./init-prompts.ts');
-        return initInteractively(root, { family: named, distribution, runtime, versioning });
+        return initInteractively(root, { family: named, distribution, runtime, versioning, choices: stated });
     }
     if (named === undefined) return usage(`init needs a family. It is one of ${FAMILIES.join(', ')}.`);
     if (distribution === undefined) return usage(NEEDS_DISTRIBUTION);
@@ -208,8 +237,48 @@ async function initProject(args: string[]): Promise<number> {
     if (named === 'base' && versioning === undefined) return usage(NEEDS_VERSIONING);
     const root = repoRoot();
     if (root === null) return 2;
-    return initPlainly(root, { family: named, distribution, runtime: runtime ?? null, versioning: versioning ?? null });
+    const unstated = await unstatedChoices(root, named, stated);
+    if (unstated.length > 0) {
+        return usage(
+            `the ${named} family has choices init won't guess, so it needs a flag for each:${unstated.join('')}`,
+        );
+    }
+    const choices = choicesOf(named, stated);
+    // Every flag was held to the family's options above, and every choice with more than one is stated.
+    if ('problem' in choices) throw new Error(choices.problem);
+    return initPlainly(root, {
+        family: named,
+        distribution,
+        runtime: runtime ?? null,
+        versioning: versioning ?? null,
+        choices,
+    });
 }
+
+/**
+ * Each choice the family leaves that the command line doesn't state, as the flag to pass,
+ * with the value the project shows where something shows it. One with a single option
+ * needs no flag.
+ */
+async function unstatedChoices(
+    root: string,
+    family: PresetName,
+    stated: Partial<Record<Choice, string>>,
+): Promise<string[]> {
+    const { createTree } = await import('./migrations/tree.ts');
+    const found = findChoices(createTree(root), family);
+    return CHOICES.filter((choice) => stated[choice] === undefined && optionsFor(family, choice).length > 1).map(
+        (choice) => {
+            const shown = found[choice];
+            const hint = shown?.shownBy == null ? '' : ` The project ${shown.shownBy}.`;
+            return `\n  --${choice} ${orList(optionsFor(family, choice))}: ${CHOICE_MEANINGS[choice]}.${hint}`;
+        },
+    );
+}
+
+/** `a`, `a or b`, `a, b or c`. */
+const orList = (items: readonly string[]): string =>
+    items.length === 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} or ${items.at(-1) ?? ''}`;
 
 /** `larry init` with every option given and no terminal to ask at: what it wrote, one line each. */
 async function initPlainly(root: string, options: InitOptions): Promise<number> {

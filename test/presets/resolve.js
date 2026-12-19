@@ -6,10 +6,6 @@
  * last-match-wins, so what a file gets is the resolver's answer, not any one block's.
  * The files need not exist; `calculateConfigForFile` matches paths, not contents.
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-
 import { ESLint } from 'eslint';
 
 import { apiStandards } from '../../src/eslint/api/index.ts';
@@ -21,15 +17,13 @@ import { libraryStandards } from '../../src/eslint/library/index.ts';
 import { spaStandards } from '../../src/eslint/spa/index.ts';
 import { tauriStandards } from '../../src/eslint/tauri/index.ts';
 import { vsExtensionStandards } from '../../src/eslint/vs-extension/index.ts';
-
-/** Not a real project: nothing is read from it, and every path below is relative to it. */
-const ROOT = '/tmp/lint-config-preset-snapshots';
+import { statedRoot } from './stated-root.js';
 
 /**
  * Each preset's standards at their defaults, and one file for each area its rules address.
- * The base preset has no defaults, so it is given an invented layout of its own. An app
- * family's default frontend is Vue; `spa-react` and `spa-angular` hold the other frameworks'
- * rules, each stated in a larry.config.ts, as a project states it.
+ * The base preset has no defaults, so it is given an invented layout of its own. Each preset
+ * is linted under a larry.config.ts naming its family's commonest choices, an app's Vue among
+ * them; `spa-react` and `spa-angular` hold the other frameworks' rules.
  */
 export const PRESETS = {
     'api': {
@@ -160,13 +154,6 @@ export const PRESETS = {
     },
 };
 
-/** A root whose larry.config.ts names `frontend`; with no package.json, nothing else in it is checked. */
-const statedRoot = (frontend) => {
-    const root = mkdtempSync(path.join(os.tmpdir(), 'lint-config-preset-snapshots-'));
-    writeFileSync(path.join(root, 'larry.config.ts'), `export default { frontend: '${frontend}' };\n`);
-    return root;
-};
-
 const isOff = (entry) => {
     const severity = Array.isArray(entry) ? entry[0] : entry;
     return severity === 0 || severity === 'off';
@@ -188,7 +175,7 @@ const normalise = (entry) => {
  */
 export async function resolvePreset(preset) {
     const { family = preset, frontend, standards, paths, files } = PRESETS[preset];
-    const root = frontend === undefined ? ROOT : statedRoot(frontend);
+    const root = statedRoot(family, frontend === undefined ? {} : { frontend });
     const eslint = new ESLint({
         overrideConfigFile: true,
         baseConfig: larry({ preset: family, rootDir: root, standards: standards(), ...(paths ? { paths } : {}) }),
@@ -196,19 +183,15 @@ export async function resolvePreset(preset) {
     });
     /** rule → serialised entry → files, in PRESETS order. */
     const byRule = new Map();
-    try {
-        for (const file of files) {
-            const config = await eslint.calculateConfigForFile(`${root}/${file}`);
-            for (const [rule, entry] of Object.entries(config?.rules ?? {})) {
-                if (isOff(entry)) continue;
-                const variants = byRule.get(rule) ?? new Map();
-                const key = JSON.stringify(normalise(entry));
-                variants.set(key, [...(variants.get(key) ?? []), file]);
-                byRule.set(rule, variants);
-            }
+    for (const file of files) {
+        const config = await eslint.calculateConfigForFile(`${root}/${file}`);
+        for (const [rule, entry] of Object.entries(config?.rules ?? {})) {
+            if (isOff(entry)) continue;
+            const variants = byRule.get(rule) ?? new Map();
+            const key = JSON.stringify(normalise(entry));
+            variants.set(key, [...(variants.get(key) ?? []), file]);
+            byRule.set(rule, variants);
         }
-    } finally {
-        if (root !== ROOT) rmSync(root, { recursive: true, force: true });
     }
     return Object.fromEntries(
         [...byRule.keys()].sort().map((rule) => [

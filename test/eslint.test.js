@@ -15,6 +15,7 @@ import { PRESETS, resolvePaths } from '../src/eslint/presets.ts';
 import { NAMING_CONVENTION } from '../src/eslint/rules/naming.ts';
 import { larryPlugin } from '../src/eslint/rules/larry-plugin.ts';
 import { vueStandards } from '../src/eslint/rules/vue.ts';
+import { statedRoot } from './presets/stated-root.js';
 
 const ROOT = '/tmp/lint-config-eslint-test';
 
@@ -31,7 +32,7 @@ const severityOf = async (config, file, rule) => {
     return Array.isArray(entry) ? entry[0] : entry;
 };
 
-const base = (options) => larry({ preset: 'electron', rootDir: ROOT, ...options });
+const base = (options) => larry({ preset: 'electron', rootDir: statedRoot('electron'), ...options });
 
 test('rootDir is required — tsconfigRootDir must point at the project, not this package', () => {
     assert.throws(() => larry({ preset: 'electron' }), /rootDir/);
@@ -42,7 +43,7 @@ test('larry() with no options says what it needs, from plain JS', () => {
 });
 
 test('an unknown preset fails loudly rather than silently linting nothing', () => {
-    assert.throws(() => larry({ preset: 'nope', rootDir: ROOT }), /Unknown preset/);
+    assert.throws(() => larry({ preset: 'nope', rootDir: statedRoot('nope') }), /Unknown preset/);
 });
 
 test('the catch-all block cannot undo the strict block that follows it', async () => {
@@ -116,8 +117,8 @@ test('testRules are merged after the defaults, so a project can relax one more',
 });
 
 test('namingIgnores keeps naming-convention off the Electron tests and on the full-stack ones', async () => {
-    const electron = larry({ preset: 'electron', rootDir: ROOT });
-    const fullstack = larry({ preset: 'fullstack', rootDir: ROOT });
+    const electron = larry({ preset: 'electron', rootDir: statedRoot('electron') });
+    const fullstack = larry({ preset: 'fullstack', rootDir: statedRoot('fullstack') });
     assert.equal(await severityOf(electron, 'tests/thing.test.ts', '@typescript-eslint/naming-convention'), 'absent');
     assert.equal(
         await severityOf(fullstack, 'api/src/__tests__/thing.test.ts', '@typescript-eslint/naming-convention'),
@@ -166,7 +167,7 @@ test('importExtensions is off unless asked for, and nodeRun flips the rule for t
 });
 
 test('vue: false drops the Vue plugin rather than leaving it half-configured', async () => {
-    const config = larry({ preset: 'electron', rootDir: ROOT, vue: false });
+    const config = larry({ preset: 'electron', rootDir: statedRoot('electron'), vue: false });
     assert.equal(await severityOf(config, 'src/renderer/thing.ts', 'vue/require-v-for-key'), 'absent');
     assert.equal(await severityOf(base(), 'src/renderer/thing.ts', 'vue/require-v-for-key'), 2);
 });
@@ -181,7 +182,7 @@ test("every preset leaves a Python virtualenv's vendored JavaScript alone, where
     for (const preset of Object.keys(PRESETS)) {
         const eslint = new ESLint({
             overrideConfigFile: true,
-            baseConfig: larry({ preset, rootDir: ROOT }),
+            baseConfig: larry({ preset, rootDir: statedRoot(preset) }),
             cwd: ROOT,
         });
         const vendored = 'e2e/fuzz/.venv/lib/python3.14/site-packages/werkzeug/debug/shared/debugger.js';
@@ -194,7 +195,7 @@ test('every preset produces a config ESLint accepts end to end', async () => {
     for (const preset of Object.keys(PRESETS)) {
         const eslint = new ESLint({
             overrideConfigFile: true,
-            baseConfig: larry({ preset, rootDir: ROOT }),
+            baseConfig: larry({ preset, rootDir: statedRoot(preset) }),
             cwd: ROOT,
         });
         const resolved = await eslint.calculateConfigForFile(`${ROOT}/scripts/thing.ts`);

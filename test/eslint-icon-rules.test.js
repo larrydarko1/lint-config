@@ -7,7 +7,7 @@
  */
 import { after, describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import * as templateParser from '@angular-eslint/template-parser';
@@ -21,6 +21,7 @@ import * as electron from '../src/eslint/electron/index.ts';
 import * as fullstack from '../src/eslint/fullstack/index.ts';
 import * as spa from '../src/eslint/spa/index.ts';
 import * as tauri from '../src/eslint/tauri/index.ts';
+import { statedRoot } from './presets/stated-root.js';
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -307,8 +308,16 @@ const severityOf = async (config, file, rule) => {
     return Array.isArray(entry) ? entry[0] : entry;
 };
 
-const electronConfig = larry({ preset: 'electron', rootDir: ROOT, standards: electron.electronStandards() });
-const fullstackConfig = larry({ preset: 'fullstack', rootDir: ROOT, standards: fullstack.fullstackStandards() });
+const electronConfig = larry({
+    preset: 'electron',
+    rootDir: statedRoot('electron'),
+    standards: electron.electronStandards(),
+});
+const fullstackConfig = larry({
+    preset: 'fullstack',
+    rootDir: statedRoot('fullstack'),
+    standards: fullstack.fullstackStandards(),
+});
 
 const FAMILIES = [
     ['electron', electronConfig, 'src/renderer'],
@@ -339,7 +348,6 @@ test('a folder that only shares the name, deeper down, is not the icons folder',
 });
 
 const reactRoot = mkdtempSync(path.join(tmpdir(), 'lint-config-icons-'));
-writeFileSync(path.join(reactRoot, 'larry.config.ts'), "export default { frontend: 'react' };\n");
 after(() => rmSync(reactRoot, { recursive: true, force: true }));
 
 const REACT_APPS = [
@@ -351,7 +359,7 @@ const REACT_APPS = [
 
 test('a React app holds its .tsx components to the icon rules, and its icons folder to icon-component', async () => {
     for (const [preset, standards, src] of REACT_APPS) {
-        const config = larry({ preset, rootDir: reactRoot, standards: standards() });
+        const config = larry({ preset, rootDir: statedRoot(preset, { frontend: 'react' }), standards: standards() });
         const severity = async (file, rule) => {
             const eslint = new ESLint({ overrideConfigFile: true, baseConfig: config, cwd: reactRoot });
             const entry = (await eslint.calculateConfigForFile(`${reactRoot}/${file}`))?.rules[rule];
@@ -365,12 +373,11 @@ test('a React app holds its .tsx components to the icon rules, and its icons fol
 });
 
 const angularRoot = mkdtempSync(path.join(tmpdir(), 'lint-config-icons-ng-'));
-writeFileSync(path.join(angularRoot, 'larry.config.ts'), "export default { frontend: 'angular' };\n");
 after(() => rmSync(angularRoot, { recursive: true, force: true }));
 
 test('an Angular app holds its templates to no-inline-svg, and shared/icons/ to icon-component', async () => {
     for (const [preset, standards, src] of REACT_APPS) {
-        const config = larry({ preset, rootDir: angularRoot, standards: standards() });
+        const config = larry({ preset, rootDir: statedRoot(preset, { frontend: 'angular' }), standards: standards() });
         const severity = async (file, rule) => {
             const eslint = new ESLint({ overrideConfigFile: true, baseConfig: config, cwd: angularRoot });
             const entry = (await eslint.calculateConfigForFile(`${angularRoot}/${file}`))?.rules[rule];

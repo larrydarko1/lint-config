@@ -12,7 +12,7 @@ import path from 'node:path';
 import { styleText } from 'node:util';
 
 import { isRequired } from '../src/cli/options.ts';
-import { defaultDatabase } from '../src/eslint/database.ts';
+import { assumedDatabase } from '../src/eslint/database.ts';
 import { gatesFor } from '../src/gates/registry.ts';
 import { SELF_NAME, SELF_VERSION, providedPackages } from '../src/toolchain.ts';
 
@@ -28,7 +28,7 @@ const required = (family) =>
     JSON.stringify(
         Object.fromEntries(
             gatesFor(family)
-                .filter((name) => isRequired(name, defaultDatabase(family)))
+                .filter((name) => isRequired(name, assumedDatabase(family)))
                 .map((name) => [name, { skip: `${name} is not what doctor reads` }]),
         ),
     );
@@ -142,7 +142,7 @@ test('NEGATIVE: a missing config file is named, and a UI family needs a Stylelin
 
     const spa = doctor(
         project(t, {
-            'larry.config.js': `export default { family: 'spa', gates: ${required('spa')} };\n`,
+            'larry.config.js': `export default { family: 'spa', frontend: 'vue', styling: 'scss', database: 'none', gates: ${required('spa')} };\n`,
             'commitlint.config.js': null,
         }),
     );

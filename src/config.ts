@@ -5,7 +5,7 @@
  * error, and a gate with a required option cannot be left out.
  */
 import type { ARCHITECTURES, Architecture, ArchitectureFamily } from './eslint/architecture.ts';
-import type { BACKEND_FAMILIES, DATABASES, Database, DatabaseFamily } from './eslint/database.ts';
+import type { DATABASES, Database, DatabaseFamily } from './eslint/database.ts';
 import type { AppFamily, Frontend, Styling } from './eslint/frontend.ts';
 import type { PresetName } from './eslint/presets.ts';
 import type { NodeMajor } from './gates/lib/node-major.ts';
@@ -61,7 +61,7 @@ type Runs<TFamily extends PresetName, TStyling extends Styling, TDatabase extend
 export type GatesConfig<
     TFamily extends PresetName,
     TStyling extends Styling = 'scss',
-    TDatabase extends StatedDatabase = DefaultDatabase<TFamily>,
+    TDatabase extends StatedDatabase = 'none',
 > = {
     [TName in Runs<TFamily, TStyling, TDatabase> as TName extends Optional<TName, Stored<TDatabase>> ? never : TName]:
         ConfiguredOptions<TName, Stored<TDatabase>> | SkippedGate;
@@ -72,9 +72,6 @@ export type GatesConfig<
 
 /** The database a gate is given for what larry.config.ts states. */
 type Stored<TDatabase extends StatedDatabase> = TDatabase extends 'none' ? null : TDatabase;
-
-/** What a project of `TFamily` stores its data in when larry.config.ts names none: MongoDB for a backend. */
-type DefaultDatabase<TFamily extends PresetName> = TFamily extends (typeof BACKEND_FAMILIES)[number] ? 'mongo' : 'none';
 
 /** The databases a project of `TFamily` may name, `'none'` among them. */
 type DatabaseFor<TFamily extends PresetName> =
@@ -103,16 +100,16 @@ type BaseChoices<TFamily extends PresetName> = TFamily extends 'base'
 /** Only a family that ships a frontend has a framework and a styling to name, and a base project that has one. */
 type AppChoices<TFamily extends PresetName, TStyling extends Styling> = TFamily extends AppFamily
     ? {
-          /** The framework the frontend is built with, `vue` when left out. ESLint's `larry()` reads it from here too, so write it as a string. */
-          frontend?: Frontend;
-          /** How the frontend is styled, `scss` when left out. It decides which styling gate runs, and ESLint's `larry()` reads it too, so write it as a string. */
-          styling?: TStyling;
+          /** The framework the frontend is built with. ESLint's `larry()` reads it from here too, so write it as a string. */
+          frontend: Frontend;
+          /** How the frontend is styled. It decides which styling gate runs, and ESLint's `larry()` reads it too, so write it as a string. */
+          styling: TStyling;
       }
     : TFamily extends 'base'
       ? {
             /** The framework the code in `paths.browser` is built with, if it has one: none when left out. ESLint's `larry()` reads it from here too, so write it as a string. */
             frontend?: Frontend;
-            /** How that frontend is styled, `scss` when left out. Only beside `frontend`. ESLint's `larry()` reads it from here too, so write it as a string. */
+            /** How that frontend is styled, named beside `frontend`; `larry check` refuses one without the other. ESLint's `larry()` reads it from here too, so write it as a string. */
             styling?: TStyling;
         }
       : {
@@ -125,8 +122,8 @@ type AppChoices<TFamily extends PresetName, TStyling extends Styling> = TFamily 
 /** Only a family some database is for has one to name. */
 type DatabaseChoices<TFamily extends PresetName, TDatabase extends StatedDatabase> = TFamily extends DatabaseFamily
     ? {
-          /** What the project stores its data in: `mongo` when a backend leaves it out, none when an SPA does; `'none'` for one with no database. It decides which database gates run, and ESLint's `larry()` reads it too, so write it as a string. */
-          database?: TDatabase & DatabaseFor<TFamily>;
+          /** What the project stores its data in, or `'none'` for one with no database. It decides which database gates run, and ESLint's `larry()` reads it too, so write it as a string. */
+          database: TDatabase & DatabaseFor<TFamily>;
       }
     : {
           /** No database is for the family. */
@@ -136,8 +133,8 @@ type DatabaseChoices<TFamily extends PresetName, TDatabase extends StatedDatabas
 /** Only a family with a backend says how it is built, and only the full-stack one has room for a hexagonal core. */
 type ArchitectureChoices<TFamily extends PresetName> = TFamily extends ArchitectureFamily
     ? {
-          /** How the backend is built: `layered` when left out, or `hexagonal`, a core package with ports and adapters around it. It decides which architecture rules run, and ESLint's `larry()` reads it too, so write it as a string. */
-          architecture?: {
+          /** How the backend is built: `layered`, or `hexagonal`, a core package with ports and adapters around it. It decides which architecture rules run, and ESLint's `larry()` reads it too, so write it as a string. */
+          architecture: {
               [TArchitecture in Architecture]: TFamily extends (typeof ARCHITECTURES)[TArchitecture]['families'][number]
                   ? TArchitecture
                   : never;
@@ -151,7 +148,7 @@ type ArchitectureChoices<TFamily extends PresetName> = TFamily extends Architect
 export type LarryConfig<
     TFamily extends PresetName = PresetName,
     TStyling extends Styling = 'scss',
-    TDatabase extends StatedDatabase = DefaultDatabase<TFamily>,
+    TDatabase extends StatedDatabase = 'none',
 > = {
     /** Which family's gates `larry check` runs: the same name as the ESLint preset. */
     family: TFamily;
@@ -172,7 +169,7 @@ export const CONFIG_FILES = ['larry.config.ts', 'larry.config.js'];
 export function defineConfig<
     TFamily extends PresetName,
     TStyling extends Styling = 'scss',
-    TDatabase extends StatedDatabase = DefaultDatabase<TFamily>,
+    TDatabase extends StatedDatabase = 'none',
 >(
     config: { family: TFamily; styling?: TStyling; database?: TDatabase } & LarryConfig<
         NoInfer<TFamily>,

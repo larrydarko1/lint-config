@@ -17,6 +17,7 @@ import * as fullstack from '../src/eslint/fullstack/index.ts';
 import * as library from '../src/eslint/library/index.ts';
 import * as spa from '../src/eslint/spa/index.ts';
 import * as tauri from '../src/eslint/tauri/index.ts';
+import { statedRoot } from './presets/stated-root.js';
 
 const ROOT = '/tmp/lint-config-eslint-test';
 
@@ -33,15 +34,18 @@ const severityOf = async (config, file, rule) => {
     return Array.isArray(entry) ? entry[0] : entry;
 };
 
-const apiConfig = (options) => larry({ preset: 'api', rootDir: ROOT, standards: api.apiStandards(options) });
+const apiConfig = (options) =>
+    larry({ preset: 'api', rootDir: statedRoot('api'), standards: api.apiStandards(options) });
 const electronConfig = (options) =>
-    larry({ preset: 'electron', rootDir: ROOT, standards: electron.electronStandards(options) });
+    larry({ preset: 'electron', rootDir: statedRoot('electron'), standards: electron.electronStandards(options) });
 const fullstackConfig = (options) =>
-    larry({ preset: 'fullstack', rootDir: ROOT, standards: fullstack.fullstackStandards(options) });
+    larry({ preset: 'fullstack', rootDir: statedRoot('fullstack'), standards: fullstack.fullstackStandards(options) });
 const libraryConfig = (options) =>
-    larry({ preset: 'library', rootDir: ROOT, standards: library.libraryStandards(options) });
-const spaConfig = (options) => larry({ preset: 'spa', rootDir: ROOT, standards: spa.spaStandards(options) });
-const tauriConfig = (options) => larry({ preset: 'tauri', rootDir: ROOT, standards: tauri.tauriStandards(options) });
+    larry({ preset: 'library', rootDir: statedRoot('library'), standards: library.libraryStandards(options) });
+const spaConfig = (options) =>
+    larry({ preset: 'spa', rootDir: statedRoot('spa'), standards: spa.spaStandards(options) });
+const tauriConfig = (options) =>
+    larry({ preset: 'tauri', rootDir: statedRoot('tauri'), standards: tauri.tauriStandards(options) });
 
 test('every family exports the same shared selectors, not copies of them', () => {
     const shared = [

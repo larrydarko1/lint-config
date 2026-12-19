@@ -13,6 +13,7 @@ import { larry } from '../src/eslint/index.ts';
 import { dialogRules } from '../src/eslint/rules/dialogs.ts';
 import * as electron from '../src/eslint/electron/index.ts';
 import * as fullstack from '../src/eslint/fullstack/index.ts';
+import { statedRoot } from './presets/stated-root.js';
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -58,8 +59,16 @@ const severityOf = async (config, file, rule) => {
 
 test('native dialogs are banned wherever the Vue app runs, and nowhere else', async () => {
     const rule = 'larry/no-native-dialog';
-    const electronConfig = larry({ preset: 'electron', rootDir: ROOT, standards: electron.electronStandards() });
-    const fullstackConfig = larry({ preset: 'fullstack', rootDir: ROOT, standards: fullstack.fullstackStandards() });
+    const electronConfig = larry({
+        preset: 'electron',
+        rootDir: statedRoot('electron'),
+        standards: electron.electronStandards(),
+    });
+    const fullstackConfig = larry({
+        preset: 'fullstack',
+        rootDir: statedRoot('fullstack'),
+        standards: fullstack.fullstackStandards(),
+    });
     assert.equal(await severityOf(electronConfig, 'src/renderer/App.vue', rule), 2);
     assert.equal(await severityOf(electronConfig, 'src/renderer/composables/vault/useVault.ts', rule), 2);
     assert.equal(await severityOf(electronConfig, 'src/main/index.ts', rule), 'absent');

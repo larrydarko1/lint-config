@@ -14,6 +14,7 @@ import ts from 'typescript-eslint';
 import { fullstackLayout, larry } from '../src/eslint/index.ts';
 import { fullstackStandards } from '../src/eslint/fullstack/index.ts';
 import { larryPlugin } from '../src/eslint/rules/larry-plugin.ts';
+import { statedConfig } from './presets/stated-root.js';
 
 const roots = [];
 after(() => roots.forEach((root) => rmSync(root, { recursive: true, force: true })));
@@ -29,7 +30,7 @@ const rootWith = (files) => {
     return root;
 };
 
-const HEXAGONAL = "export default { family: 'fullstack', architecture: 'hexagonal' };\n";
+const HEXAGONAL = statedConfig('fullstack', { architecture: 'hexagonal' });
 const RULES = [
     'no-restricted-imports',
     '@typescript-eslint/no-restricted-imports',
@@ -65,7 +66,7 @@ const lint = async (config, root, file, code) => {
 const fullstack = (root) => larry({ preset: 'fullstack', rootDir: root, standards: fullstackStandards() });
 const hexRoot = rootWith({ 'larry.config.ts': HEXAGONAL });
 const hex = fullstack(hexRoot);
-const layeredRoot = rootWith({ 'larry.config.ts': "export default { family: 'fullstack' };\n" });
+const layeredRoot = rootWith({ 'larry.config.ts': statedConfig('fullstack') });
 const layered = fullstack(layeredRoot);
 
 test('a hexagonal backend adds its core and adapters as Node workspaces, and a layered one has neither', async () => {
@@ -101,7 +102,7 @@ test('a layered backend that names a core or adapters is refused, and a hexagona
     fullstack(rootWith({ ...files, 'larry.config.ts': HEXAGONAL }));
     // Built layered, the core and the adapters are workspaces nothing gives a role.
     assert.throws(
-        () => fullstack(rootWith({ ...files, 'larry.config.ts': "export default { family: 'fullstack' };\n" })),
+        () => fullstack(rootWith({ ...files, 'larry.config.ts': statedConfig('fullstack') })),
         /'packages\/core' is a workspace with a src\/ but has no role/,
     );
     const noAdapters = Object.fromEntries(
@@ -156,7 +157,7 @@ test("the core's AppError takes its message second, since it has no status", asy
 
 test("the database's driver loads in its adapter's folder, and nowhere else", async () => {
     const root = rootWith({
-        'larry.config.ts': "export default { family: 'fullstack', architecture: 'hexagonal', database: 'postgres' };\n",
+        'larry.config.ts': statedConfig('fullstack', { architecture: 'hexagonal', database: 'postgres' }),
     });
     const config = fullstack(root);
     const opens = "import pg from 'pg';";
@@ -172,7 +173,7 @@ test("the database's driver loads in its adapter's folder, and nowhere else", as
 
 test("kysely-codegen's types sit beside the database adapter, which ESLint skips there and not at the root", async () => {
     const root = rootWith({
-        'larry.config.ts': "export default { family: 'fullstack', architecture: 'hexagonal', database: 'postgres' };\n",
+        'larry.config.ts': statedConfig('fullstack', { architecture: 'hexagonal', database: 'postgres' }),
     });
     const eslint = new ESLint({ overrideConfigFile: true, baseConfig: fullstack(root), cwd: root });
     assert.equal(await eslint.isPathIgnored(`${root}/packages/adapters/src/postgres/types.generated.ts`), true);
@@ -183,7 +184,7 @@ const IMPORTS = '@typescript-eslint/no-restricted-imports';
 
 test('the core names nothing outside itself, its types included', async () => {
     const root = rootWith({
-        'larry.config.ts': "export default { family: 'fullstack', architecture: 'hexagonal', database: 'postgres' };\n",
+        'larry.config.ts': statedConfig('fullstack', { architecture: 'hexagonal', database: 'postgres' }),
     });
     const config = fullstack(root);
     const useCase = 'packages/core/src/application/media/edit-video.ts';

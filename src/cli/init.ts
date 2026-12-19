@@ -7,16 +7,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import type { Architecture } from '../eslint/architecture.ts';
-import { DATABASES, defaultDatabase, type Database } from '../eslint/database.ts';
-import { isAppFamily, type Frontend, type Styling } from '../eslint/frontend.ts';
-import { HEXAGONAL_WORKSPACES } from '../eslint/fullstack-layout.ts';
+import type { Database } from '../eslint/database.ts';
+import { isAppFamily, type Styling } from '../eslint/frontend.ts';
 import { declaredWorkspaces } from '../eslint/layout-guard.ts';
 import { FULLSTACK_WORKSPACES, type BasePaths, type PresetName } from '../eslint/presets.ts';
 import { isRecord, readJson, stringAt } from '../gates/lib/json.ts';
 import { FAMILY_NODE_MAJOR, NEWEST_LTS, firstMajor, isFloorOf, isNodeMajor } from '../gates/lib/node-major.ts';
 import { CALVER_VERSION, FAMILY_VERSIONING, UNRELEASED_VERSION, type Versioning } from '../gates/lib/versioning.ts';
 import { CANONICAL_ORDER } from '../gates/package-json.ts';
+import type { Choices } from './choices.ts';
 import { FORMATTED, prettify } from './format.ts';
 import { scaffoldFiles, unconfiguredGates, type Distribution, type FoundRoles, type Runtime } from './templates.ts';
 
@@ -30,6 +29,8 @@ export type InitOptions = {
     runtime: Runtime | null;
     /** How a base project's releases are numbered. Null for every other family, which fixes it. */
     versioning: Versioning | null;
+    /** What the project chose wherever the family leaves a choice: its frontend, styling, database and architecture. */
+    choices: Choices;
 };
 
 type InitResult = {
@@ -54,7 +55,7 @@ const RUNS_CHECK = /\bnpm run check(?![\w:.-])|\blarry check\b/;
  * @returns What was written, kept and added, and what is left to do.
  */
 export async function init(root: string, options: InitOptions): Promise<InitResult> {
-    const { family, distribution, runtime, versioning } = options;
+    const { family, distribution, runtime, versioning, choices } = options;
     const manifestPath = path.join(root, 'package.json');
     const manifest = readManifest(root);
     const scripts = isRecord(manifest['scripts']) ? manifest['scripts'] : {};
@@ -75,10 +76,7 @@ export async function init(root: string, options: InitOptions): Promise<InitResu
     const { scan, sources } = sourceFolders(root, family);
     const engines = isRecord(manifest['engines']) ? manifest['engines'] : {};
     const nodeMajor = nodeMajorOf(family, stringAt(engines, 'node'));
-    const lists = dependencyLister(root, family, manifest);
-    const styling: Styling | null = isAppFamily(family) ? (lists('tailwindcss') ? 'tailwind' : 'scss') : null;
-    const database = detectDatabase(family, lists);
-    const architecture = detectArchitecture(root, family);
+    const { styling, database } = choices;
     const files = scaffoldFiles({
         family,
         distribution,
@@ -87,10 +85,7 @@ export async function init(root: string, options: InitOptions): Promise<InitResu
         sources,
         ciScripts,
         nodeMajor,
-        frontend: isAppFamily(family) ? frontendOf(lists) : null,
-        styling,
-        database,
-        architecture,
+        ...choices,
         ...(family === 'fullstack' ? { roles: foundRoles(root) } : {}),
         ...(family === 'base' && runtime !== null ? { basePaths: basePaths(root, sources, runtime) } : {}),
     });
@@ -151,46 +146,6 @@ export function readManifest(root: string): Manifest {
 }
 
 /**
- * Whether the project depends on a package. A full-stack app's workspaces each have a
- * package.json of their own, so their dependencies count too: the ones package.json lists,
- * and the family's, which a repository may not list yet.
- */
-function dependencyLister(root: string, family: PresetName, manifest: Manifest): (name: string) => boolean {
-    const { frontend, api, services } = FULLSTACK_WORKSPACES;
-    const workspaces =
-        family === 'fullstack' ? [...new Set([...(declaredWorkspaces(root) ?? []), frontend, api, ...services])] : [];
-    const manifests = [
-        manifest,
-        ...workspaces
-            .map((workspace) => path.join(root, workspace, 'package.json'))
-            .filter((file) => fs.existsSync(file))
-            .map((file) => readJson(file)),
-    ];
-    return (name): boolean =>
-        manifests.some((read) =>
-            ['dependencies', 'devDependencies'].some((field) => {
-                const deps = isRecord(read) ? read[field] : undefined;
-                return isRecord(deps) && Object.hasOwn(deps, name);
-            }),
-        );
-}
-
-/** The database the client in the manifest talks to, where the family may store data there; else the family's default. */
-function detectDatabase(family: PresetName, lists: (name: string) => boolean): Database | null {
-    const fallback = defaultDatabase(family);
-    if (fallback !== null && (lists('kysely') || lists('pg'))) return 'postgres';
-    const supabase: readonly PresetName[] = DATABASES.supabase.families;
-    return supabase.includes(family) && lists('@supabase/supabase-js') ? 'supabase' : fallback;
-}
-
-/** Hexagonal for a full-stack repository with a core package where its standard puts one; else the family's default, which the config leaves out. */
-function detectArchitecture(root: string, family: PresetName): Architecture | null {
-    return family === 'fullstack' && fs.existsSync(path.join(root, HEXAGONAL_WORKSPACES.core, 'src'))
-        ? 'hexagonal'
-        : null;
-}
-
-/**
  * The family's services and shared packages that are there. ESLint refuses a role naming a
  * folder with no `src/`, so a repository without a `worker/` would fail its first lint.
  */
@@ -198,12 +153,6 @@ function foundRoles(root: string): FoundRoles {
     const { services, shared } = FULLSTACK_WORKSPACES;
     const there = (dir: string): boolean => fs.existsSync(path.join(root, dir, 'src'));
     return { services: services.filter(there), shared: shared.filter(there) };
-}
-
-/** The framework an app depends on: Angular when it lists `@angular/core`, React when it lists `react`, Vue otherwise. */
-function frontendOf(lists: (name: string) => boolean): Frontend {
-    if (lists('@angular/core')) return 'angular';
-    return lists('react') ? 'react' : 'vue';
 }
 
 /** The Node major the code is written for: the family's, or the one a base project's engines.node declares, when base may name it. */

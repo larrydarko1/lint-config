@@ -48,7 +48,9 @@ const project = (files) => {
 
 const CONFIG = `export default defineConfig({
     family: 'spa',
+    frontend: 'vue',
     styling: 'tailwind',
+    database: 'none',
     gates: { 'tailwind-standards': { styles: 'src/styles', src: 'src', mainScript: 'src/main.ts', viteConfigs: [] } },
 });
 `;
@@ -132,7 +134,7 @@ test("larry() reads styling from larry.config.ts and the entry from the gate's s
 
 test("an Angular app's templates are read as well as its code", async () => {
     const root = project({
-        'larry.config.ts': CONFIG.replace("styling: 'tailwind',", "frontend: 'angular',\n    styling: 'tailwind',"),
+        'larry.config.ts': CONFIG.replace("frontend: 'vue',", "frontend: 'angular',"),
         'src/styles/index.css': ENTRY,
     });
     for (const file of ['src/app/card.html', 'src/app/card.ts']) {
@@ -143,9 +145,9 @@ test("an Angular app's templates are read as well as its code", async () => {
 test('an Angular component under Tailwind has no inline styles, and keeps its inline template', async () => {
     const angularApp = (styling) =>
         project({
-            'larry.config.ts': CONFIG.replace(
+            'larry.config.ts': CONFIG.replace("frontend: 'vue',", "frontend: 'angular',").replace(
                 "styling: 'tailwind',",
-                `frontend: 'angular',\n    styling: '${styling}',`,
+                `styling: '${styling}',`,
             ),
             'src/styles/index.css': ENTRY,
         });
@@ -174,7 +176,10 @@ test('an Angular component under Tailwind has no inline styles, and keeps its in
 });
 
 test('an SCSS app gets no Tailwind rule', async () => {
-    const root = project({ 'larry.config.ts': "export default defineConfig({ family: 'spa' });\n" });
+    const root = project({
+        'larry.config.ts':
+            "export default defineConfig({ family: 'spa', frontend: 'vue', styling: 'scss', database: 'none' });\n",
+    });
     const { rules } = await resolve(root, 'src/components/Card.vue');
     assert.ok(!Object.keys(rules).some((rule) => rule.startsWith('better-tailwindcss/')));
 });
@@ -192,7 +197,8 @@ test('a skipped tailwind-standards gate turns the class rules off, as larry init
 
 test('a Tailwind config ESLint cannot act on fails, saying what to write', () => {
     const noGate = project({
-        'larry.config.ts': "export default defineConfig({ family: 'spa', styling: 'tailwind' });\n",
+        'larry.config.ts':
+            "export default defineConfig({ family: 'spa', frontend: 'vue', styling: 'tailwind', database: 'none' });\n",
     });
     assert.throws(() => larry({ preset: 'spa', rootDir: noGate }), /tailwind-standards gate's `styles`/);
 
@@ -203,7 +209,8 @@ test('a Tailwind config ESLint cannot act on fails, saying what to write', () =>
     );
 
     const wrong = project({
-        'larry.config.ts': "export default defineConfig({ family: 'spa', styling: 'css-modules' });\n",
+        'larry.config.ts':
+            "export default defineConfig({ family: 'spa', frontend: 'vue', styling: 'css-modules', database: 'none' });\n",
     });
     assert.throws(() => larry({ preset: 'spa', rootDir: wrong }), /styling is 'scss' or 'tailwind', not "css-modules"/);
 });

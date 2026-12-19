@@ -12,6 +12,7 @@ import ts from 'typescript-eslint';
 import { larry } from '../src/eslint/index.ts';
 import { vsExtensionRules } from '../src/eslint/rules/vs-extension.ts';
 import * as extension from '../src/eslint/vs-extension/index.ts';
+import { statedRoot } from './presets/stated-root.js';
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -74,7 +75,11 @@ tester.run('no-floating-disposable', vsExtensionRules['no-floating-disposable'],
 
 const ROOT = '/tmp/lint-config-eslint-test';
 const config = (options) =>
-    larry({ preset: 'vs-extension', rootDir: ROOT, standards: extension.vsExtensionStandards(options) });
+    larry({
+        preset: 'vs-extension',
+        rootDir: statedRoot('vs-extension'),
+        standards: extension.vsExtensionStandards(options),
+    });
 
 const resolved = async (file) => {
     const eslint = new ESLint({ overrideConfigFile: true, baseConfig: config(), cwd: ROOT });
@@ -168,7 +173,7 @@ test('the source reaches its own files through the extension context, not the bu
 test('the reporter a test runner loads may be a default export when the project names it', async () => {
     const named = larry({
         preset: 'vs-extension',
-        rootDir: ROOT,
+        rootDir: statedRoot('vs-extension'),
         standards: extension.vsExtensionStandards({ defaultExportAllowed: ['src/reporter.ts'] }),
     });
     const eslint = new ESLint({ overrideConfigFile: true, baseConfig: named, cwd: ROOT });

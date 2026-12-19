@@ -15,6 +15,7 @@ import { pathToFileURL } from 'node:url';
 
 import { loadConfig } from '../src/cli/load-config.ts';
 import { applyEdits, importEdits, parseSource } from '../src/cli/migrations/config-source.ts';
+import { writeMissingChoices } from '../src/cli/migrations/missing-choices.ts';
 import { deleteMovedOptions } from '../src/cli/migrations/moved-options.ts';
 import { renameOptions } from '../src/cli/migrations/renamed-options.ts';
 import { createTree } from '../src/cli/migrations/tree.ts';
@@ -155,7 +156,8 @@ test('a project with nothing from an older release has nothing to upgrade', (t) 
         'scripts/checks/check-contrast.ts': null,
         'scripts/checks/check-code-style.ts': null,
         'scripts/checks/check-testing.ts': null,
-        'larry.config.ts': "export default { family: 'spa', gates: {} };\n",
+        'larry.config.ts':
+            "export default { family: 'spa', frontend: 'vue', styling: 'scss', database: 'none', gates: {} };\n",
     });
     const before = snapshot(root);
     const result = larry(root, 'upgrade');
@@ -165,6 +167,76 @@ test('a project with nothing from an older release has nothing to upgrade', (t) 
 });
 
 // ── Gate scripts → larry.config.ts ───────────────────────────────────────────
+
+test('the larry.config.ts that upgrade writes names the frontend, styling and database the project depends on', (t) => {
+    const manifest = JSON.parse(LEGACY['package.json']);
+    const root = project(t, {
+        'package.json': JSON.stringify({
+            ...manifest,
+            dependencies: { 'react': '^19.0.0', '@supabase/supabase-js': '^2.0.0' },
+            devDependencies: { tailwindcss: '^4.0.0' },
+        }),
+    });
+    const result = larry(root, 'upgrade');
+    assert.equal(result.code, 0, result.err);
+    assert.match(
+        read(root, 'larry.config.ts'),
+        /^ {4}family: 'spa',\n {4}frontend: 'react',\n {4}styling: 'tailwind',\n {4}database: 'supabase',$/m,
+    );
+});
+
+/** The LEGACY scripts, and a tailwind-standards and a db-drift script, which only a Tailwind spa that stores data runs. */
+const STYLED_AND_STORED = {
+    'scripts/checks/check-tailwind-standards.ts': gateScript(
+        'tailwind-standards',
+        'checkTailwindStandards',
+        "checkTailwindStandards({ roots: ['src'] });",
+    ),
+    'scripts/checks/check-db-drift.ts': gateScript('db-drift', 'checkDbDrift', 'checkDbDrift({});'),
+};
+
+test('upgrade moves the gate scripts of the styling and database the project depends on', (t) => {
+    const manifest = JSON.parse(LEGACY['package.json']);
+    const root = project(t, {
+        ...STYLED_AND_STORED,
+        'package.json': JSON.stringify({
+            ...manifest,
+            dependencies: { '@supabase/supabase-js': '^2.0.0' },
+            devDependencies: { tailwindcss: '^4.0.0' },
+        }),
+    });
+    const result = larry(root, 'upgrade');
+    assert.equal(result.code, 0, result.err);
+    assert.doesNotMatch(result.out, /is not a gate spa projects run/);
+    const config = read(root, 'larry.config.ts');
+    assert.match(config, /'tailwind-standards': \{ roots: \['src'\] \}/);
+    assert.match(config, /'db-drift': \{\}/);
+    assert.doesNotMatch(config, /'scss-standards'/);
+});
+
+test('upgrade moves the gate scripts of the styling and database larry.config.ts names', (t) => {
+    const root = project(t, {
+        ...STYLED_AND_STORED,
+        'larry.config.ts': [
+            "import { defineConfig } from '@larrydarko/lint-config/config';",
+            '',
+            'export default defineConfig({',
+            "    family: 'spa',",
+            "    frontend: 'vue',",
+            "    styling: 'tailwind',",
+            "    database: 'supabase',",
+            '    gates: {},',
+            '});',
+            '',
+        ].join('\n'),
+    });
+    const result = larry(root, 'upgrade');
+    assert.equal(result.code, 0, result.err);
+    assert.doesNotMatch(result.out, /is not a gate spa projects run/);
+    const config = read(root, 'larry.config.ts');
+    assert.match(config, /'tailwind-standards': \{ roots: \['src'\] \}/);
+    assert.match(config, /'db-drift': \{\}/);
+});
 
 test('each gate script that only calls its gate moves into a new larry.config.ts, and what ran it runs larry check', (t) => {
     const root = project(t);
@@ -188,7 +260,11 @@ test('each gate script that only calls its gate moves into a new larry.config.ts
         config,
         /^import path from 'node:path';\n\nimport \{ defineConfig \} from '@larrydarko\/lint-config\/config';\nimport \{ THEMES \} from '\.\/src\/themes\.ts';$/m,
     );
-    assert.match(config, /family: 'spa'/);
+    // The choices the spa leaves, read from what it depends on: nothing here, so Vue, SCSS and no database.
+    assert.match(
+        config,
+        /^ {4}family: 'spa',\n {4}frontend: 'vue',\n {4}styling: 'scss',\n {4}database: 'none',\n {4}gates: \{$/m,
+    );
     // The constants its options use, with their comments, between the imports and the export.
     assert.match(
         config,
@@ -700,4 +776,99 @@ test('upgrade leaves a config with no moved option untouched', async (t) => {
     const tree = createTree(root);
     await deleteMovedOptions(tree);
     assert.equal(tree.changes().size, 0);
+});
+
+// ── Choices an older larry.config.ts leaves out ──────────────────────────────
+
+/** A larry.config.ts naming `family` and the `lines` given, and no gates. */
+const configOf = (family, ...lines) =>
+    [
+        "import { defineConfig } from '@larrydarko/lint-config/config';",
+        '',
+        'export default defineConfig({',
+        `    family: '${family}',`,
+        ...lines.map((line) => `    ${line}`),
+        '    gates: {},',
+        '});',
+        '',
+    ].join('\n');
+
+test('upgrade writes each choice a config leaves out after the family, and names each line to check', async (t) => {
+    const root = project(t, {
+        'package.json': JSON.stringify({ name: 'app', type: 'module', dependencies: { react: '^19.0.0' } }),
+        'larry.config.ts': configOf('spa'),
+    });
+    const tree = createTree(root);
+
+    const notes = await writeMissingChoices(tree);
+
+    assert.match(
+        tree.changes().get('larry.config.ts'),
+        /^ {4}family: 'spa',\n {4}frontend: 'react',\n {4}styling: 'scss',\n {4}database: 'none',\n {4}gates: \{\},$/m,
+    );
+    assert.deepEqual(notes, [
+        "larry.config.ts: wrote `frontend: 'react'` (the project depends on react). Check this line: the spa family takes vue, react, angular.",
+        "larry.config.ts: wrote `styling: 'scss'` (nothing in the project shows it, so it is the old default). Check this line: the spa family takes scss, tailwind.",
+        "larry.config.ts: wrote `database: 'none'` (nothing in the project shows it, so it is the old default). Check this line: the spa family takes supabase, none.",
+    ]);
+});
+
+test("a backend's left-out database is the old default, mongo, and its only architecture needs no check", async (t) => {
+    const root = project(t, {
+        'package.json': JSON.stringify({ name: 'api', type: 'module' }),
+        'larry.config.ts': configOf('api'),
+    });
+    const tree = createTree(root);
+
+    const notes = await writeMissingChoices(tree);
+
+    assert.match(
+        tree.changes().get('larry.config.ts'),
+        /^ {4}family: 'api',\n {4}database: 'mongo',\n {4}architecture: 'layered',\n {4}gates: \{\},$/m,
+    );
+    assert.deepEqual(notes, [
+        "larry.config.ts: wrote `database: 'mongo'` (nothing in the project shows it, so it is the old default). Check this line: the api family takes mongo, postgres, none.",
+    ]);
+});
+
+test('upgrade writes only the choices left out, and keeps a stated one even where the project shows another', async (t) => {
+    const root = project(t, {
+        'package.json': JSON.stringify({ name: 'app', type: 'module', dependencies: { react: '^19.0.0' } }),
+        'larry.config.ts': configOf('spa', "frontend: 'vue',", "database: 'none',"),
+    });
+    const tree = createTree(root);
+
+    const notes = await writeMissingChoices(tree);
+
+    const config = tree.changes().get('larry.config.ts');
+    assert.match(config, /^ {4}family: 'spa',\n {4}styling: 'scss',\n {4}frontend: 'vue',\n {4}database: 'none',$/m);
+    assert.equal(notes.length, 1);
+});
+
+test('upgrade leaves a config alone when its family has no choice to name', async (t) => {
+    for (const family of ['base', 'library']) {
+        const root = project(t, {
+            'package.json': JSON.stringify({ name: 'pkg', type: 'module', dependencies: { react: '^19.0.0' } }),
+            'larry.config.ts': configOf(family),
+        });
+        const tree = createTree(root);
+        assert.deepEqual(await writeMissingChoices(tree), [], family);
+        assert.equal(tree.changes().size, 0, family);
+    }
+});
+
+test('larry upgrade prints a line to check for each choice it wrote', (t) => {
+    const root = project(t, {
+        'scripts/checks/check-i18n.ts': null,
+        'scripts/checks/check-contrast.ts': null,
+        'scripts/checks/check-code-style.ts': null,
+        'scripts/checks/check-testing.ts': null,
+        'larry.config.ts': configOf('spa', "frontend: 'vue',", "database: 'none',"),
+    });
+    const result = larry(root, 'upgrade');
+    assert.equal(result.code, 0, result.err);
+    assert.match(
+        result.out,
+        /^── Choices named in larry\.config\.ts\n~ larry\.config\.ts\n- larry\.config\.ts: wrote `styling: 'scss'` .*Check this line: the spa family takes scss, tailwind\.$/m,
+    );
 });

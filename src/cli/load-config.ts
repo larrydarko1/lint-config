@@ -10,8 +10,8 @@ import { pathToFileURL } from 'node:url';
 
 import { CONFIG_FILES } from '../config.ts';
 import { architectureOf } from '../eslint/architecture.ts';
-import { databaseOf, defaultDatabase } from '../eslint/database.ts';
-import { frameworkOf, stylingOf } from '../eslint/frontend.ts';
+import { databaseOf, databasesFor } from '../eslint/database.ts';
+import { STYLINGS, frameworkOf, stylingOf } from '../eslint/frontend.ts';
 import { FAMILIES, isFamily, type PresetName } from '../eslint/presets.ts';
 import { isRecord } from '../gates/lib/json.ts';
 import { FAMILY_NODE_MAJOR, NEWEST_LTS, NODE_MAJORS, PREVIOUS_LTS, isNodeMajor } from '../gates/lib/node-major.ts';
@@ -77,7 +77,7 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
     const scheme = family === 'base' ? versioning : FAMILY_VERSIONING[family];
     if (family !== 'base' && versioning !== undefined) {
         problems.push(
-            `versioning is for the base family. A ${family} project's releases are numbered by ${FAMILY_VERSIONING[family]}, which its family fixes: remove the line.`,
+            `versioning is for the base family. The ${family} family numbers its releases by ${FAMILY_VERSIONING[family]}: remove the line.`,
         );
     } else if (!isVersioning(scheme)) {
         problems.push(
@@ -87,7 +87,7 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
     const major = family === 'base' ? nodeMajor : FAMILY_NODE_MAJOR[family];
     if (family !== 'base' && nodeMajor !== undefined) {
         problems.push(
-            `nodeMajor is for the base family. A ${family} project is written for Node ${FAMILY_NODE_MAJOR[family]}, which its family fixes: remove the line.`,
+            `nodeMajor is for the base family. The ${family} family is written for Node ${FAMILY_NODE_MAJOR[family]}: remove the line.`,
         );
     } else if (family === 'base' && !isNodeMajor(nodeMajor)) {
         problems.push(
@@ -102,10 +102,14 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
     if ('problem' in stored) problems.push(stored.problem);
     const built = architectureOf(family, architecture);
     if ('problem' in built) problems.push(built.problem);
-    const runs: readonly string[] = gatesFor(
-        family,
-        'problem' in styled ? null : styled.styling,
-        'problem' in stored ? null : stored.database,
+    const knownStyling = 'problem' in stated || 'problem' in styled ? null : styled.styling;
+    const knownDatabase = 'problem' in stored ? null : stored.database;
+    const runs: readonly string[] = gatesFor(family, knownStyling, knownDatabase);
+    // A setting larry check could not read might hold any value, so no gate is refused for it.
+    const stylings = 'problem' in stated || 'problem' in styled ? STYLINGS : [knownStyling];
+    const databases = 'problem' in stored ? [null, ...databasesFor(family)] : [knownDatabase];
+    const couldRun = new Set<string>(
+        stylings.flatMap((styling) => databases.flatMap((database) => gatesFor(family, styling, database))),
     );
     const options = new Map<GateName, Record<string, unknown>>();
     const skipped = new Map<GateName, string>();
@@ -113,8 +117,8 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
     for (const [name, value] of Object.entries(gates)) {
         if (!isGate(name)) {
             problems.push(`"${name}" is not a gate. ${family} projects run: ${runs.join(', ')}.`);
-        } else if (!runs.includes(name)) {
-            problems.push(notRunProblem(name, family, styled, stored));
+        } else if (!couldRun.has(name)) {
+            problems.push(notRunProblem(name, family, knownStyling, knownDatabase));
         } else if (!isRecord(value)) {
             problems.push(`"${name}" must be the gate's options, or { skip: 'why this project does not run it' }.`);
         } else if (typeof value['skip'] !== 'string') {
@@ -132,10 +136,7 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
     }
 
     const missing = runs.filter(
-        (name) =>
-            isGate(name) &&
-            isRequired(name, 'problem' in stored ? null : stored.database) &&
-            !Object.hasOwn(gates, name),
+        (name) => isGate(name) && isRequired(name, knownDatabase) && !Object.hasOwn(gates, name),
     );
     if (missing.length > 0) {
         problems.push(
@@ -171,21 +172,18 @@ function validateConfig(config: unknown, file: string): Omit<LoadedConfig, 'file
 function notRunProblem(
     name: GateName,
     family: PresetName,
-    styled: Pick<ProjectFacts, 'styling'> | { problem: string },
-    stored: Pick<ProjectFacts, 'database'> | { problem: string },
+    styling: ProjectFacts['styling'],
+    database: ProjectFacts['database'],
 ): string {
     const forStyling = GATES[name].styling;
-    const runIn = (styling: ProjectFacts['styling'], database: ProjectFacts['database']): boolean =>
-        (gatesFor(family, styling, database) as readonly string[]).includes(name);
-    if (forStyling !== undefined && runIn(forStyling, 'problem' in stored ? null : stored.database)) {
-        return `"${name}" is for a frontend styled with ${forStyling}, and this one is styled with ${'problem' in styled ? 'something else' : styled.styling}, so its options would never be read.`;
+    const runIn = (stylingIn: ProjectFacts['styling'], databaseIn: ProjectFacts['database']): boolean =>
+        (gatesFor(family, stylingIn, databaseIn) as readonly string[]).includes(name);
+    if (forStyling !== undefined && runIn(forStyling, database)) {
+        const current = styling === null ? 'has no frontend' : `is styled with ${styling}`;
+        return `"${name}" is for a frontend styled with ${forStyling}, and this one ${current}, so its options would never be read.`;
     }
-    if (
-        GATES[name].needsDatabase === true &&
-        runIn('problem' in styled ? null : styled.styling, defaultDatabase(family))
-    ) {
-        const current = 'problem' in stored ? 'something else' : 'none';
-        return `"${name}" checks the project's database, and this one's database is ${current}, so its options would never be read.`;
+    if (GATES[name].needsDatabase === true && databasesFor(family).some((stored) => runIn(styling, stored))) {
+        return `"${name}" checks the project's database, and this one's database is none, so its options would never be read.`;
     }
     return `"${name}" is not a gate ${family} projects run, so its options would never be read.`;
 }

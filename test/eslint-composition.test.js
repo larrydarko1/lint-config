@@ -13,13 +13,19 @@ import { larry } from '../src/eslint/index.ts';
 import * as api from '../src/eslint/api/index.ts';
 import * as fullstack from '../src/eslint/fullstack/index.ts';
 import * as spa from '../src/eslint/spa/index.ts';
+import { statedRoot } from './presets/stated-root.js';
 
 const ROOT = '/tmp/lint-config-composition-test';
 
-const apiConfig = larry({ preset: 'api', rootDir: ROOT, standards: api.apiStandards() });
-const spaConfig = larry({ preset: 'spa', rootDir: ROOT, standards: spa.spaStandards() });
+const apiConfig = larry({ preset: 'api', rootDir: statedRoot('api'), standards: api.apiStandards() });
+const spaConfig = larry({ preset: 'spa', rootDir: statedRoot('spa'), standards: spa.spaStandards() });
 const fullstackConfig = (workspaces) =>
-    larry({ preset: 'fullstack', rootDir: ROOT, workspaces, standards: fullstack.fullstackStandards() });
+    larry({
+        preset: 'fullstack',
+        rootDir: statedRoot('fullstack'),
+        workspaces,
+        standards: fullstack.fullstackStandards(),
+    });
 
 const resolve = async (config, file) => {
     const eslint = new ESLint({ overrideConfigFile: true, baseConfig: config, cwd: ROOT });

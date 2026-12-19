@@ -15,11 +15,12 @@ import { ESLint } from 'eslint';
 import { larry } from '../src/eslint/index.ts';
 import { fullstackStandards } from '../src/eslint/fullstack/index.ts';
 import { electronStandards } from '../src/eslint/electron/index.ts';
+import { statedRoot, writeStatedConfig } from './presets/stated-root.js';
 
 /** No package.json here, so the guard has nothing to hold the roles to and stays out of the way. */
 const ROOT = '/tmp/lint-config-workspaces-test';
 
-const config = (workspaces, rootDir = ROOT) =>
+const config = (workspaces, rootDir = statedRoot('fullstack')) =>
     larry({ preset: 'fullstack', rootDir, workspaces, standards: fullstackStandards() });
 
 const severityOf = async (configBlocks, file, rule) => {
@@ -84,14 +85,16 @@ test('the default roles are the four the family started with', async () => {
 
 test('workspaces belong to the full-stack preset only', () => {
     assert.throws(
-        () => larry({ preset: 'electron', rootDir: ROOT, workspaces: { services: ['worker'] } }),
+        () => larry({ preset: 'electron', rootDir: statedRoot('electron'), workspaces: { services: ['worker'] } }),
         /is for the full-stack preset/,
     );
     assert.throws(
-        () => larry({ preset: 'electron', rootDir: ROOT, standards: fullstackStandards() }),
+        () => larry({ preset: 'electron', rootDir: statedRoot('electron'), standards: fullstackStandards() }),
         /needs preset: 'fullstack'/,
     );
-    assert.doesNotThrow(() => larry({ preset: 'electron', rootDir: ROOT, standards: electronStandards() }));
+    assert.doesNotThrow(() =>
+        larry({ preset: 'electron', rootDir: statedRoot('electron'), standards: electronStandards() }),
+    );
 });
 
 // ── The guard ───────────────────────────────────────────────────────────────
@@ -101,6 +104,7 @@ const repo = (t, workspaces, withSource) => {
     const root = mkdtempSync(path.join(tmpdir(), 'lint-config-workspaces-'));
     t.after(() => rmSync(root, { recursive: true, force: true }));
     writeFileSync(path.join(root, 'package.json'), JSON.stringify({ workspaces }));
+    writeStatedConfig(root, 'fullstack');
     for (const dir of withSource) mkdirSync(path.join(root, dir, 'src'), { recursive: true });
     return root;
 };
