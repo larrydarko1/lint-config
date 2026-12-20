@@ -16,6 +16,12 @@ Before 1.0, a minor version may break, and each one that does says how to upgrad
   beside it, instead of demanding the flush that would delete the stream. Such a project no longer
   has to leave `restore` out.
 
+### Changed
+
+- The lint-staged preset formats and lints staged `.js`, `.mjs` and `.cjs` files, as it does `.ts`.
+  CI's `prettier --check .` and `eslint .` read them, so an unformatted config file used to pass the
+  commit hook and fail CI.
+
 ## [0.5.0] - 2026-12-20
 
 ### Upgrading
