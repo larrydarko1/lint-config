@@ -8,6 +8,8 @@ Before 1.0, a minor version may break, and each one that does says how to upgrad
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-20
+
 ### Upgrading
 
 Run each step, then `npm run ci:check` at the end.
@@ -881,7 +883,8 @@ The first stable release, after eleven pre-releases (0.1.0-beta.0 to 0.1.0-beta.
 - Every tool and plugin is a dependency pinned to an exact version, so projects don't install
   their own. Node 24 or later.
 
-[Unreleased]: https://github.com/larrydarko1/lint-config/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/larrydarko1/lint-config/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/larrydarko1/lint-config/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/larrydarko1/lint-config/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/larrydarko1/lint-config/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/larrydarko1/lint-config/compare/0.2.0...v0.3.0
