@@ -1029,6 +1029,37 @@ test('a restore with no flush at all is reported', async (t) => {
     assert.deepEqual(whats(result), ['does not flush Redis']);
 });
 
+// A Redis that also holds a stream keeps it through the restore: `clear` names the
+// call that deletes the cache prefixes, and stands in for the flush.
+const scoped = { file: 'scripts/restore.ts', clear: /clearKeys\(redis, CACHE_PATTERNS\)/ };
+
+test('a restore that clears its cache prefixes is silent when `clear` names the call', async (t) => {
+    const restore = 'const cleared = await clearKeys(redis, CACHE_PATTERNS);\nawait queue.add("transcode", job);\n';
+    const result = await run(t, good({ 'scripts/restore.ts': restore }), { ops: { restore: scoped } });
+    assert.deepEqual(result.problems, []);
+});
+
+test('a restore missing the call `clear` names is reported', async (t) => {
+    const result = await run(t, good({ 'scripts/restore.ts': 'await queue.add("transcode", job);\n' }), {
+        ops: { restore: scoped },
+    });
+    assert.deepEqual(whats(result), [
+        'does not clear the Redis caches (no match for /clearKeys\\(redis, CACHE_PATTERNS\\)/)',
+    ]);
+});
+
+test('a restore that clears its cache prefixes after queueing is reported', async (t) => {
+    const restore = 'await queue.add("transcode", job);\nawait clearKeys(redis, CACHE_PATTERNS);\n';
+    const result = await run(t, good({ 'scripts/restore.ts': restore }), { ops: { restore: scoped } });
+    assert.deepEqual(whats(result), ['clears the Redis caches after queueing jobs']);
+});
+
+test('a restore that flushes as well as its scoped clear is reported', async (t) => {
+    const restore = 'await clearKeys(redis, CACHE_PATTERNS);\nawait redis.flushdb();\n';
+    const result = await run(t, good({ 'scripts/restore.ts': restore }), { ops: { restore: scoped } });
+    assert.deepEqual(whats(result), ['flushes the whole Redis database though `clear` names a scoped clear']);
+});
+
 // ── 17. Backup health ────────────────────────────────────────────────────────
 
 const day = (offset) => new Date(Date.now() - offset * 86_400_000).toISOString().slice(0, 10);

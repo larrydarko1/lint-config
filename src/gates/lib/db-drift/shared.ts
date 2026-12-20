@@ -3,7 +3,7 @@
  * order it lists, no migrate-down script, and the ops scripts' safety.
  */
 import { recordAt } from '../json.ts';
-import type { DbService, DriftGroup, DriftResult } from './group.ts';
+import type { DbService, DriftContext, DriftGroup, DriftResult } from './group.ts';
 
 type SharedOps = {
     /** Destructive scripts that must refuse to run when NODE_ENV=production. */
@@ -14,8 +14,16 @@ type SharedOps = {
         /** How the script names the target database, e.g. `cfg.mongoDb`. */
         dbNameExpression: string;
     };
-    /** The restore script, which must flush Redis BEFORE it re-queues. */
-    restore?: { file: string };
+    /** The restore script, which must clear the Redis caches BEFORE it re-queues. */
+    restore?: {
+        file: string;
+        /**
+         * The call that deletes the cache keys by prefix, for a Redis that also holds state the
+         * backup does not restore (a stream, its consumer group). Match the call, not the
+         * function's definition. Default: the whole database, `.flushdb()`.
+         */
+        clear?: RegExp;
+    };
     /** Scripts that must all read env through one loader, so they cannot target different databases. */
     envLoaderConsumers?: string[];
     /** The loader's module path fragment. Default: `lib/env`. */
@@ -134,26 +142,7 @@ export const sharedDrift: DriftGroup<SharedDriftOptions> = {
                 }
             }
 
-            if (ops.restore !== undefined) {
-                const source = read(ops.restore.file);
-                // With the dot, so an inline type's `flushdb(): …` does not count.
-                const flush = source.search(/\.flushdb\s*\(\s*\)/);
-                const enqueue = source.search(/queue\.add\(/);
-
-                if (flush === -1) {
-                    fail(
-                        ops.restore.file,
-                        'does not flush Redis',
-                        'Stale cache entries point at pre-restore rows, so the restored database is served through a cache describing the old one.',
-                    );
-                } else if (enqueue !== -1 && flush > enqueue) {
-                    fail(
-                        ops.restore.file,
-                        'flushes Redis after queueing jobs',
-                        'The job queue lives in Redis too, so the flush deletes the jobs it just queued. The restore reports success and every item waiting on derived state stays unprocessed forever. Flush first.',
-                    );
-                }
-            }
+            if (ops.restore !== undefined) checkRestore(ops.restore, read, fail);
 
             for (const rel of ops.envLoaderConsumers ?? []) {
                 if (!exists(rel)) continue;
@@ -169,3 +158,54 @@ export const sharedDrift: DriftGroup<SharedDriftOptions> = {
         return Promise.resolve({ halted: false });
     },
 };
+
+/** The restore clears the Redis caches before it re-queues, by flush or by the scoped call `clear` names. */
+function checkRestore(
+    restore: NonNullable<SharedOps['restore']>,
+    read: DriftContext['read'],
+    fail: DriftContext['fail'],
+): void {
+    const { file, clear } = restore;
+    const source = read(file);
+    // With the dot, so an inline type's `flushdb(): …` does not count.
+    const flush = source.search(/\.flushdb\s*\(\s*\)/);
+    const enqueue = source.search(/queue\.add\(/);
+
+    if (clear === undefined) {
+        if (flush === -1) {
+            fail(
+                file,
+                'does not flush Redis',
+                'Stale cache entries point at pre-restore rows, so the restored database is served through a cache describing the old one.',
+            );
+        } else if (enqueue !== -1 && flush > enqueue) {
+            fail(
+                file,
+                'flushes Redis after queueing jobs',
+                'The job queue lives in Redis too, so the flush deletes the jobs it just queued. The restore reports success and every item waiting on derived state stays unprocessed forever. Flush first.',
+            );
+        }
+    } else {
+        const cleared = source.search(clear);
+        if (cleared === -1) {
+            fail(
+                file,
+                `does not clear the Redis caches (no match for ${String(clear)})`,
+                'Stale cache entries point at pre-restore rows, so the restored database is served through a cache describing the old one.',
+            );
+        } else if (enqueue !== -1 && cleared > enqueue) {
+            fail(
+                file,
+                'clears the Redis caches after queueing jobs',
+                'A prefix that reaches the queue deletes the jobs just queued, and clearing before re-queuing is right whichever keys it names. Clear first.',
+            );
+        }
+        if (flush !== -1) {
+            fail(
+                file,
+                'flushes the whole Redis database though `clear` names a scoped clear',
+                'The scoped clear exists because this Redis holds state the backup does not restore. The flush deletes that state anyway.',
+            );
+        }
+    }
+}

@@ -1489,7 +1489,10 @@ shares, then its own. ESLint,
 `db-drift` and `security-drift` run the groups of the database named here. The shared group holds the checks
 that name no database: every process drains on SIGTERM and SIGINT, in the order its `drain` lists
 in `services` (one stage per server, consumer and connection it opens), no migrate-down script, the ops scripts' safety, a test and a recorded checksum per migration, and the
-restore-drill log. ESLint's shared group bans `uuid`. Called directly rather than by `larry check`,
+restore-drill log. The restore must clear Redis before it re-queues: with `flushdb()`, or, where
+Redis also holds state the backup does not restore (a stream), with the call `ops.restore.clear`
+names, such as `clear: /clearKeys\(redis, CACHE_PATTERNS\)/`, and then no `flushdb()` at all.
+ESLint's shared group bans `uuid`. Called directly rather than by `larry check`,
 `checkDbDrift()` takes the database as an option: `checkDbDrift({ database: 'mongo', … })`.
 `checkDeadCode()` takes it too, `null` for a project with no database: `dead-code` reports no
 export in a file the database's tools write, such as Postgres's `types.generated.ts`, though the
