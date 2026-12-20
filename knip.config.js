@@ -6,7 +6,8 @@ export default knip({
     entry: [...packageEntries(), 'src/cli/run-gate.ts'].map((file) => `${file}!`),
     project: ['src/**/*.ts!', 'scripts/**/*.{js,ts}', 'test/**/*.js'],
     ignoreDependencies: [
-        // The CLIs this package installs for the projects that depend on it, which run them by name.
+        // The CLIs this package installs for the projects that depend on it, which run them by name,
+        // as this repo's own hooks do.
         '@commitlint/cli',
         'husky',
         'lint-staged',

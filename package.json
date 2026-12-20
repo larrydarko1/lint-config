@@ -278,6 +278,7 @@
         "typecheck": "tsc -p tsconfig.json",
         "lint": "eslint .",
         "format:check": "prettier --check .",
+        "prepare": "husky",
         "prepack": "npm run build",
         "prepublishOnly": "npm run typecheck && npm test && npm run check:package",
         "test": "node --test test/*.test.js",
