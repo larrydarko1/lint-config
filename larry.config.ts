@@ -5,6 +5,29 @@ import { packageEntries } from './src/knip.ts';
 export default defineConfig({
     family: 'library',
     gates: {
+        // Waived, not overridden: npm ignores the overrides of an installed package, so one would only change this checkout.
+        'audit': {
+            allowlist: [
+                {
+                    id: 'GHSA-42h4-gpjh-8xhf',
+                    package: 'domutils',
+                    reason: 'postcss-html (2.0.1 is the newest) asks for htmlparser2 ^9, which asks for domutils ^3, and only 4.1.0 is fixed. removeSubsets() is never called: postcss-html uses the Parser and Tokenizer of htmlparser2, and neither imports domutils. Delete when postcss-html asks for htmlparser2 11 or newer.',
+                    expires: '2027-03-06',
+                },
+                {
+                    id: 'GHSA-67qx-9g9r-35qr',
+                    package: 'domutils',
+                    reason: 'postcss-html (2.0.1 is the newest) asks for htmlparser2 ^9, which asks for domutils ^3, and only 4.1.0 is fixed. getFeed() is never called: it reads RSS feeds, for the parseFeed() of htmlparser2, which postcss-html does not use. Delete when postcss-html asks for htmlparser2 11 or newer.',
+                    expires: '2027-03-06',
+                },
+                {
+                    id: 'GHSA-wp8c-jm64-5g84',
+                    package: 'parse5',
+                    reason: '@intlify/eslint-plugin-vue-i18n 4.5.1 asks for parse5 ^7, and only 8.1.1 is fixed. Never called: only its no-html-messages rule parses with it, and no config here turns that rule on. Delete when it asks for parse5 8.',
+                    expires: '2027-03-06',
+                },
+            ],
+        },
         'code-style': {
             scan: ['src', 'scripts', 'test'],
             casing: [{ files: /\.(?:ts|js)$/, style: 'kebab' }],
